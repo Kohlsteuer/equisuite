@@ -1,0 +1,50 @@
+{
+  "name": "Stallmanagement",
+  "short_name": "Stall",
+  "description": "Stallmanagement-Software für Reitanlagen",
+  "start_url": "/?mode=pwa",
+  "id": "/?mode=pwa",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4f46e5",
+  "orientation": "any",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/badge-96x96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Buchungen",
+      "url": "/dashboard/bookings?mode=pwa",
+      "icons": [{ "src": "/badge-96x96.png", "sizes": "96x96" }]
+    },
+    {
+      "name": "Pferde",
+      "url": "/dashboard/horses?mode=pwa",
+      "icons": [{ "src": "/badge-96x96.png", "sizes": "96x96" }]
+    }
+  ],
+  "prefer_related_applications": false,
+  "related_applications": [],
+  "scope": "/",
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  }
+}

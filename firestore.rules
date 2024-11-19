@@ -1,0 +1,120 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function getUser() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    function isApproved() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUser().approved == true &&
+        getUser().termsAccepted == true;
+    }
+    
+    function isManager() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUser().role == 'manager' &&
+        getUser().approved == true &&
+        getUser().termsAccepted == true;
+    }
+
+    // Notifications Collection Rules
+    match /notifications/{notificationId} {
+      // Allow users to read their own notifications
+      allow read: if isAuthenticated() && 
+        (resource.data.recipientId == request.auth.uid || isManager());
+      
+      // Allow creating notifications for any authenticated user
+      allow create: if isAuthenticated();
+      
+      // Allow users to update (mark as read) their own notifications
+      allow update: if isAuthenticated() && (
+        resource.data.recipientId == request.auth.uid ||
+        isManager()
+      ) && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
+        isManager()
+      );
+      
+      // Allow managers to delete notifications
+      allow delete: if isManager();
+    }
+
+    match /settings/features {
+      allow read: if true;  // Alle dürfen Features lesen
+      allow write: if isManager();  // Nur Manager dürfen Features schreiben
+    }
+
+    match /settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
+    }
+
+    match /news/{newsId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isManager();
+    }
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if true;
+      allow update: if isManager() || (isAuthenticated() && request.auth.uid == userId);
+      allow delete: if isManager();
+    }
+
+    match /facilities/{facilityId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
+    }
+    
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+        (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
+        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        hasHorseAccess(resource.data.horseId) ||
+        isManager()
+      );
+    }
+    
+    match /horses/{horseId} {
+      allow read: if isAuthenticated();
+      allow create: if isApproved();
+      allow update: if isAuthenticated() && (
+        resource.data.owner.id == request.auth.uid ||
+        isManager() ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coRiders']) &&
+          (!('coRiders' in resource.data) ||
+            !resource.data.coRiders.keys().hasAll([request.auth.uid]) ||
+            (
+              resource.data.owner.id == request.auth.uid ||
+              isManager()
+            )
+          )
+        )
+      );
+      allow delete: if isApproved() && (
+        resource.data.owner.id == request.auth.uid || 
+        isManager()
+      );
+    }
+
+    function hasHorseAccess(horseId) {
+      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
+      let isOwner = horseData.owner.id == request.auth.uid;
+      let isApprovedCoRider = horseData.coRiders != null && 
+                             horseData.coRiders[request.auth.uid] != null && 
+                             horseData.coRiders[request.auth.uid].status == 'approved';
+      return isOwner || isApprovedCoRider || isManager();
+    }
+  }
+}

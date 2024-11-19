@@ -1,0 +1,198 @@
+import React, { useState, useEffect } from 'react';
+import { collection, query, where, orderBy, onSnapshot, updateDoc, doc } from 'firebase/firestore';
+import { db } from '../../lib/firebase';
+import { useAuth } from '../../contexts/AuthContext';
+import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
+import { NotificationItem } from './NotificationItem';
+import { Bell, Loader2, AlertTriangle } from 'lucide-react';
+import type { NotificationType } from '../../types/notifications';
+
+interface Notification {
+  id: string;
+  metadata: NotificationType;
+  createdAt: Date;
+  readAt: Date | null;
+  priority: string;
+  recipientId: string;
+}
+
+export const NotificationCenter = () => {
+  const { user } = useAuth();
+  const { features } = useFeatureFlags();
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    if (!user || !features.notifications) {
+      setLoading(false);
+      return;
+    }
+
+    // Wait for Firebase to be ready
+    const initializeNotifications = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const notificationsRef = collection(db, 'notifications');
+        const q = query(
+          notificationsRef,
+          where('recipientId', '==', user.uid),
+          orderBy('createdAt', 'desc')
+        );
+
+        const unsubscribe = onSnapshot(
+          q,
+          (snapshot) => {
+            try {
+              const notificationsData = snapshot.docs.map(doc => {
+                const data = doc.data();
+                return {
+                  id: doc.id,
+                  metadata: data.metadata,
+                  createdAt: data.createdAt?.toDate() || new Date(),
+                  readAt: data.readAt?.toDate() || null,
+                  priority: data.priority || 'low',
+                  recipientId: data.recipientId
+                } as Notification;
+              });
+
+              // Validiere die Metadaten jeder Benachrichtigung
+              const validNotifications = notificationsData.filter(notification => {
+                return notification.metadata && typeof notification.metadata === 'object' && 'type' in notification.metadata;
+              });
+
+              setNotifications(validNotifications);
+              setError(null);
+              setInitialized(true);
+            } catch (err) {
+              console.error('Error processing notifications:', err);
+              setError('Fehler beim Verarbeiten der Benachrichtigungen');
+            } finally {
+              setLoading(false);
+            }
+          },
+          (err) => {
+            console.error('Error loading notifications:', err);
+            setError('Fehler beim Laden der Benachrichtigungen');
+            setLoading(false);
+          }
+        );
+
+        return () => {
+          unsubscribe();
+          setInitialized(false);
+        };
+      } catch (err) {
+        console.error('Error initializing notifications:', err);
+        setError('Fehler beim Initialisieren der Benachrichtigungen');
+        setLoading(false);
+      }
+    };
+
+    initializeNotifications();
+  }, [user, features.notifications]);
+
+  const markAsRead = async (notificationId: string) => {
+    if (!user || !initialized) return;
+
+    try {
+      await updateDoc(doc(db, 'notifications', notificationId), {
+        readAt: new Date()
+      });
+    } catch (error) {
+      console.error('Error marking notification as read:', error);
+      setError('Benachrichtigung konnte nicht als gelesen markiert werden');
+    }
+  };
+
+  if (!features.notifications) {
+    return (
+      <div className="rounded-md bg-yellow-50 dark:bg-yellow-900/50 p-4">
+        <div className="flex">
+          <div className="flex-shrink-0">
+            <AlertTriangle className="h-5 w-5 text-yellow-400" />
+          </div>
+          <div className="ml-3">
+            <h3 className="text-sm font-medium text-yellow-800 dark:text-yellow-300">
+              Benachrichtigungen deaktiviert
+            </h3>
+            <p className="mt-2 text-sm text-yellow-700 dark:text-yellow-200">
+              Das Benachrichtigungssystem ist derzeit deaktiviert.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading && !initialized) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 text-indigo-600 dark:text-indigo-400 animate-spin" />
+        <p className="mt-4 text-gray-600 dark:text-gray-400">
+          Benachrichtigungen werden geladen...
+        </p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4">
+        <div className="flex">
+          <div className="flex-shrink-0">
+            <AlertTriangle className="h-5 w-5 text-red-400" />
+          </div>
+          <div className="ml-3">
+            <h3 className="text-sm font-medium text-red-800 dark:text-red-300">
+              Fehler beim Laden
+            </h3>
+            <p className="mt-2 text-sm text-red-700 dark:text-red-200">{error}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const unreadCount = notifications.filter(n => !n.readAt).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center">
+          <Bell className="h-6 w-6 mr-2" />
+          Benachrichtigungen
+          {unreadCount > 0 && (
+            <span className="ml-2 px-2.5 py-0.5 text-sm bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200 rounded-full">
+              {unreadCount} neu
+            </span>
+          )}
+        </h2>
+      </div>
+
+      {notifications.length === 0 ? (
+        <div className="flex flex-col items-center justify-center h-64 text-gray-500 dark:text-gray-400">
+          <Bell className="h-12 w-12 mb-4" />
+          <p>Keine Benachrichtigungen vorhanden</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {notifications.map((notification) => (
+            <NotificationItem
+              key={notification.id}
+              id={notification.id}
+              metadata={notification.metadata}
+              createdAt={notification.createdAt}
+              readAt={notification.readAt}
+              priority={notification.priority}
+              onMarkAsRead={markAsRead}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
