@@ -28,7 +28,7 @@ import {
   getDoc,
   setDoc,
   deleteDoc,
-} from './firebase'; // Passen Sie den Pfad nach Bedarf an
+} from '../../lib/firebase'; // Passen Sie den Pfad nach Bedarf an
 
 interface BookingCalendarProps {
   selectedDate: Date;
