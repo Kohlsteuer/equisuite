@@ -429,3 +429,55 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     </div>
   );
 };
+
+const handleAddToWaitlist = async (slotStart: Date, horseId: string) => {
+  const slotRef = doc(db, "bookings", `${slotStart.toISOString()}`);
+  const slotDoc = await getDoc(slotRef);
+  
+  if (!slotDoc.exists()) {
+    console.error("Slot not found for waitlist.");
+    return;
+  }
+
+  const slotData = slotDoc.data();
+  if (slotData?.waitlist?.length >= 1) {
+    alert("Wartelistenplatz ist bereits belegt.");
+    return;
+  }
+
+  try {
+    await updateDoc(slotRef, {
+      waitlist: [...(slotData.waitlist || []), horseId]
+    });
+    alert("Wartelistenplatz erfolgreich hinzugefügt.");
+  } catch (error) {
+    console.error("Fehler beim Hinzufügen zur Warteliste:", error);
+  }
+};
+
+const handleCancelBookingWithWaitlist = async (bookingId: string) => {
+  const bookingRef = doc(db, "bookings", bookingId);
+  const bookingDoc = await getDoc(bookingRef);
+
+  if (!bookingDoc.exists()) {
+    console.error("Buchung nicht gefunden.");
+    return;
+  }
+
+  const bookingData = bookingDoc.data();
+  if (bookingData.waitlist && bookingData.waitlist.length > 0) {
+    const nextHorseId = bookingData.waitlist[0];
+
+    try {
+      await updateDoc(bookingRef, {
+        bookings: [...(bookingData.bookings || []), nextHorseId],
+        waitlist: bookingData.waitlist.slice(1)
+      });
+      alert("Wartelistenplatz wurde nachgerückt.");
+    } catch (error) {
+      console.error("Fehler beim Nachrücken der Warteliste:", error);
+    }
+  }
+
+  await deleteDoc(bookingRef);
+};
