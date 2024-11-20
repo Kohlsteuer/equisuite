@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, setPersistence, browserLocalPersistence } from 'firebase/auth';
-import { getFirestore, collection, addDoc, doc, setDoc, getDoc, writeBatch } from 'firebase/firestore';
+import { getFirestore, collection, addDoc, doc, setDoc, getDoc, writeBatch, getDocs, updateDoc } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
 const firebaseConfig = {
@@ -89,7 +89,6 @@ const initializeMessaging = async () => {
 // Initialize notifications
 export const initializeNotifications = async (userId: string) => {
   try {
-    // Initialize messaging if not already initialized
     if (!messaging) {
       const initialized = await initializeMessaging();
       if (!initialized) {
@@ -98,7 +97,6 @@ export const initializeNotifications = async (userId: string) => {
       }
     }
 
-    // Request notification permission
     const permission = await Notification.requestPermission();
     console.log('Notification permission:', permission);
     if (permission !== 'granted') {
@@ -106,7 +104,6 @@ export const initializeNotifications = async (userId: string) => {
       return false;
     }
 
-    // Get FCM token
     const token = await getToken(messaging, {
       vapidKey: VAPID_KEY,
       serviceWorkerRegistration: await navigator.serviceWorker.getRegistration('/sw.js')
@@ -119,7 +116,6 @@ export const initializeNotifications = async (userId: string) => {
 
     console.log('FCM token received:', token);
 
-    // Save token to user's document
     const userRef = doc(db, 'users', userId);
     await setDoc(userRef, {
       fcmToken: token,
@@ -167,7 +163,6 @@ export const initializeCollections = async () => {
   try {
     const batch = writeBatch(db);
 
-    // Initialize user permissions settings if they don't exist
     const settingsRef = doc(db, 'settings', 'userPermissions');
     const settingsDoc = await getDoc(settingsRef);
     if (!settingsDoc.exists()) {
@@ -178,7 +173,6 @@ export const initializeCollections = async () => {
       });
     }
 
-    // Initialize notifications collection if it doesn't exist
     const notificationsRef = doc(db, 'settings', 'notifications');
     const notificationsDoc = await getDoc(notificationsRef);
     if (!notificationsDoc.exists()) {
@@ -191,5 +185,25 @@ export const initializeCollections = async () => {
     await batch.commit();
   } catch (error) {
     console.error('Error initializing collections:', error);
+  }
+};
+
+// Funktion zum Hinzufügen des Waitlist-Felds
+export const addWaitlistField = async () => {
+  try {
+    const bookingsRef = collection(db, "bookings");
+    const bookingsSnap = await getDocs(bookingsRef);
+
+    bookingsSnap.forEach(async (bookingDoc) => {
+      const bookingData = bookingDoc.data();
+      if (!bookingData.waitlist) {
+        console.log(`Adding waitlist field to booking ID: ${bookingDoc.id}`);
+        await updateDoc(doc(db, "bookings", bookingDoc.id), { waitlist: [] });
+      }
+    });
+
+    console.log("Waitlist field added to all bookings without it.");
+  } catch (error) {
+    console.error("Error adding waitlist field:", error);
   }
 };
