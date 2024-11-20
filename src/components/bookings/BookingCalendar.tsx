@@ -1,7 +1,34 @@
-import React from 'react';
-import { addDays, addWeeks, isSameDay, setHours, setMinutes, isWithinInterval, addMinutes, format, differenceInMinutes, isBefore, isAfter } from 'date-fns';
+// BookingCalendar.tsx
+import React, { useState } from 'react';
+import {
+  addDays,
+  addWeeks,
+  isSameDay,
+  setHours,
+  setMinutes,
+  isWithinInterval,
+  addMinutes,
+  format,
+  differenceInMinutes,
+} from 'date-fns';
 import { de } from 'date-fns/locale';
-import { X, ChevronLeft, ChevronRight, Clock, AlertCircle, CheckCircle } from 'lucide-react';
+import {
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  AlertCircle,
+  CheckCircle,
+  Plus,
+} from 'lucide-react';
+import {
+  db,
+  updateDoc,
+  doc,
+  getDoc,
+  setDoc,
+  deleteDoc,
+} from './firebase'; // Passen Sie den Pfad nach Bedarf an
 
 interface BookingCalendarProps {
   selectedDate: Date;
@@ -16,6 +43,7 @@ interface BookingCalendarProps {
   isManager: boolean;
   canCancelBooking: (booking: any) => boolean;
   onBlockedTimeSelect: (blockedTime: any) => void;
+  currentHorseId: string; // Neue Prop für die aktuelle horseId
 }
 
 export const BookingCalendar: React.FC<BookingCalendarProps> = ({
@@ -30,9 +58,17 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   onConfirmBooking,
   isManager,
   canCancelBooking,
-  onBlockedTimeSelect
+  onBlockedTimeSelect,
+  currentHorseId, // Neue Prop verwenden
 }) => {
-  const isSlotWithinOpeningHours = (date: Date, hour: number, minute: number = 0) => {
+  const [isAddingToWaitlist, setIsAddingToWaitlist] = useState<boolean>(false);
+  const [waitlistError, setWaitlistError] = useState<string | null>(null);
+
+  const isSlotWithinOpeningHours = (
+    date: Date,
+    hour: number,
+    minute: number = 0
+  ) => {
     const dayOfWeek = (date.getDay() + 6) % 7;
     const dayHours = facility.openingHours[dayOfWeek];
     if (dayHours.closed) return false;
@@ -47,10 +83,14 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
 
     return facility.blockedTimes?.find((block: any) => {
-      const blockStart = block.start instanceof Date ? block.start : block.start.toDate();
-      const blockEnd = block.end instanceof Date ? block.end : block.end.toDate();
-      return isWithinInterval(slotStart, { start: blockStart, end: blockEnd }) ||
-             isWithinInterval(slotEnd, { start: blockStart, end: blockEnd });
+      const blockStart =
+        block.start instanceof Date ? block.start : block.start.toDate();
+      const blockEnd =
+        block.end instanceof Date ? block.end : block.end.toDate();
+      return (
+        isWithinInterval(slotStart, { start: blockStart, end: blockEnd }) ||
+        isWithinInterval(slotEnd, { start: blockStart, end: blockEnd })
+      );
     });
   };
 
@@ -99,15 +139,24 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   const getBookingsForSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
-    return existingBookings.filter(booking => {
-      const bookingStart = booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate();
-      return isSameDay(bookingStart, slotStart) && 
-             bookingStart.getHours() === hour &&
-             bookingStart.getMinutes() === minute;
+    return existingBookings.filter((booking) => {
+      const bookingStart =
+        booking.startTime instanceof Date
+          ? booking.startTime
+          : booking.startTime.toDate();
+      return (
+        isSameDay(bookingStart, slotStart) &&
+        bookingStart.getHours() === hour &&
+        bookingStart.getMinutes() === minute
+      );
     });
   };
 
-  const getSlotBackgroundColor = (date: Date, hour: number, minute: number = 0) => {
+  const getSlotBackgroundColor = (
+    date: Date,
+    hour: number,
+    minute: number = 0
+  ) => {
     if (!isSlotWithinOpeningHours(date, hour, minute)) {
       return 'bg-gray-100 dark:bg-gray-700';
     }
@@ -115,7 +164,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const bookings = getBookingsForSlot(date, hour, minute);
     const isOpen = isSlotAvailable(date, hour, minute);
     const isBlocked = getBlockedTime(date, hour, minute);
-    const canBook = isSlotBookable(setMinutes(setHours(date, hour), minute));
+    const canBook = isSlotBookable(
+      setMinutes(setHours(date, hour), minute)
+    );
 
     if (isBlocked) {
       return 'bg-pink-100 hover:bg-pink-200 dark:bg-pink-900 dark:hover:bg-pink-800 cursor-pointer';
@@ -129,7 +180,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       return 'bg-green-100 hover:bg-green-200 dark:bg-green-900 dark:hover:bg-green-800';
     }
 
-    if (bookings.length === facility.capacity) {
+    if (bookings.length >= facility.capacity) {
       return 'bg-red-100 dark:bg-red-900';
     }
 
@@ -162,12 +213,81 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return null;
   };
 
+  // Funktion zum Hinzufügen des Wartelistenplatzes
+  const handleAddToWaitlist = async (slotStart: Date, horseId: string) => {
+    setIsAddingToWaitlist(true);
+    setWaitlistError(null);
+    const slotRef = doc(db, 'bookings', `${slotStart.toISOString()}`);
+    const slotDoc = await getDoc(slotRef);
+
+    if (!slotDoc.exists()) {
+      setWaitlistError('Slot wurde nicht gefunden.');
+      setIsAddingToWaitlist(false);
+      return;
+    }
+
+    const slotData = slotDoc.data();
+    if (slotData?.waitlist?.length >= 1) {
+      setWaitlistError('Wartelistenplatz ist bereits belegt.');
+      setIsAddingToWaitlist(false);
+      return;
+    }
+
+    // Überprüfen, ob der Benutzer bereits auf der Warteliste ist
+    if (slotData?.waitlist?.includes(horseId)) {
+      setWaitlistError('Sie sind bereits auf der Warteliste.');
+      setIsAddingToWaitlist(false);
+      return;
+    }
+
+    try {
+      await updateDoc(slotRef, {
+        waitlist: [...(slotData.waitlist || []), horseId],
+      });
+      alert('Wartelistenplatz erfolgreich hinzugefügt.');
+    } catch (error) {
+      console.error('Fehler beim Hinzufügen zur Warteliste:', error);
+      setWaitlistError('Fehler beim Hinzufügen zur Warteliste.');
+    } finally {
+      setIsAddingToWaitlist(false);
+    }
+  };
+
+  // Funktion zum Abbrechen der Buchung mit Warteliste
+  const handleCancelBookingWithWaitlist = async (bookingId: string) => {
+    const bookingRef = doc(db, 'bookings', bookingId);
+    const bookingDoc = await getDoc(bookingRef);
+
+    if (!bookingDoc.exists()) {
+      console.error('Buchung nicht gefunden.');
+      return;
+    }
+
+    const bookingData = bookingDoc.data();
+    if (bookingData.waitlist && bookingData.waitlist.length > 0) {
+      const nextHorseId = bookingData.waitlist[0];
+
+      try {
+        await updateDoc(bookingRef, {
+          bookings: [...(bookingData.bookings || []), nextHorseId],
+          waitlist: bookingData.waitlist.slice(1),
+        });
+        alert('Wartelistenplatz wurde nachgerückt.');
+      } catch (error) {
+        console.error('Fehler beim Nachrücken der Warteliste:', error);
+      }
+    }
+
+    await deleteDoc(bookingRef);
+  };
+
   const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     const bookings = getBookingsForSlot(date, hour, minute);
     const isOpen = isSlotAvailable(date, hour, minute);
     const blockedTime = getBlockedTime(date, hour, minute);
-    const isSelected = selectedTimeSlot && 
+    const isSelected =
+      selectedTimeSlot &&
       isSameDay(selectedTimeSlot.start, slotStart) &&
       selectedTimeSlot.start.getHours() === hour &&
       selectedTimeSlot.start.getMinutes() === minute;
@@ -179,10 +299,14 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       if (blockedTime) {
         onBlockedTimeSelect(blockedTime);
       } else if (isOpen && canBook) {
-        onTimeSlotSelect(isSelected ? null : { 
-          start: slotStart,
-          end: addMinutes(slotStart, facility.bookingSettings.defaultDuration)
-        });
+        onTimeSlotSelect(
+          isSelected
+            ? null
+            : {
+                start: slotStart,
+                end: addMinutes(slotStart, facility.bookingSettings.defaultDuration),
+              }
+        );
       }
     };
 
@@ -190,8 +314,14 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       relative border-b border-gray-200 dark:border-gray-700 
       ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
       ${getSlotBackgroundColor(date, hour, minute)}
-      ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
-      ${(isOpen && canBook) || blockedTime ? 'cursor-pointer' : 'cursor-not-allowed'}
+      ${
+        isSelected
+          ? 'ring-2 ring-indigo-500 dark:ring-indigo-400'
+          : ''
+      }
+      ${(isOpen && canBook) || blockedTime
+        ? 'cursor-pointer'
+        : 'cursor-not-allowed'}
       transition-colors duration-200
     `;
 
@@ -223,10 +353,27 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         );
       }
 
-      if (bookings.length === facility.capacity) {
+      if (bookings.length >= facility.capacity) {
         return (
-          <div className="font-medium text-gray-700 dark:text-gray-200">
-            Voll
+          <div className="flex flex-col items-center justify-center h-full">
+            <div className="font-medium text-gray-700 dark:text-gray-200">
+              Voll
+            </div>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAddToWaitlist(slotStart, currentHorseId);
+              }}
+              className="mt-1 flex items-center px-2 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
+              disabled={isAddingToWaitlist}
+              title="Zur Warteliste hinzufügen"
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              Warteliste
+            </button>
+            {waitlistError && (
+              <div className="text-red-500 text-xs mt-1">{waitlistError}</div>
+            )}
           </div>
         );
       }
@@ -234,7 +381,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       const availableSlots = facility.capacity - bookings.length;
       return (
         <div className="font-medium text-gray-700 dark:text-gray-200">
-          {availableSlots} {availableSlots === 1 ? 'Platz' : 'Plätze'} frei
+          {availableSlots}{' '}
+          {availableSlots === 1 ? 'Platz' : 'Plätze'} frei
         </div>
       );
     };
@@ -248,17 +396,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       >
         {view === 'week' ? (
           <div className="absolute inset-0 flex items-center justify-center p-1">
-            <div className="text-center">
-              {getSlotContent()}
-            </div>
+            <div className="text-center">{getSlotContent()}</div>
           </div>
         ) : (
           <div className="h-full flex flex-col">
             {bookings.length > 0 ? (
               <div className="flex-1 flex flex-col p-2">
-                <div className="text-center mb-2">
-                  {getSlotContent()}
-                </div>
+                <div className="text-center mb-2">{getSlotContent()}</div>
                 <div className="space-y-1 flex-1">
                   {bookings.map((booking) => (
                     <div
@@ -311,7 +455,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       for (let i = 0; i < slotsPerHour; i++) {
         slots.push({
           hour,
-          minute: i * duration
+          minute: i * duration,
         });
       }
     }
@@ -321,7 +465,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   const renderDayView = () => {
     const timeSlots = getTimeSlots();
-    const visibleSlots = timeSlots.filter(({ hour, minute }) => 
+    const visibleSlots = timeSlots.filter(({ hour, minute }) =>
       isSlotWithinOpeningHours(selectedDate, hour, minute)
     );
 
@@ -351,7 +495,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
               </div>
             </div>
           </div>
-          {visibleSlots.map(({ hour, minute }) => 
+          {visibleSlots.map(({ hour, minute }) =>
             renderTimeSlot(selectedDate, hour, minute)
           )}
         </div>
@@ -362,8 +506,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const renderWeekView = () => {
     const days = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i));
     const timeSlots = getTimeSlots();
-    const visibleSlots = timeSlots.filter(({ hour, minute }) => 
-      days.some(day => isSlotWithinOpeningHours(day, hour, minute))
+    const visibleSlots = timeSlots.filter(({ hour, minute }) =>
+      days.some((day) => isSlotWithinOpeningHours(day, hour, minute))
     );
 
     return (
@@ -393,7 +537,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                 </div>
               </div>
             </div>
-            {visibleSlots.map(({ hour, minute }) => 
+            {visibleSlots.map(({ hour, minute }) =>
               renderTimeSlot(day, hour, minute)
             )}
           </div>
@@ -407,14 +551,26 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center space-x-2">
           <button
-            onClick={() => onDateChange(view === 'week' ? addWeeks(selectedDate, -1) : addDays(selectedDate, -1))}
+            onClick={() =>
+              onDateChange(
+                view === 'week'
+                  ? addWeeks(selectedDate, -1)
+                  : addDays(selectedDate, -1)
+              )
+            }
             className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
             title={view === 'week' ? 'Vorherige Woche' : 'Vorheriger Tag'}
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <button
-            onClick={() => onDateChange(view === 'week' ? addWeeks(selectedDate, 1) : addDays(selectedDate, 1))}
+            onClick={() =>
+              onDateChange(
+                view === 'week'
+                  ? addWeeks(selectedDate, 1)
+                  : addDays(selectedDate, 1)
+              )
+            }
             className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
             title={view === 'week' ? 'Nächste Woche' : 'Nächster Tag'}
           >
@@ -428,56 +584,4 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       </div>
     </div>
   );
-};
-
-const handleAddToWaitlist = async (slotStart: Date, horseId: string) => {
-  const slotRef = doc(db, "bookings", `${slotStart.toISOString()}`);
-  const slotDoc = await getDoc(slotRef);
-  
-  if (!slotDoc.exists()) {
-    console.error("Slot not found for waitlist.");
-    return;
-  }
-
-  const slotData = slotDoc.data();
-  if (slotData?.waitlist?.length >= 1) {
-    alert("Wartelistenplatz ist bereits belegt.");
-    return;
-  }
-
-  try {
-    await updateDoc(slotRef, {
-      waitlist: [...(slotData.waitlist || []), horseId]
-    });
-    alert("Wartelistenplatz erfolgreich hinzugefügt.");
-  } catch (error) {
-    console.error("Fehler beim Hinzufügen zur Warteliste:", error);
-  }
-};
-
-const handleCancelBookingWithWaitlist = async (bookingId: string) => {
-  const bookingRef = doc(db, "bookings", bookingId);
-  const bookingDoc = await getDoc(bookingRef);
-
-  if (!bookingDoc.exists()) {
-    console.error("Buchung nicht gefunden.");
-    return;
-  }
-
-  const bookingData = bookingDoc.data();
-  if (bookingData.waitlist && bookingData.waitlist.length > 0) {
-    const nextHorseId = bookingData.waitlist[0];
-
-    try {
-      await updateDoc(bookingRef, {
-        bookings: [...(bookingData.bookings || []), nextHorseId],
-        waitlist: bookingData.waitlist.slice(1)
-      });
-      alert("Wartelistenplatz wurde nachgerückt.");
-    } catch (error) {
-      console.error("Fehler beim Nachrücken der Warteliste:", error);
-    }
-  }
-
-  await deleteDoc(bookingRef);
 };
