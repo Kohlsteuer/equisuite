@@ -24,16 +24,40 @@ service cloud.firestore {
         getUser().termsAccepted == true;
     }
 
-    // Notifications Collection Rules
+    function hasHorseAccess(horseId) {
+      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
+      let isOwner = horseData.owner.id == request.auth.uid;
+      let isApprovedCoRider = horseData.coRiders != null && 
+                             horseData.coRiders[request.auth.uid] != null && 
+                             horseData.coRiders[request.auth.uid].status == 'approved';
+      return isOwner || isApprovedCoRider || isManager();
+    }
+
+    // Wartelistenrechte hinzufügen
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+        (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
+        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
+      allow update: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        hasHorseAccess(resource.data.horseId) ||
+        isManager()
+      ) && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['waitlist', 'bookings']) || 
+        isManager()
+      );
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        hasHorseAccess(resource.data.horseId) ||
+        isManager()
+      );
+    }
+    
     match /notifications/{notificationId} {
-      // Allow users to read their own notifications
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
-      
-      // Allow creating notifications for any authenticated user
       allow create: if isAuthenticated();
-      
-      // Allow users to update (mark as read) their own notifications
       allow update: if isAuthenticated() && (
         resource.data.recipientId == request.auth.uid ||
         isManager()
@@ -41,14 +65,12 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
         isManager()
       );
-      
-      // Allow managers to delete notifications
       allow delete: if isManager();
     }
 
     match /settings/features {
-      allow read: if true;  // Alle dürfen Features lesen
-      allow write: if isManager();  // Nur Manager dürfen Features schreiben
+      allow read: if true;
+      allow write: if isManager();
     }
 
     match /settings/{settingId} {
@@ -73,18 +95,6 @@ service cloud.firestore {
       allow write: if isManager();
     }
     
-    match /bookings/{bookingId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && 
-        (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
-        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
-      allow update, delete: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
-        hasHorseAccess(resource.data.horseId) ||
-        isManager()
-      );
-    }
-    
     match /horses/{horseId} {
       allow read: if isAuthenticated();
       allow create: if isApproved();
@@ -106,15 +116,6 @@ service cloud.firestore {
         resource.data.owner.id == request.auth.uid || 
         isManager()
       );
-    }
-
-    function hasHorseAccess(horseId) {
-      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
-      let isOwner = horseData.owner.id == request.auth.uid;
-      let isApprovedCoRider = horseData.coRiders != null && 
-                             horseData.coRiders[request.auth.uid] != null && 
-                             horseData.coRiders[request.auth.uid].status == 'approved';
-      return isOwner || isApprovedCoRider || isManager();
     }
   }
 }
