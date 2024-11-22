@@ -1,3 +1,5 @@
+// firestore.rules
+
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -87,20 +89,16 @@ service cloud.firestore {
     
     match /horses/{horseId} {
       allow read: if isAuthenticated();
-      allow create: if isApproved();
+      allow create: if isApproved() &&
+        request.resource.data.owner != null &&
+        request.resource.data.owner.id is string &&
+        request.resource.data.owner.id.size() > 0;
       allow update: if isAuthenticated() && (
-        resource.data.owner.id == request.auth.uid ||
-        isManager() ||
         (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coRiders']) &&
-          (!('coRiders' in resource.data) ||
-            !resource.data.coRiders.keys().hasAll([request.auth.uid]) ||
-            (
-              resource.data.owner.id == request.auth.uid ||
-              isManager()
-            )
-          )
-        )
+          resource.data.owner.id == request.auth.uid &&
+          request.resource.data.owner == resource.data.owner // Verhindert das Ändern des Owners
+        ) ||
+        isManager()
       );
       allow delete: if isApproved() && (
         resource.data.owner.id == request.auth.uid || 
