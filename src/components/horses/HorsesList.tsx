@@ -1,4 +1,4 @@
-// HorsesList.tsx
+// src/components/horses/HorsesList.tsx
 
 import React, { useEffect, useState } from 'react';
 import {
@@ -560,39 +560,40 @@ export const HorsesList = () => {
             </div>
           ))}
         </div>
-
-        <HorseModal
-          isOpen={isModalOpen}
-          onClose={() => {
-            setIsModalOpen(false);
-            setEditingHorse(null);
-          }}
-          onSave={handleAddEdit}
-          horse={editingHorse}
-        />
-
-        {features.publicProfiles && (
-          <HorseProfileModal
-            isOpen={!!selectedHorse}
-            onClose={() => setSelectedHorse(null)}
-            horse={selectedHorse}
-            canEdit={
-              selectedHorse
-                ? isManager || selectedHorse.owner.id === user?.uid
-                : false
-            }
-          />
-        )}
-
-        <ConfirmationModal
-          isOpen={!!horseToDelete}
-          onClose={() => setHorseToDelete(null)}
-          onConfirm={handleDelete}
-          title="Pferd löschen"
-          message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
-          confirmLabel="Löschen"
-          confirmStyle="danger"
-        />
       </div>
-    );
+
+      <HorseModal
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingHorse(null);
+        }}
+        onSave={handleAddEdit}
+        horse={editingHorse}
+      />
+
+      {features.publicProfiles && (
+        <HorseProfileModal
+          isOpen={!!selectedHorse}
+          onClose={() => setSelectedHorse(null)}
+          horse={selectedHorse}
+          canEdit={
+            selectedHorse
+              ? isManager || selectedHorse.owner.id === user?.uid
+              : false
+          }
+        />
+      )}
+
+      <ConfirmationModal
+        isOpen={!!horseToDelete}
+        onClose={() => setHorseToDelete(null)}
+        onConfirm={handleDelete}
+        title="Pferd löschen"
+        message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
+        confirmLabel="Löschen"
+        confirmStyle="danger"
+      />
+    </div>
+  );
 };
