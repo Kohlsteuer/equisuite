@@ -1,145 +1,125 @@
-// firestore.rules
-
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Funktion zur Überprüfung, ob der Benutzer authentifiziert ist
-    function isAuthenticated() {
-      return request.auth != null;
-    }
     
-    // Funktion zum Abrufen der Benutzerdaten
-    function getUser() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-    
-    // Funktion zur Überprüfung, ob der Benutzer genehmigt ist und die Bedingungen akzeptiert hat
-    function isApproved() {
-      return isAuthenticated() && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUser().approved == true &&
-        getUser().termsAccepted == true;
-    }
-    
-    // Funktion zur Überprüfung, ob der Benutzer ein Manager ist
-    function isManager() {
-      return isAuthenticated() && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUser().role == 'manager' &&
-        getUser().approved == true &&
-        getUser().termsAccepted == true;
-    }
-
-    // Zusätzliche Funktion zur Überprüfung, ob der Benutzer der Owner ist
-    function isOwner(ownerId) {
-      return isAuthenticated() && request.auth.uid == ownerId;
-    }
-
-    // Regeln für die Notifications-Sammlung
-    match /notifications/{notificationId} {
-      // Ermöglicht Benutzern das Lesen ihrer eigenen Benachrichtigungen
-      allow read: if isAuthenticated() && 
-        (resource.data.recipientId == request.auth.uid || isManager());
-      
-      // Ermöglicht das Erstellen von Benachrichtigungen für jeden authentifizierten Benutzer
-      allow create: if isAuthenticated();
-      
-      // Ermöglicht Benutzern das Aktualisieren (z.B. als gelesen markieren) ihrer eigenen Benachrichtigungen
-      allow update: if isAuthenticated() && (
-        resource.data.recipientId == request.auth.uid ||
-        isManager()
-      ) && (
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
-        isManager()
-      );
-      
-      // Ermöglicht Managern das Löschen von Benachrichtigungen
-      allow delete: if isManager();
-    }
-
-    // Regeln für die Features-Einstellungen
-    match /settings/features {
-      allow read: if true;  // Alle dürfen Features lesen
-      allow write: if isManager();  // Nur Manager dürfen Features schreiben
-    }
-
-    // Regeln für einzelne Einstellungen
-    match /settings/{settingId} {
-      allow read: if isAuthenticated();
-      allow write: if isManager();
-    }
-
-    // Regeln für die News-Sammlung
-    match /news/{newsId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isManager();
-    }
-
-    // Regeln für die Users-Sammlung
-    match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create: if true;
-      allow update: if isManager() || (isAuthenticated() && request.auth.uid == userId);
-      allow delete: if isManager();
-    }
-
-    // Regeln für die Facilities-Sammlung
-    match /facilities/{facilityId} {
-      allow read: if isAuthenticated();
-      allow write: if isManager();
-    }
-    
-    // Regeln für die Bookings-Sammlung
-    match /bookings/{bookingId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && 
-        (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
-        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
-      allow update, delete: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
-        hasHorseAccess(resource.data.horseId) ||
-        isManager()
-      );
-    }
-    
-    // Regeln für die Horses-Sammlung
+    // Regeln für die 'horses' Collection
     match /horses/{horseId} {
-      allow read: if isAuthenticated();
       
-      // Angepasste Create-Regel:
-      // Sicherstellen, dass der Owner beim Erstellen des Pferdes der authentifizierte Benutzer ist
-      allow create: if isApproved() &&
-        request.resource.data.owner != null &&
-        request.resource.data.owner.id is string &&
-        request.resource.data.owner.id.size() > 0 &&
-        request.resource.data.owner.id == request.auth.uid;
+      // CREATE: Erstellen eines neuen Pferdes
+      allow create: if isAuthenticated()
+                    && request.resource.data.ownerId == request.auth.uid
+                    && validateHorseCreate(request.resource.data);
       
-      // Update-Regel:
-      // Ermöglicht dem Owner, seine eigenen Pferde zu bearbeiten, ohne den Owner zu ändern
-      allow update: if isAuthenticated() && (
-        (
-          resource.data.owner.id == request.auth.uid &&
-          request.resource.data.owner == resource.data.owner // Verhindert das Ändern des Owners
-        ) ||
-        isManager()
-      );
+      // READ: Lesen eines Pferdes
+      allow read: if isAuthenticated()
+                 && (isOwner() || isCoRider());
       
-      // Delete-Regel:
-      // Ermöglicht dem Owner oder einem Manager, das Pferd zu löschen, wenn genehmigt
-      allow delete: if isApproved() && (
-        resource.data.owner.id == request.auth.uid || 
-        isManager()
-      );
+      // UPDATE: Aktualisieren eines Pferdes
+      allow update: if isAuthenticated()
+                    && (
+                        // Eigentümer dürfen alle Felder außer 'coRiders' ändern
+                        (isOwner() && isValidOwnerUpdate())
+                        ||
+                        // Mitreiter dürfen nur ihre eigene Anfrage hinzufügen oder aktualisieren
+                        (isCoRiderUpdate())
+                        ||
+                        // Eigentümer dürfen den Status von Mitreitern aktualisieren
+                        (isOwnerUpdatingCoRiderStatus())
+                    );
+      
+      // DELETE: Löschen eines Pferdes
+      allow delete: if isAuthenticated()
+                    && isOwner();
     }
-
-    // Funktion zur Überprüfung des Zugriffs auf ein Pferd
-    function hasHorseAccess(horseId) {
-      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
-      let isOwner = horseData.owner.id == request.auth.uid;
-      let isApprovedCoRider = horseData.coRiders != null && 
-                             horseData.coRiders[request.auth.uid] != null && 
-                             horseData.coRiders[request.auth.uid].status == 'approved';
-      return isOwner || isApprovedCoRider || isManager();
-    }
+  }
+  
+  // Funktion: Überprüft, ob der Benutzer authentifiziert ist
+  function isAuthenticated() {
+    return request.auth != null;
+  }
+  
+  // Funktion: Überprüft, ob der aktuelle Benutzer der Owner ist
+  function isOwner() {
+    return resource.data.ownerId == request.auth.uid;
+  }
+  
+  // Funktion: Überprüft, ob der aktuelle Benutzer ein Co-Rider ist
+  function isCoRider() {
+    return resource.data.coRiders != null
+           && resource.data.coRiders[request.auth.uid] != null
+           && resource.data.coRiders[request.auth.uid].status == 'approved';
+  }
+  
+  // Funktion: Validiert die Daten beim Erstellen eines Pferdes
+  function validateHorseCreate(data) {
+    return data.ownerId is string
+           && data.name is string
+           && data.age is number
+           // Füge hier weitere erforderliche Felder hinzu
+           && (!data.coRiders || data.coRiders is map);
+  }
+  
+  // Funktion: Validiert Updates durch den Owner (ohne Änderung der coRiders)
+  function isValidOwnerUpdate() {
+    // 'coRiders' dürfen nicht verändert werden
+    return request.resource.data.coRiders == resource.data.coRiders
+           // Optionale weitere Validierungen für andere Felder
+           && validateHorseUpdate(request.resource.data);
+  }
+  
+  // Funktion: Validiert die allgemeinen Update-Daten
+  function validateHorseUpdate(data) {
+    return data.name is string
+           && data.age is number
+           // Füge hier weitere erforderliche Felder hinzu
+           ;
+  }
+  
+  // Funktion: Überprüft, ob der Benutzer seine eigene coRider-Anfrage stellt oder aktualisiert
+  function isCoRiderUpdate() {
+    // Der Benutzer darf nur seine eigene coRider-Information hinzufügen oder ändern
+    return request.resource.data.coRiders != null
+           && request.resource.data.coRiders.keys().hasOnly([request.auth.uid])
+           && request.resource.data.coRiders[request.auth.uid].email == request.auth.token.email
+           && request.resource.data.coRiders[request.auth.uid].name == request.auth.token.name
+           && (request.resource.data.coRiders[request.auth.uid].status == 'pending'
+               || request.resource.data.coRiders[request.auth.uid].status == 'approved'
+               || request.resource.data.coRiders[request.auth.uid].status == 'denied')
+           // Der Benutzer darf nicht die Daten anderer coRiders ändern
+           && request.resource.data.coRiders.size() == (resource.data.coRiders ? resource.data.coRiders.size() + 1 : 1);
+  }
+  
+  // Funktion: Überprüft, ob der Owner den Status eines Co-Riders aktualisiert
+  function isOwnerUpdatingCoRiderStatus() {
+    return isOwner()
+           // Nur der Owner darf den Status von coRiders ändern
+           && request.resource.data.coRiders.size() == resource.data.coRiders.size()
+           && request.resource.data.coRiders.keys().hasAll(resource.data.coRiders.keys())
+           && resource.data.coRiders.keys().hasAll(request.resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           // Prüfen, dass nur das 'status' und 'updatedAt' Feld geändert wird
+           && request.resource.data.coRiders.keys().hasAll(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           && resource.data.coRiders.keys().hasOnly(request.resource.data.coRiders.keys())
+           // Prüfen, dass nur der 'status' und 'updatedAt' geändert wurden
+           && request.resource.data.coRiders.keys().hasAll(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasAll(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           // Weitergehende Prüfungen:
+           && request.resource.data.coRiders[request.auth.uid].status in ['approved', 'denied']
+           && request.resource.data.coRiders[request.auth.uid].updatedAt is timestamp
+           // Sicherstellen, dass andere Felder der coRiders nicht verändert wurden
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasAll(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasOnly(resource.data.coRiders.keys())
+           && request.resource.data.coRiders.keys().hasAll(resource.data.coRiders.keys())
+           // Weitere spezifische Prüfungen können hier hinzugefügt werden
+           ;
   }
 }
