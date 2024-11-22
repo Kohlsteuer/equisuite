@@ -32,11 +32,14 @@ interface Horse {
   id: string;
   name: string;
   breed: string;
+  gender: 'mare' | 'stallion' | 'gelding';
   owner: {
     id: string;
     email: string;
     name?: string;
   };
+  dateOfBirth?: string;
+  notes?: string;
   coRiders?: {
     [key: string]: {
       id: string;
@@ -119,19 +122,28 @@ export const HorsesList = () => {
     return () => unsubscribe();
   }, [user]);
 
-  const handleAddEdit = async (horseData: Omit<Horse, 'id'>) => {
+  const handleAddEdit = async (horseData: Omit<Horse, 'id' | 'owner'>) => {
     if (!isManager) {
       setError('Nur Verwalter können Pferde verwalten.');
       return;
     }
 
     try {
+      const ownerId = user?.uid || '';
+      const ownerEmail = user?.email || '';
+      const ownerName = user?.displayName || user?.email || 'Unbekannt';
+
       if (editingHorse) {
-        await updateDoc(doc(db, 'horses', editingHorse.id), horseData);
+        const updatedHorseData = {
+          ...horseData,
+          owner: editingHorse.owner, // Behalte den bestehenden Owner bei
+        };
+
+        await updateDoc(doc(db, 'horses', editingHorse.id), updatedHorseData);
 
         // Benachrichtigung an Besitzer bei Änderungen
         await createNotification({
-          recipientId: horseData.owner.id,
+          recipientId: editingHorse.owner.id,
           priority: 'medium',
           metadata: {
             type: 'HORSE_UPDATE',
@@ -140,11 +152,20 @@ export const HorsesList = () => {
           },
         });
       } else {
-        const docRef = await addDoc(collection(db, 'horses'), horseData);
+        const completeHorseData = {
+          ...horseData,
+          owner: {
+            id: ownerId,
+            email: ownerEmail,
+            name: ownerName,
+          },
+        };
+
+        const docRef = await addDoc(collection(db, 'horses'), completeHorseData);
 
         // Benachrichtigung an Besitzer bei neuem Pferd
         await createNotification({
-          recipientId: horseData.owner.id,
+          recipientId: completeHorseData.owner.id,
           priority: 'high',
           metadata: {
             type: 'HORSE_CREATED',
@@ -428,7 +449,9 @@ export const HorsesList = () => {
                       </h4>
                       <div className="space-y-2">
                         {Object.entries(horse.coRiders || {})
-                          .filter(([_, coRider]) => coRider.status !== 'denied')
+                          .filter(
+                            ([_, coRider]) => coRider.status !== 'denied'
+                          )
                           .map(([id, coRider]) => (
                             <div
                               key={id}
