@@ -64,6 +64,9 @@ export const HorsesList = () => {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Definiere, ob der Benutzer genehmigt ist
+  const isApproved = user?.approved && user?.termsAccepted;
+
   useEffect(() => {
     if (!user) return;
 
@@ -91,9 +94,7 @@ export const HorsesList = () => {
                 name: ownerData?.name || data.owner.email || 'Unbekannt',
               };
             } else {
-              console.warn(
-                `Owner ID is missing for horse ${docSnapshot.id}`
-              );
+              console.warn(`Owner ID is missing for horse ${docSnapshot.id}`);
               ownerInfo = {
                 id: '',
                 email: data.owner?.email || 'Unbekannt',
@@ -123,16 +124,13 @@ export const HorsesList = () => {
   }, [user]);
 
   const handleAddEdit = async (horseData: Omit<Horse, 'id' | 'owner'>) => {
-    if (!isManager) {
-      setError('Nur Verwalter können Pferde verwalten.');
+    // Überprüfe, ob der Benutzer Verwalter oder genehmigt ist
+    if (!isManager && !isApproved) {
+      setError('Nur Verwalter oder genehmigte Benutzer können Pferde verwalten.');
       return;
     }
 
     try {
-      const ownerId = user?.uid || '';
-      const ownerEmail = user?.email || '';
-      const ownerName = user?.displayName || user?.email || 'Unbekannt';
-
       if (editingHorse) {
         const updatedHorseData = {
           ...horseData,
@@ -152,6 +150,11 @@ export const HorsesList = () => {
           },
         });
       } else {
+        // Beim Hinzufügen eines neuen Pferdes setze den Owner auf den aktuellen Benutzer
+        const ownerId = user?.uid || '';
+        const ownerEmail = user?.email || '';
+        const ownerName = user?.displayName || user?.email || 'Unbekannt';
+
         const completeHorseData = {
           ...horseData,
           owner: {
@@ -185,8 +188,8 @@ export const HorsesList = () => {
 
   const handleDelete = async () => {
     if (!horseToDelete) return;
-    if (!isManager) {
-      setError('Nur Verwalter können Pferde löschen.');
+    if (!isManager && !isApproved) {
+      setError('Nur Verwalter oder genehmigte Benutzer können Pferde löschen.');
       return;
     }
 
@@ -249,9 +252,7 @@ export const HorsesList = () => {
 
       // Prüfen ob bereits Reitbeteiligung existiert
       if (horseData.coRiders?.[user.uid]) {
-        throw new Error(
-          'Bereits als Reitbeteiligung registriert oder angefragt'
-        );
+        throw new Error('Bereits als Reitbeteiligung registriert oder angefragt');
       }
 
       await updateDoc(horseRef, {
@@ -369,7 +370,7 @@ export const HorsesList = () => {
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
           Pferde
         </h2>
-        {isManager && (
+        {(isManager || isApproved) && (
           <button
             onClick={() => setIsModalOpen(true)}
             className="w-full sm:w-auto flex items-center justify-center px-4 py-2.5 sm:py-2 border border-transparent rounded-md shadow-sm text-base sm:text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
@@ -415,7 +416,7 @@ export const HorsesList = () => {
                     </p>
                   </div>
 
-                  {isManager && (
+                  {(isManager || horse.owner.id === user?.uid) && (
                     <div className="flex space-x-2 ml-4">
                       <button
                         onClick={() => {
@@ -557,42 +558,41 @@ export const HorsesList = () => {
                 </div>
               </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
 
-      <HorseModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingHorse(null);
-        }}
-        onSave={handleAddEdit}
-        horse={editingHorse}
-      />
-
-      {features.publicProfiles && (
-        <HorseProfileModal
-          isOpen={!!selectedHorse}
-          onClose={() => setSelectedHorse(null)}
-          horse={selectedHorse}
-          canEdit={
-            selectedHorse
-              ? isManager || selectedHorse.owner.id === user?.uid
-              : false
-          }
+        <HorseModal
+          isOpen={isModalOpen}
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingHorse(null);
+          }}
+          onSave={handleAddEdit}
+          horse={editingHorse}
         />
-      )}
 
-      <ConfirmationModal
-        isOpen={!!horseToDelete}
-        onClose={() => setHorseToDelete(null)}
-        onConfirm={handleDelete}
-        title="Pferd löschen"
-        message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
-        confirmLabel="Löschen"
-        confirmStyle="danger"
-      />
-    </div>
-  );
+        {features.publicProfiles && (
+          <HorseProfileModal
+            isOpen={!!selectedHorse}
+            onClose={() => setSelectedHorse(null)}
+            horse={selectedHorse}
+            canEdit={
+              selectedHorse
+                ? isManager || selectedHorse.owner.id === user?.uid
+                : false
+            }
+          />
+        )}
+
+        <ConfirmationModal
+          isOpen={!!horseToDelete}
+          onClose={() => setHorseToDelete(null)}
+          onConfirm={handleDelete}
+          title="Pferd löschen"
+          message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
+          confirmLabel="Löschen"
+          confirmStyle="danger"
+        />
+      </div>
+    );
 };
