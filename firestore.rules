@@ -3,14 +3,17 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Funktion zur Überprüfung, ob der Benutzer authentifiziert ist
     function isAuthenticated() {
       return request.auth != null;
     }
     
+    // Funktion zum Abrufen der Benutzerdaten
     function getUser() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
     
+    // Funktion zur Überprüfung, ob der Benutzer genehmigt ist und die Bedingungen akzeptiert hat
     function isApproved() {
       return isAuthenticated() && 
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -18,6 +21,7 @@ service cloud.firestore {
         getUser().termsAccepted == true;
     }
     
+    // Funktion zur Überprüfung, ob der Benutzer ein Manager ist
     function isManager() {
       return isAuthenticated() && 
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -26,16 +30,21 @@ service cloud.firestore {
         getUser().termsAccepted == true;
     }
 
-    // Notifications Collection Rules
+    // Zusätzliche Funktion zur Überprüfung, ob der Benutzer der Owner ist
+    function isOwner(ownerId) {
+      return isAuthenticated() && request.auth.uid == ownerId;
+    }
+
+    // Regeln für die Notifications-Sammlung
     match /notifications/{notificationId} {
-      // Allow users to read their own notifications
+      // Ermöglicht Benutzern das Lesen ihrer eigenen Benachrichtigungen
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
       
-      // Allow creating notifications for any authenticated user
+      // Ermöglicht das Erstellen von Benachrichtigungen für jeden authentifizierten Benutzer
       allow create: if isAuthenticated();
       
-      // Allow users to update (mark as read) their own notifications
+      // Ermöglicht Benutzern das Aktualisieren (z.B. als gelesen markieren) ihrer eigenen Benachrichtigungen
       allow update: if isAuthenticated() && (
         resource.data.recipientId == request.auth.uid ||
         isManager()
@@ -44,25 +53,29 @@ service cloud.firestore {
         isManager()
       );
       
-      // Allow managers to delete notifications
+      // Ermöglicht Managern das Löschen von Benachrichtigungen
       allow delete: if isManager();
     }
 
+    // Regeln für die Features-Einstellungen
     match /settings/features {
       allow read: if true;  // Alle dürfen Features lesen
       allow write: if isManager();  // Nur Manager dürfen Features schreiben
     }
 
+    // Regeln für einzelne Einstellungen
     match /settings/{settingId} {
       allow read: if isAuthenticated();
       allow write: if isManager();
     }
 
+    // Regeln für die News-Sammlung
     match /news/{newsId} {
       allow read: if isAuthenticated();
       allow create, update, delete: if isManager();
     }
 
+    // Regeln für die Users-Sammlung
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create: if true;
@@ -70,11 +83,13 @@ service cloud.firestore {
       allow delete: if isManager();
     }
 
+    // Regeln für die Facilities-Sammlung
     match /facilities/{facilityId} {
       allow read: if isAuthenticated();
       allow write: if isManager();
     }
     
+    // Regeln für die Bookings-Sammlung
     match /bookings/{bookingId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() && 
@@ -87,12 +102,20 @@ service cloud.firestore {
       );
     }
     
+    // Regeln für die Horses-Sammlung
     match /horses/{horseId} {
       allow read: if isAuthenticated();
+      
+      // Angepasste Create-Regel:
+      // Sicherstellen, dass der Owner beim Erstellen des Pferdes der authentifizierte Benutzer ist
       allow create: if isApproved() &&
         request.resource.data.owner != null &&
         request.resource.data.owner.id is string &&
-        request.resource.data.owner.id.size() > 0;
+        request.resource.data.owner.id.size() > 0 &&
+        request.resource.data.owner.id == request.auth.uid;
+      
+      // Update-Regel:
+      // Ermöglicht dem Owner, seine eigenen Pferde zu bearbeiten, ohne den Owner zu ändern
       allow update: if isAuthenticated() && (
         (
           resource.data.owner.id == request.auth.uid &&
@@ -100,12 +123,16 @@ service cloud.firestore {
         ) ||
         isManager()
       );
+      
+      // Delete-Regel:
+      // Ermöglicht dem Owner oder einem Manager, das Pferd zu löschen, wenn genehmigt
       allow delete: if isApproved() && (
         resource.data.owner.id == request.auth.uid || 
         isManager()
       );
     }
 
+    // Funktion zur Überprüfung des Zugriffs auf ein Pferd
     function hasHorseAccess(horseId) {
       let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
       let isOwner = horseData.owner.id == request.auth.uid;
