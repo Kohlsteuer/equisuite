@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, getDocs, where } from 'firebase/firestore';
+import { collection, query, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, Clock, CheckCircle } from 'lucide-react';
@@ -56,19 +56,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         setLoading(true);
         setError(null);
 
-        // Get all horses where user is owner or approved co-rider
+        // Get all horses
         const horsesRef = collection(db, 'horses');
-        const horsesQuery = isManager 
-          ? query(horsesRef)
-          : query(horsesRef, where('owner.id', '==', user.uid));
-
+        const horsesQuery = query(horsesRef);
         const horsesSnap = await getDocs(horsesQuery);
         const horsesData = horsesSnap.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
         }));
 
-        // Filter out horses that are already booked in this slot
+        // Filter horses based on ownership, co-rider status, and booking availability
         const availableHorses = horsesData.filter(horse => {
           const isOwner = horse.owner.id === user.uid;
           const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
