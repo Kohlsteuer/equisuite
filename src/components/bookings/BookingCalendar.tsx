@@ -429,3 +429,4 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     </div>
   );
 };
+ 
