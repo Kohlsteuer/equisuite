@@ -15,7 +15,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
             <div className="flex items-center space-x-2">
               <Building2 className="h-8 w-8 sm:h-10 sm:w-10 text-indigo-600 dark:text-indigo-400" />
               <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
-                Stallmanagement Keultjes
+                Equisuite
               </h1>
             </div>
           </div>
