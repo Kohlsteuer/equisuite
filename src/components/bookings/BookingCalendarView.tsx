@@ -44,7 +44,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     };
 
     window.addEventListener('resize', handleResize);
-    handleResize(); // Initial check
+    handleResize();
     
     return () => window.removeEventListener('resize', handleResize);
   }, []);
@@ -86,7 +86,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         );
         setBookings(bookingsData);
 
-        // Update selected slot bookings if modal is open
         if (selectedTimeSlot) {
           const slotBookings = bookingsData.filter(booking => {
             const bookingHour = booking.startTime.getHours();
@@ -129,6 +128,29 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     return () => unsubscribe();
   }, [facilityId]);
 
+  const canCancelBooking = async (booking: any): Promise<boolean> => {
+    if (!user) return false;
+    if (isManager) return true;
+    if (booking.userId === user.uid) return true;
+
+    try {
+      const horseDoc = await getDoc(doc(db, 'horses', booking.horseId));
+      if (!horseDoc.exists()) return false;
+      
+      const horseData = horseDoc.data();
+      // Besitzer darf immer stornieren
+      if (horseData.owner?.id === user.uid) return true;
+      
+      // Co-Riders dürfen stornieren, wenn sie approved sind
+      if (horseData.coRiders?.[user.uid]?.status === 'approved') return true;
+      
+      return false;
+    } catch (error) {
+      console.error('Error checking booking permissions:', error);
+      return false;
+    }
+  };
+
   const handleBooking = async (horseId: string) => {
     if (!selectedTimeSlot || !facility || !user) return;
 
@@ -156,11 +178,9 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       setSelectedTimeSlot(null);
       setIsBookingModalOpen(false);
 
-      // Send notification after successful booking
       const horseDoc = await getDoc(doc(db, 'horses', horseId));
       const horseData = horseDoc.data();
 
-      // Notify horse owner
       if (horseData?.owner?.id !== user.uid) {
         await createNotification({
           recipientId: horseData?.owner?.id,
@@ -175,7 +195,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         });
       }
 
-      // Notify co-riders
       if (horseData?.coRiders) {
         await Promise.all(
           Object.entries(horseData.coRiders)
@@ -195,7 +214,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             )
         );
       }
-
     } catch (error: any) {
       console.error('Error creating booking:', error);
       setError({
@@ -233,29 +251,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-const canCancelBooking = async (booking: any) => {
-  if (!user) return false;
-  if (isManager) return true;
-  if (booking.userId === user.uid) return true;
-
-  try {
-    const horseDoc = await getDoc(doc(db, 'horses', booking.horseId));
-    if (!horseDoc.exists()) return false;
-    
-    const horseData = horseDoc.data();
-    // Prüfe ob der User der Besitzer des Pferdes ist
-    if (horseData.owner?.id === user.uid) return true;
-    
-    return canManageHorse(horseData);
-  } catch (error) {
-    console.error('Error checking booking permissions:', error);
-    return false;
-  }
-};
-
   const handleCancelBooking = async (booking: any) => {
     try {
-      if (!(await canCancelBooking(booking))) {
+      const hasPermission = await canCancelBooking(booking);
+      if (!hasPermission) {
         setError({
           title: 'Keine Berechtigung',
           message: 'Sie haben keine Berechtigung, diese Buchung zu stornieren.'
@@ -298,7 +297,6 @@ const canCancelBooking = async (booking: any) => {
                bookingMinute === slotMinute && 
                booking.startTime.toDateString() === slot.start.toDateString();
       });
-      console.log('Selected slot bookings:', slotBookings);
       setSelectedSlotBookings(slotBookings);
       setIsBookingModalOpen(true);
     }
