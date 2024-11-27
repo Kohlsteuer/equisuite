@@ -55,6 +55,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         setLoading(true);
         setError(null);
 
+        // Debug logs
+        console.log('Loading horses with:', {
+          existingBookings,
+          userId: user.uid,
+          isManager
+        });
+
         const horsesRef = collection(db, 'horses');
         const horsesQuery = query(horsesRef);
         const horsesSnap = await getDocs(horsesQuery);
@@ -63,10 +70,26 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           ...doc.data()
         }));
 
-        // Create a map of horseIds to bookings
-        const bookingsMap = new Map(
-          existingBookings.map(booking => [booking.horseId, booking])
-        );
+        console.log('Loaded horses from DB:', horsesData);
+
+        // Process existing bookings and create a map
+        const bookingsMap = new Map();
+        existingBookings.forEach(booking => {
+          const processedBooking = {
+            ...booking,
+            startTime: booking.startTime instanceof Date 
+              ? booking.startTime 
+              : booking.startTime.toDate()
+          };
+          console.log('Processing booking:', {
+            bookingId: booking.id,
+            horseId: booking.horseId,
+            processedBooking
+          });
+          bookingsMap.set(booking.horseId, processedBooking);
+        });
+
+        console.log('Created bookings map:', Object.fromEntries(bookingsMap));
 
         // Filter and enhance the horse list
         const availableAndBookedHorses = horsesData
@@ -75,27 +98,41 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
             const isBooked = bookingsMap.has(horse.id);
             
-            // Show horse if:
-            // - It's booked for this slot OR
-            // - User has access to it (Manager, Owner, Co-Rider)
+            console.log('Filtering horse:', {
+              horseName: horse.name,
+              horseId: horse.id,
+              isOwner,
+              isApprovedCoRider,
+              isBooked,
+              shouldShow: isBooked || isManager || isOwner || isApprovedCoRider
+            });
+            
             return isBooked || isManager || isOwner || isApprovedCoRider;
           })
           .map(horse => {
-            // Add booking information if exists
             const booking = bookingsMap.get(horse.id);
+            
+            console.log('Mapping horse:', {
+              horseName: horse.name,
+              horseId: horse.id,
+              hasBooking: !!booking,
+              bookingDetails: booking
+            });
+
             return {
               ...horse,
               booking: booking || null
             };
           })
           .sort((a, b) => {
-            // Sort: Unbooked horses first
             const aIsBooked = !!a.booking;
             const bIsBooked = !!b.booking;
             if (aIsBooked && !bIsBooked) return 1;
             if (!aIsBooked && bIsBooked) return -1;
             return 0;
           });
+
+        console.log('Final processed horses:', availableAndBookedHorses);
 
         setHorses(availableAndBookedHorses);
         setFilteredHorses(availableAndBookedHorses);
