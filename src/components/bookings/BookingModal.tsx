@@ -1,4 +1,3 @@
-// BookingModal.tsx
 import React, { useState, useEffect } from 'react';
 import { collection, query, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -64,23 +63,42 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           ...doc.data()
         }));
 
-        const availableHorses = horsesData.filter(horse => {
-          const isOwner = horse.owner.id === user.uid;
-          const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
-          
-          return (isManager || isOwner || isApprovedCoRider);
-        });
+        // Create a map of horseIds to bookings
+        const bookingsMap = new Map(
+          existingBookings.map(booking => [booking.horseId, booking])
+        );
 
-        const sortedHorses = availableHorses.sort((a, b) => {
-          const aIsBooked = existingBookings.some(booking => booking.horseId === a.id);
-          const bIsBooked = existingBookings.some(booking => booking.horseId === b.id);
-          if (aIsBooked && !bIsBooked) return 1;
-          if (!aIsBooked && bIsBooked) return -1;
-          return 0;
-        });
+        // Filter and enhance the horse list
+        const availableAndBookedHorses = horsesData
+          .filter(horse => {
+            const isOwner = horse.owner.id === user.uid;
+            const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
+            const isBooked = bookingsMap.has(horse.id);
+            
+            // Show horse if:
+            // - It's booked for this slot OR
+            // - User has access to it (Manager, Owner, Co-Rider)
+            return isBooked || isManager || isOwner || isApprovedCoRider;
+          })
+          .map(horse => {
+            // Add booking information if exists
+            const booking = bookingsMap.get(horse.id);
+            return {
+              ...horse,
+              booking: booking || null
+            };
+          })
+          .sort((a, b) => {
+            // Sort: Unbooked horses first
+            const aIsBooked = !!a.booking;
+            const bIsBooked = !!b.booking;
+            if (aIsBooked && !bIsBooked) return 1;
+            if (!aIsBooked && bIsBooked) return -1;
+            return 0;
+          });
 
-        setHorses(sortedHorses);
-        setFilteredHorses(sortedHorses);
+        setHorses(availableAndBookedHorses);
+        setFilteredHorses(availableAndBookedHorses);
         setLoading(false);
       } catch (error) {
         console.error('Error loading horses:', error);
@@ -132,8 +150,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   if (!isOpen || !selectedSlot) return null;
 
   const renderHorseButton = (horse: any) => {
-    const existingBooking = existingBookings.find(booking => booking.horseId === horse.id);
-    const isBooked = !!existingBooking;
+    const isBooked = !!horse.booking;
 
     return (
       <div
@@ -152,7 +169,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </span>
               {isBooked && (
                 <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
-                  (Gebucht von {existingBooking.userDisplayName})
+                  (Gebucht von {horse.booking.userDisplayName})
                 </span>
               )}
             </div>
@@ -169,14 +186,27 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 Auswählen
               </button>
             )}
-            {isBooked && canCancelBooking(existingBooking) && (
-              <button
-                onClick={() => onCancelBooking(existingBooking)}
-                className="ml-2 p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
-                title="Buchung stornieren"
-              >
-                <X className="h-4 w-4 text-red-600 dark:text-red-400" />
-              </button>
+            {isBooked && (
+              <div className="flex items-center">
+                {horse.booking.status === 'pending' && isManager && (
+                  <button
+                    onClick={() => onConfirmBooking(horse.booking)}
+                    className="mr-2 p-1.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
+                    title="Buchung bestätigen"
+                  >
+                    <CheckCircle className="h-4 w-4" />
+                  </button>
+                )}
+                {canCancelBooking(horse.booking) && (
+                  <button
+                    onClick={() => onCancelBooking(horse.booking)}
+                    className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
+                    title="Buchung stornieren"
+                  >
+                    <X className="h-4 w-4 text-red-600 dark:text-red-400" />
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -261,7 +291,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               >
                 Abbrechen
               </button>
-              {horses.length > 0 && !existingBookings.some(b => b.horseId === selectedHorse?.id) && (
+              {!selectedHorse?.booking && horses.some(h => !h.booking) && (
                 <button
                   onClick={handleSubmit}
                   disabled={!selectedHorse}
