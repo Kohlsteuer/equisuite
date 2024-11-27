@@ -1,3 +1,4 @@
+// BookingModal.tsx
 import React, { useState, useEffect } from 'react';
 import { collection, query, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -36,7 +37,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isMobile] = useState(window.innerWidth < 640);
 
   // Reset state when modal opens/closes
   useEffect(() => {
@@ -56,7 +56,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         setLoading(true);
         setError(null);
 
-        // Get all horses
         const horsesRef = collection(db, 'horses');
         const horsesQuery = query(horsesRef);
         const horsesSnap = await getDocs(horsesQuery);
@@ -65,17 +64,23 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           ...doc.data()
         }));
 
-        // Filter horses based on ownership, co-rider status, and booking availability
         const availableHorses = horsesData.filter(horse => {
           const isOwner = horse.owner.id === user.uid;
           const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
-          const isNotBooked = !existingBookings.some(booking => booking.horseId === horse.id);
-
-          return (isManager || isOwner || isApprovedCoRider) && isNotBooked;
+          
+          return (isManager || isOwner || isApprovedCoRider);
         });
 
-        setHorses(availableHorses);
-        setFilteredHorses(availableHorses);
+        const sortedHorses = availableHorses.sort((a, b) => {
+          const aIsBooked = existingBookings.some(booking => booking.horseId === a.id);
+          const bIsBooked = existingBookings.some(booking => booking.horseId === b.id);
+          if (aIsBooked && !bIsBooked) return 1;
+          if (!aIsBooked && bIsBooked) return -1;
+          return 0;
+        });
+
+        setHorses(sortedHorses);
+        setFilteredHorses(sortedHorses);
         setLoading(false);
       } catch (error) {
         console.error('Error loading horses:', error);
@@ -126,6 +131,59 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   if (!isOpen || !selectedSlot) return null;
 
+  const renderHorseButton = (horse: any) => {
+    const existingBooking = existingBookings.find(booking => booking.horseId === horse.id);
+    const isBooked = !!existingBooking;
+
+    return (
+      <div
+        key={horse.id}
+        className={`w-full px-4 py-3 rounded-md transition-colors ${
+          selectedHorse?.id === horse.id
+            ? 'bg-indigo-50 dark:bg-indigo-900 border-2 border-indigo-500 dark:border-indigo-400'
+            : 'border border-gray-300 dark:border-gray-600'
+        } ${isBooked ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
+      >
+        <div className="flex justify-between items-center">
+          <div className="flex-1">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-gray-900 dark:text-white">
+                {horse.name}
+              </span>
+              {isBooked && (
+                <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
+                  (Gebucht von {existingBooking.userDisplayName})
+                </span>
+              )}
+            </div>
+            <span className="text-sm text-gray-500 dark:text-gray-400">
+              {horse.owner.email}
+            </span>
+          </div>
+          <div className="ml-4 flex items-center">
+            {!isBooked && (
+              <button
+                onClick={() => setSelectedHorse(horse)}
+                className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
+              >
+                Auswählen
+              </button>
+            )}
+            {isBooked && canCancelBooking(existingBooking) && (
+              <button
+                onClick={() => onCancelBooking(existingBooking)}
+                className="ml-2 p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
+                title="Buchung stornieren"
+              >
+                <X className="h-4 w-4 text-red-600 dark:text-red-400" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-50 overflow-hidden">
       <div className="h-full sm:h-auto sm:flex sm:items-center sm:justify-center sm:p-4">
@@ -162,97 +220,31 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </div>
             </div>
 
-            {existingBookings.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-sm font-medium text-gray-900 dark:text-white">
-                  Bestehende Buchungen
-                </h4>
-                {existingBookings.map((booking) => (
-                  <div
-                    key={booking.id}
-                    className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/50 rounded-lg px-4 py-3"
-                  >
-                    <div className="flex flex-col min-w-0">
-                      <div className="flex items-center space-x-1">
-                        <span className="font-medium text-sm truncate dark:text-gray-200">
-                          {booking.horseName}
-                        </span>
-                        {booking.status === 'pending' && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
-                            <Clock className="h-3 w-3 mr-1" />
-                            Ausstehend
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-sm text-gray-500 dark:text-gray-400 truncate">
-                        {booking.userDisplayName}
-                      </span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      {isManager && booking.status === 'pending' && (
-                        <button
-                          onClick={() => onConfirmBooking(booking)}
-                          className="p-1.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
-                          title="Buchung bestätigen"
-                        >
-                          <CheckCircle className="h-5 w-5" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => onCancelBooking(booking)}
-                        className="p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-                        title="Buchung stornieren"
-                      >
-                        <X className="h-4 w-4 text-gray-600 dark:text-gray-400" />
-                      </button>
-                    </div>
+            <div>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="block w-full pl-3 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-900 dark:text-white bg-white dark:bg-gray-700 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                  placeholder="Pferd oder Besitzer suchen..."
+                />
+              </div>
+
+              <div className="mt-4 space-y-2">
+                {loading ? (
+                  <div className="text-center py-4">
+                    <div className="text-gray-500 dark:text-gray-400">Lädt...</div>
                   </div>
-                ))}
+                ) : filteredHorses.length === 0 ? (
+                  <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-4">
+                    Keine Pferde verfügbar
+                  </p>
+                ) : (
+                  filteredHorses.map(renderHorseButton)
+                )}
               </div>
-            )}
-
-            {loading ? (
-              <div className="text-center py-4">
-                <div className="text-gray-500 dark:text-gray-400">Lädt...</div>
-              </div>
-            ) : (
-              <div>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="block w-full pl-3 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-900 dark:text-white bg-white dark:bg-gray-700 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Pferd oder Besitzer suchen..."
-                  />
-                </div>
-
-                <div className="mt-4 space-y-2">
-                  {filteredHorses.length === 0 ? (
-                    <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-4">
-                      Keine Pferde verfügbar
-                    </p>
-                  ) : (
-                    filteredHorses.map((horse) => (
-                      <button
-                        key={horse.id}
-                        onClick={() => setSelectedHorse(horse)}
-                        className={`w-full text-left px-4 py-3 rounded-md transition-colors ${
-                          selectedHorse?.id === horse.id
-                            ? 'bg-indigo-50 dark:bg-indigo-900 border-2 border-indigo-500 dark:border-indigo-400'
-                            : 'border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700'
-                        }`}
-                      >
-                        <div className="flex justify-between items-center">
-                          <span className="font-medium text-gray-900 dark:text-white">{horse.name}</span>
-                          <span className="text-sm text-gray-500 dark:text-gray-400">{horse.owner.email}</span>
-                        </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
+            </div>
 
             {error && (
               <div className="p-4 bg-red-50 dark:bg-red-900/50 rounded-md">
@@ -269,7 +261,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               >
                 Abbrechen
               </button>
-              {horses.length > 0 && (
+              {horses.length > 0 && !existingBookings.some(b => b.horseId === selectedHorse?.id) && (
                 <button
                   onClick={handleSubmit}
                   disabled={!selectedHorse}
