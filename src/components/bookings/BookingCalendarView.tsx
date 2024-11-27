@@ -35,7 +35,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [selectedSlotBookings, setSelectedSlotBookings] = useState<any[]>([]);
 
-  // Handle window resize
   useEffect(() => {
     const handleResize = () => {
       const width = window.innerWidth;
@@ -49,7 +48,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Handle view changes based on window width
   useEffect(() => {
     if (windowWidth < 768 && view === 'week') {
       setView('day');
@@ -129,21 +127,56 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   }, [facilityId]);
 
   const canCancelBooking = async (booking: any): Promise<boolean> => {
-    if (!user) return false;
-    if (isManager) return true;
-    if (booking.userId === user.uid) return true;
+    if (!user) {
+      console.log('No user logged in');
+      return false;
+    }
+
+    console.log('Checking cancel permissions:', {
+      userId: user.uid,
+      isManager,
+      bookingUserId: booking.userId,
+      horseId: booking.horseId
+    });
+
+    if (isManager) {
+      console.log('User is manager - allowing cancel');
+      return true;
+    }
+    
+    if (booking.userId === user.uid) {
+      console.log('User is booking creator - allowing cancel');
+      return true;
+    }
 
     try {
       const horseDoc = await getDoc(doc(db, 'horses', booking.horseId));
-      if (!horseDoc.exists()) return false;
+      if (!horseDoc.exists()) {
+        console.log('Horse document not found');
+        return false;
+      }
       
       const horseData = horseDoc.data();
+      console.log('Horse data:', {
+        ownerId: horseData.owner?.id,
+        currentUserId: user.uid,
+        coRiders: horseData.coRiders
+      });
+
       // Besitzer darf immer stornieren
-      if (horseData.owner?.id === user.uid) return true;
+      if (horseData.owner?.id === user.uid) {
+        console.log('User is horse owner - allowing cancel');
+        return true;
+      }
       
       // Co-Riders dürfen stornieren, wenn sie approved sind
-      if (horseData.coRiders?.[user.uid]?.status === 'approved') return true;
+      const isApprovedCoRider = horseData.coRiders?.[user.uid]?.status === 'approved';
+      if (isApprovedCoRider) {
+        console.log('User is approved co-rider - allowing cancel');
+        return true;
+      }
       
+      console.log('No permission found for cancellation');
       return false;
     } catch (error) {
       console.error('Error checking booking permissions:', error);
@@ -253,7 +286,18 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
   const handleCancelBooking = async (booking: any) => {
     try {
+      console.log('Attempting to cancel booking:', {
+        bookingId: booking.id,
+        horseId: booking.horseId,
+        userId: user?.uid,
+        horseOwnerId: booking.horseOwnerId,
+        isManager,
+        booking: booking
+      });
+
       const hasPermission = await canCancelBooking(booking);
+      console.log('Cancel permission check result:', hasPermission);
+
       if (!hasPermission) {
         setError({
           title: 'Keine Berechtigung',
