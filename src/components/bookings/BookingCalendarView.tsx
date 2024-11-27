@@ -88,9 +88,16 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
         // Update selected slot bookings if modal is open
         if (selectedTimeSlot) {
-          const slotBookings = bookingsData.filter(booking => 
-            booking.startTime.getTime() === selectedTimeSlot.start.getTime()
-          );
+          const slotBookings = bookingsData.filter(booking => {
+            const bookingHour = booking.startTime.getHours();
+            const bookingMinute = booking.startTime.getMinutes();
+            const slotHour = selectedTimeSlot.start.getHours();
+            const slotMinute = selectedTimeSlot.start.getMinutes();
+            
+            return bookingHour === slotHour && 
+                   bookingMinute === slotMinute && 
+                   booking.startTime.toDateString() === selectedTimeSlot.start.toDateString();
+          });
           setSelectedSlotBookings(slotBookings);
         }
       }
@@ -149,11 +156,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       setSelectedTimeSlot(null);
       setIsBookingModalOpen(false);
 
-      // Sende Benachrichtigung nach erfolgreicher Buchung
+      // Send notification after successful booking
       const horseDoc = await getDoc(doc(db, 'horses', horseId));
       const horseData = horseDoc.data();
 
-      // Benachrichtige den Besitzer des Pferdes
+      // Notify horse owner
       if (horseData?.owner?.id !== user.uid) {
         await createNotification({
           recipientId: horseData?.owner?.id,
@@ -168,7 +175,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         });
       }
 
-      // Benachrichtige die Reitbeteiligungen
+      // Notify co-riders
       if (horseData?.coRiders) {
         await Promise.all(
           Object.entries(horseData.coRiders)
@@ -206,7 +213,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         status: 'confirmed'
       });
 
-      // Sende Benachrichtigung nach erfolgreicher Bestätigung
       await createNotification({
         recipientId: booking.userId,
         priority: 'high',
@@ -255,7 +261,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       await deleteDoc(doc(db, 'bookings', booking.id));
 
-      // Sende Benachrichtigung nach erfolgreicher Stornierung
       await createNotification({
         recipientId: booking.userId,
         priority: 'high',
@@ -279,9 +284,17 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const handleTimeSlotSelect = (slot: { start: Date; end: Date } | null) => {
     setSelectedTimeSlot(slot);
     if (slot) {
-      const slotBookings = bookings.filter(booking => 
-        booking.startTime.getTime() === slot.start.getTime()
-      );
+      const slotBookings = bookings.filter(booking => {
+        const bookingHour = booking.startTime.getHours();
+        const bookingMinute = booking.startTime.getMinutes();
+        const slotHour = slot.start.getHours();
+        const slotMinute = slot.start.getMinutes();
+        
+        return bookingHour === slotHour && 
+               bookingMinute === slotMinute && 
+               booking.startTime.toDateString() === slot.start.toDateString();
+      });
+      console.log('Selected slot bookings:', slotBookings);
       setSelectedSlotBookings(slotBookings);
       setIsBookingModalOpen(true);
     }
@@ -348,6 +361,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onConfirmBooking={handleConfirmBooking}
             isManager={isManager}
             canCancelBooking={canCancelBooking}
+            onBlockedTimeSelect={() => {}}
           />
         </div>
       </div>
@@ -378,55 +392,3 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     </div>
   );
 };
-
-  const handleAddToWaitlist = async (slotStart: Date, horseId: string) => {
-    const slotRef = doc(db, "bookings", `${slotStart.toISOString()}`);
-    const slotDoc = await getDoc(slotRef);
-
-    if (!slotDoc.exists()) {
-      console.error("Slot not found for waitlist.");
-      return;
-    }
-
-    const slotData = slotDoc.data();
-    if (slotData?.waitlist?.length >= 1) {
-      alert("Wartelistenplatz ist bereits belegt.");
-      return;
-    }
-
-    try {
-      await updateDoc(slotRef, {
-        waitlist: [...(slotData.waitlist || []), horseId]
-      });
-      alert("Wartelistenplatz erfolgreich hinzugefügt.");
-    } catch (error) {
-      console.error("Fehler beim Hinzufügen zur Warteliste:", error);
-    }
-  };
-
-  const handleCancelBookingWithWaitlist = async (bookingId: string) => {
-    const bookingRef = doc(db, "bookings", bookingId);
-    const bookingDoc = await getDoc(bookingRef);
-
-    if (!bookingDoc.exists()) {
-      console.error("Buchung nicht gefunden.");
-      return;
-    }
-
-    const bookingData = bookingDoc.data();
-    if (bookingData.waitlist && bookingData.waitlist.length > 0) {
-      const nextHorseId = bookingData.waitlist[0];
-
-      try {
-        await updateDoc(bookingRef, {
-          bookings: [...(bookingData.bookings || []), nextHorseId],
-          waitlist: bookingData.waitlist.slice(1)
-        });
-        alert("Wartelistenplatz wurde nachgerückt.");
-      } catch (error) {
-        console.error("Fehler beim Nachrücken der Warteliste:", error);
-      }
-    }
-
-    await deleteDoc(bookingRef);
-  };
