@@ -233,21 +233,25 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-  const canCancelBooking = async (booking: any) => {
-    if (!user) return false;
-    if (isManager) return true;
-    if (booking.userId === user.uid) return true;
+const canCancelBooking = async (booking: any) => {
+  if (!user) return false;
+  if (isManager) return true;
+  if (booking.userId === user.uid) return true;
 
-    try {
-      const horseDoc = await getDoc(doc(db, 'horses', booking.horseId));
-      if (!horseDoc.exists()) return false;
-      
-      return canManageHorse(horseDoc.data());
-    } catch (error) {
-      console.error('Error checking booking permissions:', error);
-      return false;
-    }
-  };
+  try {
+    const horseDoc = await getDoc(doc(db, 'horses', booking.horseId));
+    if (!horseDoc.exists()) return false;
+    
+    const horseData = horseDoc.data();
+    // Prüfe ob der User der Besitzer des Pferdes ist
+    if (horseData.owner?.id === user.uid) return true;
+    
+    return canManageHorse(horseData);
+  } catch (error) {
+    console.error('Error checking booking permissions:', error);
+    return false;
+  }
+};
 
   const handleCancelBooking = async (booking: any) => {
     try {
