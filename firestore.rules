@@ -34,19 +34,15 @@ service cloud.firestore {
       let isApprovedCoRider = horseData.coRiders != null && 
                              horseData.coRiders[request.auth.uid] != null && 
                              horseData.coRiders[request.auth.uid].status == 'approved';
-      return isOwner || isApprovedCoRider || isManager();
+      return isOwner || isApprovedCoRider;
     }
 
-    // Notifications Collection Rules
     match /notifications/{notificationId} {
-      // Allow users to read their own notifications
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
       
-      // Allow creating notifications for any authenticated user
       allow create: if isAuthenticated();
       
-      // Allow users to update (mark as read) their own notifications
       allow update: if isAuthenticated() && (
         resource.data.recipientId == request.auth.uid ||
         isManager()
@@ -55,13 +51,12 @@ service cloud.firestore {
         isManager()
       );
       
-      // Allow managers to delete notifications
       allow delete: if isManager();
     }
 
     match /settings/features {
-      allow read: if true;  // Alle dürfen Features lesen
-      allow write: if isManager();  // Nur Manager dürfen Features schreiben
+      allow read: if true;
+      allow write: if isManager();
     }
 
     match /settings/{settingId} {
@@ -92,11 +87,10 @@ service cloud.firestore {
         (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
         exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
       allow update, delete: if isAuthenticated() && (
-        (
-          resource.data.userId == request.auth.uid ||
-          hasHorseAccess(resource.data.horseId)
-        ) && !isBookingStarted(resource.data) ||
-        isManager()
+        isManager() || (
+          (resource.data.userId == request.auth.uid || hasHorseAccess(resource.data.horseId)) &&
+          !isBookingStarted(resource.data)
+        )
       );
     }
     
