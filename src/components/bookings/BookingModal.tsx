@@ -36,8 +36,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cancelPermissions, setCancelPermissions] = useState<{[key: string]: boolean}>({});
 
-  // Reset state when modal opens/closes
   useEffect(() => {
     if (isOpen) {
       setSelectedHorse(null);
@@ -46,7 +46,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [isOpen]);
 
-  // Load available horses
   useEffect(() => {
     const loadHorses = async () => {
       if (!user || !isOpen) return;
@@ -54,13 +53,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       try {
         setLoading(true);
         setError(null);
-
-        // Debug logs
-        console.log('Loading horses with:', {
-          existingBookings,
-          userId: user.uid,
-          isManager
-        });
 
         const horsesRef = collection(db, 'horses');
         const horsesQuery = query(horsesRef);
@@ -70,9 +62,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           ...doc.data()
         }));
 
-        console.log('Loaded horses from DB:', horsesData);
-
-        // Process existing bookings and create a map
         const bookingsMap = new Map();
         existingBookings.forEach(booking => {
           const processedBooking = {
@@ -81,44 +70,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               ? booking.startTime 
               : booking.startTime.toDate()
           };
-          console.log('Processing booking:', {
-            bookingId: booking.id,
-            horseId: booking.horseId,
-            processedBooking
-          });
           bookingsMap.set(booking.horseId, processedBooking);
         });
 
-        console.log('Created bookings map:', Object.fromEntries(bookingsMap));
-
-        // Filter and enhance the horse list
         const availableAndBookedHorses = horsesData
           .filter(horse => {
             const isOwner = horse.owner.id === user.uid;
             const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
             const isBooked = bookingsMap.has(horse.id);
-            
-            console.log('Filtering horse:', {
-              horseName: horse.name,
-              horseId: horse.id,
-              isOwner,
-              isApprovedCoRider,
-              isBooked,
-              shouldShow: isBooked || isManager || isOwner || isApprovedCoRider
-            });
-            
             return isBooked || isManager || isOwner || isApprovedCoRider;
           })
           .map(horse => {
             const booking = bookingsMap.get(horse.id);
-            
-            console.log('Mapping horse:', {
-              horseName: horse.name,
-              horseId: horse.id,
-              hasBooking: !!booking,
-              bookingDetails: booking
-            });
-
             return {
               ...horse,
               booking: booking || null
@@ -132,8 +95,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             return 0;
           });
 
-        console.log('Final processed horses:', availableAndBookedHorses);
-
+        // Lade die Stornierungsberechtigungen
+        const permissions: {[key: string]: boolean} = {};
+        await Promise.all(
+          availableAndBookedHorses
+            .filter(horse => horse.booking)
+            .map(async horse => {
+              permissions[horse.id] = await canCancelBooking(horse.booking);
+            })
+        );
+        
+        setCancelPermissions(permissions);
         setHorses(availableAndBookedHorses);
         setFilteredHorses(availableAndBookedHorses);
         setLoading(false);
@@ -145,9 +117,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     };
 
     loadHorses();
-  }, [user, isManager, isOpen, existingBookings]);
+  }, [user, isManager, isOpen, existingBookings, canCancelBooking]);
 
-  // Filter horses based on search term
   useEffect(() => {
     if (searchTerm) {
       const filtered = horses.filter(horse =>
@@ -160,7 +131,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [searchTerm, horses]);
 
-  // Handle scroll lock
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
@@ -188,6 +158,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   const renderHorseButton = (horse: any) => {
     const isBooked = !!horse.booking;
+    const canCancel = cancelPermissions[horse.id];
 
     return (
       <div
@@ -234,7 +205,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <CheckCircle className="h-4 w-4" />
                   </button>
                 )}
-                {canCancelBooking(horse.booking) && (
+                {canCancel && (
                   <button
                     onClick={() => onCancelBooking(horse.booking)}
                     className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
