@@ -86,20 +86,17 @@ service cloud.firestore {
     }
     
     match /bookings/{bookingId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && 
-        (hasHorseAccess(request.resource.data.horseId) || isHorseOwner(request.resource.data.horseId) || isManager()) &&
-        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
-      allow update, delete: if isAuthenticated() && (
-        isManager() || 
-        resource.data.userId == request.auth.uid ||
-        isHorseOwner(resource.data.horseId) ||
-        (
-          hasHorseAccess(resource.data.horseId) &&
-          !isBookingStarted(resource.data)
-        )
-      );
-    }
+  allow read: if isAuthenticated();
+  allow create: if isAuthenticated() && 
+    (hasHorseAccess(request.resource.data.horseId) || isHorseOwner(request.resource.data.horseId) || isManager()) &&
+    exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
+  allow update, delete: if isAuthenticated() && (
+    isManager() || 
+    resource.data.userId == request.auth.uid ||
+    isHorseOwner(resource.data.horseId) ||
+    hasHorseAccess(resource.data.horseId)  // Entfernt die zeitliche Einschränkung für Co-Rider
+  );
+}
     
     match /horses/{horseId} {
       allow read: if isAuthenticated();
