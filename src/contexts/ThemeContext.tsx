@@ -1,5 +1,3 @@
-// ThemeContext.tsx
-
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 interface ThemeContextType {
@@ -15,19 +13,19 @@ const ThemeContext = createContext<ThemeContextType>({
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     try {
-      const saved = sessionStorage.getItem('darkMode');
+      const saved = localStorage.getItem('equisuite_darkMode');
       return saved ? JSON.parse(saved) : false;
     } catch (error) {
-      console.error('Error accessing sessionStorage:', error);
+      console.error('Error accessing localStorage for theme:', error);
       return false;
     }
   });
 
   useEffect(() => {
     try {
-      sessionStorage.setItem('darkMode', JSON.stringify(isDarkMode));
+      localStorage.setItem('equisuite_darkMode', JSON.stringify(isDarkMode));
     } catch (error) {
-      console.error('Error setting sessionStorage:', error);
+      console.error('Error setting localStorage for theme:', error);
     }
 
     if (isDarkMode) {
