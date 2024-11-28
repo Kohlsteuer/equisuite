@@ -47,71 +47,74 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       try {
         if (!currentUser) {
-          console.log('No user is currently signed in upon initialization.');
           setUser(null);
           setNeedsTermsAcceptance(false);
           setLoading(false);
           return;
         }
 
-        console.log('User is signed in upon initialization:', currentUser.uid);
-
         const userRef = doc(db, 'users', currentUser.uid);
         const userDoc = await getDoc(userRef);
+        const userData = userDoc.data();
 
-        if (!userDoc.exists()) {
+        if (!userData) {
           console.warn('User document not found.');
-          // Handle this case without signing out the user
-          setUser(currentUser);
+          // Instead of signing out immediately, you might wait or handle this differently
+          setUser(null);
           setLoading(false);
-          // Optionally, navigate to a profile setup page or show a message
           return;
         }
-
-        const userData = userDoc.data();
-        console.log('User data fetched:', userData);
 
         // Update last active timestamp
         await updateDoc(userRef, {
           lastActiveAt: serverTimestamp(),
           lastLoginAt: userData.lastLoginAt || serverTimestamp(),
         });
-        console.log('User last active and login timestamps updated.');
 
-        // Check approval status
-        if (!userData.approved) {
-          console.warn('User account not approved.');
-          // Handle this case without signing out
-          setUser(currentUser);
-          setLoading(false);
-          return;
+        // Special handling for managers
+        if (userData.role === 'manager') {
+          if (!userData.approved) {
+            console.warn('Manager account not approved.');
+            await firebaseSignOut(auth);
+            setUser(null);
+            setLoading(false);
+            return;
+          }
+        } else if (!userData.approved) {
+          // Handle non-manager approval
+          const settingsDoc = await getDoc(doc(db, 'settings', 'userPermissions'));
+          const settings = settingsDoc.data();
+
+          if (!settings?.autoApproveUsers) {
+            console.warn('User account not approved and auto-approve is disabled.');
+            await firebaseSignOut(auth);
+            setUser(null);
+            setLoading(false);
+            return;
+          }
         }
 
         // Check terms acceptance
-        if (!userData.termsAccepted) {
-          console.log('User needs to accept terms.');
+        if (userData.approved && !userData.termsAccepted) {
           setNeedsTermsAcceptance(true);
         }
 
         // Initialize features for approved managers
         if (userData.role === 'manager' && userData.approved) {
-          console.log('Initializing collections for manager.');
           await initializeCollections();
         }
 
         // Initialize notifications for approved users
         if (userData.approved && userData.termsAccepted) {
-          console.log('Initializing notifications for user.');
           await initializeNotifications(currentUser.uid);
         }
 
         setUser(currentUser);
         setLoading(false);
-        console.log('User state updated and loading set to false.');
       } catch (error) {
         console.error('Error in auth state change:', error);
-        // Avoid signing out the user; handle the error appropriately
-        setUser(currentUser);
+        await firebaseSignOut(auth);
+        setUser(null);
         setLoading(false);
       }
     });
@@ -127,10 +130,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const persistence = rememberMe ? browserLocalPersistence : browserSessionPersistence;
       await setPersistence(auth, persistence);
-      console.log('Persistence set to:', rememberMe ? 'Local' : 'Session');
 
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
-      console.log('User signed in successfully:', currentUser.uid);
 
       const userRef = doc(db, 'users', currentUser.uid);
       const userDoc = await getDoc(userRef);
@@ -142,13 +143,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('Benutzerkonto nicht gefunden.');
       }
 
-      console.log('User data after signIn fetched:', userData);
+      // Special handling for managers
+      if (userData.role === 'manager') {
+        if (!userData.approved) {
+          console.warn('Manager account not approved.');
+          await firebaseSignOut(auth);
+          throw new Error('Ihr Konto muss noch von einem Administrator freigeschaltet werden.');
+        }
+      } else if (!userData.approved) {
+        const settingsDoc = await getDoc(doc(db, 'settings', 'userPermissions'));
+        const settings = settingsDoc.data();
 
-      // Check approval status
-      if (!userData.approved) {
-        console.warn('User account not approved.');
-        await firebaseSignOut(auth);
-        throw new Error('Ihr Konto muss noch von einem Verwalter freigeschaltet werden.');
+        if (!settings?.autoApproveUsers) {
+          console.warn('User account not approved and auto-approve is disabled.');
+          await firebaseSignOut(auth);
+          throw new Error('Ihr Konto muss noch von einem Verwalter freigeschaltet werden.');
+        }
       }
 
       // Update login timestamp and remember me preference
@@ -157,16 +167,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         rememberMe,
         lastActiveAt: serverTimestamp(),
       });
-      console.log('User login timestamps and rememberMe updated.');
 
       if (!userData.termsAccepted) {
-        console.log('User needs to accept terms after signIn.');
         setNeedsTermsAcceptance(true);
       }
 
       // Set the user state here to ensure immediate availability
       setUser(currentUser);
-      console.log('User state set after signIn.');
     } catch (error) {
       console.error('Error during signIn:', error);
       throw error;
@@ -174,7 +181,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleSignOut = async () => {
-    console.log('Signing out user.');
     setLoading(true);
     try {
       if (user) {
@@ -182,13 +188,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await updateDoc(userRef, {
           lastActiveAt: serverTimestamp(),
         });
-        console.log('User lastActiveAt timestamp updated during signOut.');
       }
 
       await firebaseSignOut(auth);
       setUser(null);
       setNeedsTermsAcceptance(false);
-      console.log('User signed out successfully.');
     } catch (error) {
       console.error('Error signing out:', error);
       throw error;
@@ -198,10 +202,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const acceptTerms = async () => {
-    if (!user) {
-      console.warn('No user to accept terms.');
-      return;
-    }
+    if (!user) return;
 
     try {
       const userRef = doc(db, 'users', user.uid);
@@ -209,11 +210,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         termsAccepted: true,
         termsAcceptedAt: serverTimestamp(),
       });
-      console.log('User terms accepted.');
-
       setNeedsTermsAcceptance(false);
       await initializeNotifications(user.uid);
-      console.log('Notifications initialized after terms acceptance.');
     } catch (error) {
       console.error('Error accepting terms:', error);
       throw error;
@@ -221,10 +219,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const declineTerms = async () => {
-    if (!user) {
-      console.warn('No user to decline terms.');
-      return;
-    }
+    if (!user) return;
 
     try {
       const userRef = doc(db, 'users', user.uid);
@@ -232,8 +227,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         approved: false,
         termsDeclinedAt: serverTimestamp(),
       });
-      console.log('User terms declined and account set to not approved.');
-
       await handleSignOut();
     } catch (error) {
       console.error('Error declining terms:', error);
