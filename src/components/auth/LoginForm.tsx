@@ -24,13 +24,16 @@ export const LoginForm = () => {
     setError('');
 
     try {
+      console.log('Authentifizierungsversuch gestartet', formData);
       await signIn(formData.email, formData.password, formData.rememberMe);
-      
+      console.log('Authentifizierung erfolgreich');
+
       const intendedPath = location.state?.from?.pathname || '/dashboard';
+      console.log('Weiterleitung zu:', intendedPath);
       navigate(intendedPath, { replace: true });
     } catch (err: any) {
-      console.error('Login error:', err);
-      
+      console.error('Login fehlgeschlagen:', err);
+
       switch (err.code) {
         case 'auth/invalid-credential':
         case 'auth/wrong-password':
@@ -57,6 +60,8 @@ export const LoginForm = () => {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value, type, checked } = e.target;
+    console.log('Feld geändert:', name, type === 'checkbox' ? checked : value);
+
     setError('');
     setFormData(prev => ({
       ...prev,
@@ -70,7 +75,7 @@ export const LoginForm = () => {
       <h2 className="text-xl sm:text-2xl font-bold text-center text-gray-900 dark:text-white mb-6 sm:mb-8">
         Willkommen zurück
       </h2>
-      
+
       <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
