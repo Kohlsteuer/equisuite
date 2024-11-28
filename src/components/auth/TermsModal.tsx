@@ -29,57 +29,47 @@ export const TermsModal: React.FC<TermsModalProps> = ({
     </div>
   );
 
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={() => {}}
-      title="Nutzungsbedingungen"
-      footer={renderFooter()}
-      size="lg"
-      showClose={false}
-    >
-      <div className="prose dark:prose-invert max-w-none">
-        <h3>Willkommen bei Stallmanagement</h3>
-        
-        <p>
-          Bevor Sie fortfahren können, bitten wir Sie, unseren Nutzungsbedingungen zuzustimmen. 
-          Diese Bedingungen sind wichtig für einen reibungslosen und sicheren Betrieb der Plattform.
-        </p>
+  return (<Modal
+  isOpen={isOpen}
+  onClose={() => {}}
+  title="Willkommen bei Stallmanagement"
+  footer={renderFooter()}
+  size="lg"
+  showClose={false}
+>
+  <div className="prose dark:prose-invert max-w-none">
+    <h3>Herzlich Willkommen in der Equisuite vom Reitstall Beckmann!</h3>
 
-        <h4>1. Allgemeine Bestimmungen</h4>
-        <p>
-          Die Nutzung dieser Software unterliegt den folgenden Bedingungen. Mit der Nutzung 
-          erklären Sie sich mit diesen Bedingungen einverstanden.
-        </p>
+    <p>
+      Bevor Sie starten, bitten wir Sie, die folgenden Nutzungsbedingungen zu lesen und zu akzeptieren. Sie helfen uns dabei, einen reibungslosen Ablauf für alle zu gewährleisten.
+    </p>
 
-        <h4>2. Datenschutz</h4>
-        <p>
-          Wir verpflichten uns zum Schutz Ihrer persönlichen Daten. Alle erhobenen Daten 
-          werden vertraulich behandelt und nur für die vorgesehenen Zwecke verwendet.
-        </p>
+    <h4>1. Allgemeine Bestimmungen</h4>
+    <p>
+      Mit der Nutzung dieser Software erklären Sie sich mit den folgenden Bedingungen einverstanden.
+    </p>
 
-        <h4>3. Nutzungsregeln</h4>
-        <ul>
-          <li>Respektvoller Umgang mit allen Nutzern</li>
-          <li>Keine missbräuchliche Nutzung der Plattform</li>
-          <li>Wahrheitsgemäße Angaben bei der Registrierung und Nutzung</li>
-          <li>Einhaltung aller geltenden Gesetze und Vorschriften</li>
-        </ul>
+    <h4>2. Datenschutz</h4>
+    <p>
+      Ihre persönlichen Daten sind bei uns sicher. Alle erhobenen Informationen werden vertraulich behandelt und nur für die vorgesehenen Zwecke verwendet.
+    </p>
 
-        <h4>4. Haftungsausschluss</h4>
-        <p>
-          Die Betreiber der Plattform übernehmen keine Haftung für Schäden, die durch 
-          die Nutzung der Software entstehen können.
-        </p>
+    <h4>3. Nutzungsregeln</h4>
+    <ul>
+      <li>Keine missbräuchliche Nutzung der Plattform</li>
+      <li>Wahrheitsgemäße Angaben bei der Registrierung und Nutzung</li>
+      <li>Weitergabe von Accountdaten ist nicht gestattet</li>
+      <li>Die Nutzung der Halle ist ausschließlich für die Pferde erlaubt, die für den jeweiligen Slot reserviert wurden. Ist ein Slot nicht gebucht, darf die Halle frei genutzt werden</li>
+      <li>Falls Sie eine Buchung nicht wahrnehmen können, bitten wir Sie, diese möglichst frühzeitig zu stornieren</li>
+    </ul>
 
-        <div className="bg-yellow-50 dark:bg-yellow-900/50 p-4 rounded-lg mt-4">
-          <p className="text-sm text-yellow-800 dark:text-yellow-200">
-            <strong>Wichtiger Hinweis:</strong> Wenn Sie diese Nutzungsbedingungen nicht 
-            akzeptieren, wird Ihr Account deaktiviert und Sie können die Plattform nicht 
-            nutzen.
-          </p>
-        </div>
-      </div>
-    </Modal>
+    <div className="bg-yellow-50 dark:bg-yellow-900/50 p-4 rounded-lg mt-4">
+      <p className="text-sm text-yellow-800 dark:text-yellow-200">
+        <strong>Bitte beachten Sie:</strong> Wenn Sie diese Nutzungsbedingungen nicht akzeptieren, können Sie die Plattform leider nicht nutzen.
+      </p>
+    </div>
+  </div>
+</Modal>
+
   );
 };
