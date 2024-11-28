@@ -59,7 +59,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
       <li>Keine missbräuchliche Nutzung der Plattform</li>
       <li>Wahrheitsgemäße Angaben bei der Registrierung und Nutzung</li>
       <li>Weitergabe von Accountdaten ist nicht gestattet</li>
-      <li>Die Nutzung der Halle ist ausschließlich für die Pferde erlaubt, die für den jeweiligen Slot reserviert wurden. Ist ein Slot nicht gebucht, darf die Halle frei genutzt werden</li>
+      <li>Die Nutzung der Halle ist ausschließlich für das Pferd erlaubt, das für den jeweiligen Slot reserviert wurde. Ist ein Slot nicht gebucht, darf die Halle frei genutzt werden</li>
       <li>Falls Sie eine Buchung nicht wahrnehmen können, bitten wir Sie, diese möglichst frühzeitig zu stornieren</li>
     </ul>
 
