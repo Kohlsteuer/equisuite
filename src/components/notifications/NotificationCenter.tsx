@@ -7,6 +7,32 @@ import { NotificationItem } from './NotificationItem';
 import { Bell, Loader2, AlertTriangle } from 'lucide-react';
 import type { NotificationType } from '../../types/notifications';
 
+const convertFirebaseTimestamp = (timestamp: any): Date | null => {
+  if (!timestamp) return null;
+  
+  if (timestamp?.toDate && typeof timestamp.toDate === 'function') {
+    try {
+      return timestamp.toDate();
+    } catch (e) {
+      console.error('Error converting Firestore timestamp:', e);
+      return null;
+    }
+  }
+  
+  if (typeof timestamp === 'string') {
+    const date = new Date(timestamp);
+    return isNaN(date.getTime()) ? null : date;
+  }
+  
+  if (typeof timestamp === 'number') {
+    if (timestamp < 1e12) timestamp *= 1000;
+    const date = new Date(timestamp);
+    return isNaN(date.getTime()) ? null : date;
+  }
+
+  return null;
+};
+
 interface Notification {
   id: string;
   metadata: NotificationType;
@@ -30,7 +56,6 @@ export const NotificationCenter = () => {
       return;
     }
 
-    // Wait for Firebase to be ready
     const initializeNotifications = async () => {
       try {
         setLoading(true);
@@ -52,14 +77,13 @@ export const NotificationCenter = () => {
                 return {
                   id: doc.id,
                   metadata: data.metadata,
-                  createdAt: data.createdAt?.toDate() || new Date(),
-                  readAt: data.readAt?.toDate() || null,
+                  createdAt: convertFirebaseTimestamp(data.createdAt) || new Date(),
+                  readAt: convertFirebaseTimestamp(data.readAt),
                   priority: data.priority || 'low',
                   recipientId: data.recipientId
                 } as Notification;
               });
 
-              // Validiere die Metadaten jeder Benachrichtigung
               const validNotifications = notificationsData.filter(notification => {
                 return notification.metadata && typeof notification.metadata === 'object' && 'type' in notification.metadata;
               });
