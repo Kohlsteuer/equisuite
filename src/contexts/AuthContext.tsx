@@ -55,15 +55,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const userRef = doc(db, 'users', currentUser.uid);
         const userDoc = await getDoc(userRef);
-        const userData = userDoc.data();
 
-        if (!userData) {
+        if (!userDoc.exists()) {
           console.warn('User document not found.');
-          // Instead of signing out immediately, handle this case gracefully
-          setUser(null);
+          // Handle this case without signing out the user
+          // You can set a state to indicate that user data is missing
+          setUser(currentUser);
           setLoading(false);
+          // Optionally, navigate to a profile setup page or show a message
           return;
         }
+
+        const userData = userDoc.data();
 
         // Update last active timestamp
         await updateDoc(userRef, {
@@ -71,15 +74,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           lastLoginAt: userData.lastLoginAt || serverTimestamp(),
         });
 
-        // Check approval status and terms acceptance
+        // Check approval status
         if (!userData.approved) {
           console.warn('User account not approved.');
-          // You might want to redirect the user or show a message
+          // Handle this case without signing out
+          // You can show a message indicating that approval is pending
           setUser(currentUser);
           setLoading(false);
           return;
         }
 
+        // Check terms acceptance
         if (!userData.termsAccepted) {
           setNeedsTermsAcceptance(true);
         }
@@ -98,8 +103,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
       } catch (error) {
         console.error('Error in auth state change:', error);
-        // Avoid signing out here to preserve the user's session
-        setUser(null);
+        // Avoid signing out the user; handle the error appropriately
+        setUser(currentUser);
         setLoading(false);
       }
     });
