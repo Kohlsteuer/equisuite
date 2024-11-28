@@ -1,52 +1,50 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Function to check if the request is authenticated
     function isAuthenticated() {
       return request.auth != null;
     }
     
-    function getUser() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-    
+    // Function to check if the user is approved and has accepted terms
+    // Using custom claims would be preferable here, but if not using them,
+    // ensure that the user document is readable without needing approval.
     function isApproved() {
-      return isAuthenticated() && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUser().approved == true &&
-        getUser().termsAccepted == true;
+      return request.auth.token.approved == true && request.auth.token.termsAccepted == true;
     }
     
+    // Function to check if the user is a manager
     function isManager() {
-      return isAuthenticated() && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUser().role == 'manager' &&
-        getUser().approved == true &&
-        getUser().termsAccepted == true;
+      return request.auth.token.role == 'manager' && isApproved();
+    }
+    
+    // Allow authenticated users to read their own user document
+    match /users/{userId} {
+      allow read: if request.auth.uid == userId;
+      allow create: if true;
+      allow update: if request.auth.uid == userId || isManager();
+      allow delete: if isManager();
+    }
+    
+    // Adjust other match statements to ensure that reads don't require isApproved unless necessary
+    // For example, settings that are available to all authenticated users
+    match /settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
     }
 
-    function isBookingStarted(booking) {
-      return request.time > booking.startTime;
+    // News accessible to all authenticated users
+    match /news/{newsId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isManager();
     }
 
-    function isHorseOwner(horseId) {
-      let horse = get(/databases/$(database)/documents/horses/$(horseId)).data;
-      return horse.owner.id == request.auth.uid;
-    }
-
-    function hasHorseAccess(horseId) {
-      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
-      let isApprovedCoRider = horseData.coRiders != null && 
-                             horseData.coRiders[request.auth.uid] != null && 
-                             horseData.coRiders[request.auth.uid].status == 'approved';
-      return isApprovedCoRider;
-    }
-
+    // Notifications for users
     match /notifications/{notificationId} {
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
-      
       allow create: if isAuthenticated();
-      
       allow update: if isAuthenticated() && (
         resource.data.recipientId == request.auth.uid ||
         isManager()
@@ -54,50 +52,16 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
         isManager()
       );
-      
       allow delete: if isManager();
     }
 
-    match /settings/features {
-      allow read: if true;
-      allow write: if isManager();
-    }
-
-    match /settings/{settingId} {
-      allow read: if isAuthenticated();
-      allow write: if isManager();
-    }
-
-    match /news/{newsId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isManager();
-    }
-
-    match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create: if true;
-      allow update: if isManager() || (isAuthenticated() && request.auth.uid == userId);
-      allow delete: if isManager();
-    }
-
+    // Facilities accessible to all authenticated users
     match /facilities/{facilityId} {
       allow read: if isAuthenticated();
       allow write: if isManager();
     }
-    
-    match /bookings/{bookingId} {
-  allow read: if isAuthenticated();
-  allow create: if isAuthenticated() && 
-    (hasHorseAccess(request.resource.data.horseId) || isHorseOwner(request.resource.data.horseId) || isManager()) &&
-    exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
-  allow update, delete: if isAuthenticated() && (
-    isManager() || 
-    resource.data.userId == request.auth.uid ||
-    isHorseOwner(resource.data.horseId) ||
-    hasHorseAccess(resource.data.horseId)  // Entfernt die zeitliche Einschränkung für Co-Rider
-  );
-}
-    
+
+    // Horses
     match /horses/{horseId} {
       allow read: if isAuthenticated();
       allow create: if isApproved();
@@ -106,7 +70,8 @@ service cloud.firestore {
         isManager() ||
         (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coRiders']) &&
-          (!('coRiders' in resource.data) ||
+          (
+            !('coRiders' in resource.data) ||
             !resource.data.coRiders.keys().hasAll([request.auth.uid]) ||
             (
               resource.data.owner.id == request.auth.uid ||
@@ -120,5 +85,32 @@ service cloud.firestore {
         isManager()
       );
     }
+
+    // Bookings
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+        (hasHorseAccess(request.resource.data.horseId) || isHorseOwner(request.resource.data.horseId) || isManager()) &&
+        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
+      allow update, delete: if isAuthenticated() && (
+        isManager() || 
+        resource.data.userId == request.auth.uid ||
+        isHorseOwner(resource.data.horseId) ||
+        hasHorseAccess(resource.data.horseId)
+      );
+    }
+
+    // Functions used within the rules
+    function isHorseOwner(horseId) {
+      // Ensure the horse document can be read
+      return get(/databases/$(database)/documents/horses/$(horseId)).data.owner.id == request.auth.uid;
+    }
+
+    function hasHorseAccess(horseId) {
+      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
+      return horseData.coRiders[request.auth.uid] != null &&
+             horseData.coRiders[request.auth.uid].status == 'approved';
+    }
+
   }
 }
