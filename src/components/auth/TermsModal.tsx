@@ -62,7 +62,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
       <li>Die Nutzung der Halle ist ausschließlich für das Pferd erlaubt, das für den jeweiligen Slot reserviert wurde. Ist ein Slot nicht gebucht, darf die Halle frei genutzt werden</li>
       <li>Falls Sie eine Buchung nicht wahrnehmen können, bitten wir Sie, diese möglichst frühzeitig zu stornieren</li>
     </ul>
-
+ 
     <div className="bg-yellow-50 dark:bg-yellow-900/50 p-4 rounded-lg mt-4">
       <p className="text-sm text-yellow-800 dark:text-yellow-200">
         <strong>Bitte beachten Sie:</strong> Wenn Sie diese Nutzungsbedingungen nicht akzeptieren, können Sie die Plattform leider nicht nutzen.
