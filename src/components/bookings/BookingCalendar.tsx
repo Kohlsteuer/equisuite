@@ -1,5 +1,5 @@
 // BookingCalendar.tsx
-import React, { useMemo, useCallback, useState } from 'react';
+import React, { useMemo, useCallback } from 'react';
 import {
   addDays,
   addWeeks,
@@ -19,8 +19,8 @@ import {
   Clock,
   CheckCircle
 } from 'lucide-react';
-import { Tooltip } from 'react-tooltip';
-import 'react-tooltip/dist/react-tooltip.css'; // CSS-Import für react-tooltip
+import { Tooltip as ReactTooltip } from 'react-tooltip';
+import 'react-tooltip/dist/react-tooltip.css';
 
 // Interfaces für Buchungen und blockierte Zeiten
 interface Booking {
@@ -90,10 +90,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   canCancelBooking,
   onBlockedTimeSelect
 }) => {
-  // Tooltip-Management
-  const [tooltipContent, setTooltipContent] = useState<string>('');
-  const [tooltipId] = useState<string>('slot-tooltip');
-
   // Funktion zur Überprüfung der Öffnungszeiten
   const isSlotWithinOpeningHours = useCallback((date: Date, hour: number, minute: number = 0) => {
     const dayOfWeek = (date.getDay() + 6) % 7; // Montag = 0
@@ -250,8 +246,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       transition-colors duration-200
     `;
 
-    const handleSlotClick = (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-      e.preventDefault();
+    const handleSlotClick = () => {
       if (blockedTime) {
         onBlockedTimeSelect(blockedTime);
       } else if (slotStatus === 'verfügbar') {
@@ -262,64 +257,35 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       }
     };
 
-    const handleTooltip = (content: string) => {
-      setTooltipContent(content);
-    };
-
     const renderSlotContent = () => {
       switch(slotStatus) {
         case 'verfügbar':
           return (
-            <div
-              className="absolute inset-0 flex items-center justify-center"
-              data-tooltip-id={tooltipId}
-              data-tooltip-content="Verfügbar"
-              onMouseEnter={() => handleTooltip('Verfügbar')}
-            >
+            <div className="absolute inset-0 flex items-center justify-center" data-tip="Verfügbar">
               Verfügbar
             </div>
           );
         case 'voll':
           return (
-            <div
-              className="absolute inset-0 flex items-center justify-center text-red-600"
-              data-tooltip-id={tooltipId}
-              data-tooltip-content="Voll"
-              onMouseEnter={() => handleTooltip('Voll')}
-            >
+            <div className="absolute inset-0 flex items-center justify-center text-red-600" data-tip="Voll">
               Voll
             </div>
           );
         case 'blockiert':
           return (
-            <div
-              className="absolute inset-0 flex items-center justify-center text-pink-600"
-              data-tooltip-id={tooltipId}
-              data-tooltip-content="Blockiert"
-              onMouseEnter={() => handleTooltip('Blockiert')}
-            >
+            <div className="absolute inset-0 flex items-center justify-center text-pink-600" data-tip="Blockiert">
               Blockiert
             </div>
           );
         case 'nichtBuchbar':
           return (
-            <div
-              className="absolute inset-0 flex items-center justify-center text-gray-500"
-              data-tooltip-id={tooltipId}
-              data-tooltip-content={getBookingRestrictionMessage(slotStart)}
-              onMouseEnter={() => handleTooltip(getBookingRestrictionMessage(slotStart))}
-            >
+            <div className="absolute inset-0 flex items-center justify-center text-gray-500" data-tip={getBookingRestrictionMessage(slotStart)}>
               Nicht buchbar
             </div>
           );
         case 'geschlossen':
           return (
-            <div
-              className="absolute inset-0 flex items-center justify-center text-gray-500"
-              data-tooltip-id={tooltipId}
-              data-tooltip-content="Geschlossen"
-              onMouseEnter={() => handleTooltip('Geschlossen')}
-            >
+            <div className="absolute inset-0 flex items-center justify-center text-gray-500" data-tip="Geschlossen">
               Geschlossen
             </div>
           );
@@ -335,12 +301,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         onClick={handleSlotClick}
       >
         {view === 'week' ? (
-          <div
-            className="absolute inset-0 flex items-center justify-center p-1"
-            data-tooltip-id={tooltipId}
-            data-tooltip-content={`${bookings.length} von ${facility.capacity} belegt`}
-            onMouseEnter={() => handleTooltip(`${bookings.length} von ${facility.capacity} belegt`)}
-          >
+          <div className="absolute inset-0 flex items-center justify-center p-1" data-tip={`${bookings.length} von ${facility.capacity}`}>
             <div className="text-center">
               {bookings.length} / {facility.capacity}
             </div>
@@ -384,8 +345,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             )}
           </div>
         )}
-        {/* Tooltip */}
-        <Tooltip id={tooltipId} place="top" effect="solid" />
       </div>
     );
   }, [
@@ -404,8 +363,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     onTimeSlotSelect,
     renderBookingStatus,
     selectedTimeSlot,
-    view,
-    tooltipId
+    view
   ]);
 
   // Funktion zur Generierung der Zeit-Slots basierend auf der Buchungslänge
@@ -558,7 +516,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       </div>
 
       {/* Tooltip-Komponente */}
-      <Tooltip id={tooltipId} />
+      <ReactTooltip place="top" type="dark" effect="solid" />
     </div>
   );
 };
+
+export default BookingCalendar; // Falls Sie einen Default-Export verwenden möchten
