@@ -18,10 +18,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  AlertCircle,
   CheckCircle
 } from 'lucide-react';
-import ReactTooltip from 'react-tooltip';
+import { Tooltip as ReactTooltip } from 'react-tooltip'; // Angepasster Import
+import 'react-tooltip/dist/react-tooltip.css'; // CSS-Import für react-tooltip
 
 interface Booking {
   id: string;
@@ -44,9 +44,9 @@ interface OpeningHour {
 }
 
 interface BookingSettings {
-  defaultDuration: number;      // in minutes
-  minBookingNotice: number;     // in minutes
-  maxAdvanceBooking: number;    // in days
+  defaultDuration: number;      // in Minuten
+  minBookingNotice: number;     // in Minuten
+  maxAdvanceBooking: number;    // in Tagen
 }
 
 interface Facility {
