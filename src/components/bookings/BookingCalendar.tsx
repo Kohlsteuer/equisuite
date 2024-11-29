@@ -1,5 +1,5 @@
 // BookingCalendar.tsx
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   addDays,
   addWeeks,
@@ -14,6 +14,17 @@ import {
 import { de } from 'date-fns/locale';
 import { X, ChevronLeft, ChevronRight, Clock, CheckCircle } from 'lucide-react';
 
+// Importieren des BlockedTimeModal
+import { BlockedTimeModal } from './BlockedTimeModal';
+
+interface BlockedTime {
+  start: Date | { toDate: () => Date };
+  end: Date | { toDate: () => Date };
+  reason: string;
+  recurring?: boolean;
+  recurrenceEnd?: Date | { toDate: () => Date };
+}
+
 interface BookingCalendarProps {
   selectedDate: Date;
   onDateChange: (date: Date) => void;
@@ -25,11 +36,7 @@ interface BookingCalendarProps {
       minBookingNotice: number;
       maxAdvanceBooking: number;
     };
-    blockedTimes?: Array<{
-      start: Date | { toDate: () => Date };
-      end: Date | { toDate: () => Date };
-      reason?: string;
-    }>;
+    blockedTimes?: BlockedTime[];
   };
   existingBookings: any[];
   onTimeSlotSelect: (slot: { start: Date; end: Date } | null) => void;
@@ -39,7 +46,6 @@ interface BookingCalendarProps {
   onConfirmBooking: (booking: any) => Promise<void>;
   isManager: boolean;
   canCancelBooking: (booking: any) => boolean;
-  onBlockedTimeSelect: (blockedTime: any) => void;
 }
 
 export const BookingCalendar: React.FC<BookingCalendarProps> = ({
@@ -54,8 +60,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   onConfirmBooking,
   isManager,
   canCancelBooking,
-  onBlockedTimeSelect,
 }) => {
+  const [blockedTimeModalOpen, setBlockedTimeModalOpen] = useState(false);
+  const [selectedBlockedTime, setSelectedBlockedTime] = useState<BlockedTime | null>(null);
+
   const getOpeningAndClosingTimes = (date: Date) => {
     const dayOfWeek = (date.getDay() + 6) % 7;
     const dayHours = facility.openingHours[dayOfWeek];
@@ -266,6 +274,11 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return null;
   };
 
+  const onBlockedTimeSelect = (blockedTime: BlockedTime) => {
+    setSelectedBlockedTime(blockedTime);
+    setBlockedTimeModalOpen(true);
+  };
+
   const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
@@ -390,7 +403,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const renderDayView = () => {
     const times = getOpeningAndClosingTimes(selectedDate);
     if (!times) {
-      // Facility is closed on this day
+      // Anlage ist an diesem Tag geschlossen
       return (
         <div className="text-center py-8">
           <span className="text-lg font-medium">Geschlossen</span>
@@ -444,7 +457,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const latestClosingTime = getLatestClosingTime(days);
 
     if (!earliestOpeningTime || !latestClosingTime) {
-      // All days are closed
+      // Alle Tage sind geschlossen
       return (
         <div className="text-center py-8">
           <span className="text-lg font-medium">Geschlossen</span>
@@ -521,6 +534,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       <div className="w-full overflow-x-auto">
         {view === 'week' ? renderWeekView() : renderDayView()}
       </div>
+
+      {/* Einbindung des BlockedTimeModal */}
+      <BlockedTimeModal
+        isOpen={blockedTimeModalOpen}
+        onClose={() => setBlockedTimeModalOpen(false)}
+        blockedTime={selectedBlockedTime}
+      />
     </div>
   );
 };
