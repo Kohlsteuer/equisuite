@@ -54,8 +54,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
+        // **WICHTIG:** Benutzerobjekt neu laden, um den aktuellen E-Mail-Verifizierungsstatus zu erhalten
+        await currentUser.reload();
+        const refreshedUser = auth.currentUser;
+
+        if (!refreshedUser) {
+          console.warn('Failed to reload user.');
+          await firebaseSignOut(auth);
+          setUser(null);
+          setNeedsTermsAcceptance(false);
+          setLoading(false);
+          return;
+        }
+
+        console.log('Refreshed user emailVerified:', refreshedUser.emailVerified);
+
         // Überprüfen, ob die E-Mail bestätigt ist
-        if (!currentUser.emailVerified) {
+        if (!refreshedUser.emailVerified) {
           console.warn('Email not verified.');
           await firebaseSignOut(auth);
           setUser(null);
@@ -65,7 +80,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         // Zugriff auf das Benutzerprofil in Firestore erst nach Verifizierung
-        const userRef = doc(db, 'users', currentUser.uid);
+        const userRef = doc(db, 'users', refreshedUser.uid);
         const userDoc = await getDoc(userRef);
         const userData = userDoc.data();
 
@@ -106,10 +121,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         // Initialisieren von Benachrichtigungen für genehmigte Benutzer
         if (userData.approved && userData.termsAccepted) {
-          await initializeNotifications(currentUser.uid);
+          await initializeNotifications(refreshedUser.uid);
         }
 
-        setUser(currentUser);
+        setUser(refreshedUser);
         setLoading(false);
       } catch (error) {
         console.error('Error in auth state change:', error);
@@ -134,15 +149,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
 
+      // **WICHTIG:** Benutzerobjekt neu laden, um den aktuellen E-Mail-Verifizierungsstatus zu erhalten
+      await currentUser.reload();
+      const refreshedUser = auth.currentUser;
+
+      if (!refreshedUser) {
+        console.warn('Failed to reload user after sign in.');
+        await firebaseSignOut(auth);
+        throw new Error('Fehler beim Laden des Benutzerprofils.');
+      }
+
+      console.log('Refreshed user emailVerified:', refreshedUser.emailVerified);
+
       // Überprüfen, ob die E-Mail bestätigt ist, bevor auf Firestore zugegriffen wird
-      if (!currentUser.emailVerified) {
+      if (!refreshedUser.emailVerified) {
         console.warn('Email not verified.');
         await firebaseSignOut(auth);
         throw new Error('Bitte bestätigen Sie Ihre E-Mail-Adresse, um sich anzumelden.');
       }
 
       // Zugriff auf das Benutzerprofil in Firestore
-      const userRef = doc(db, 'users', currentUser.uid);
+      const userRef = doc(db, 'users', refreshedUser.uid);
       const userDoc = await getDoc(userRef);
       const userData = userDoc.data();
 
@@ -164,7 +191,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       // Setzen des Benutzers
-      setUser(currentUser);
+      setUser(refreshedUser);
     } catch (error: any) {
       console.error('Error during signIn:', error);
       throw new Error(error.message || 'Anmeldung fehlgeschlagen.');
