@@ -86,21 +86,21 @@ service cloud.firestore {
     }
     
     match /bookings/{bookingId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && 
-        (hasHorseAccess(request.resource.data.horseId) || isHorseOwner(request.resource.data.horseId) || isManager()) &&
-        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
-      allow update, delete: if isAuthenticated() && (
-        isManager() || 
-        resource.data.userId == request.auth.uid ||
-        isHorseOwner(resource.data.horseId) ||
-        hasHorseAccess(resource.data.horseId)
-      );
-    }
+  allow read: if isAuthenticated();
+  allow create: if isAuthenticated() && 
+    (hasHorseAccess(request.resource.data.horseId) || isHorseOwner(request.resource.data.horseId) || isManager()) &&
+    exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
+  allow update, delete: if isAuthenticated() && (
+    isManager() || 
+    resource.data.userId == request.auth.uid ||
+    isHorseOwner(resource.data.horseId) ||
+    hasHorseAccess(resource.data.horseId)  // Entfernt die zeitliche Einschränkung für Co-Rider
+  );
+}
     
     match /horses/{horseId} {
       allow read: if isAuthenticated();
-      allow create: if isApproved() && validateCoRiders(request.resource.data);
+      allow create: if isApproved();
       allow update: if isAuthenticated() && (
         resource.data.owner.id == request.auth.uid ||
         isManager() ||
@@ -114,15 +114,11 @@ service cloud.firestore {
             )
           )
         )
-      ) && validateCoRiders(request.resource.data);
+      );
       allow delete: if isApproved() && (
         resource.data.owner.id == request.auth.uid || 
         isManager()
       );
-    }
-    
-    function validateCoRiders(data) {
-      return !(data.coRiders is map) || data.coRiders.keys().size() <= 2;
     }
   }
 }
