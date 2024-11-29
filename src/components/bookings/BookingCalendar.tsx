@@ -25,7 +25,11 @@ interface BookingCalendarProps {
       minBookingNotice: number;
       maxAdvanceBooking: number;
     };
-    blockedTimes?: Array<{ start: Date | { toDate: () => Date }; end: Date | { toDate: () => Date } }>;
+    blockedTimes?: Array<{
+      start: Date | { toDate: () => Date };
+      end: Date | { toDate: () => Date };
+      reason?: string;
+    }>;
   };
   existingBookings: any[];
   onTimeSlotSelect: (slot: { start: Date; end: Date } | null) => void;
@@ -114,7 +118,12 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     };
   };
 
-  const getTimeSlots = (startHour: number, startMinute: number, endHour: number, endMinute: number) => {
+  const getTimeSlots = (
+    startHour: number,
+    startMinute: number,
+    endHour: number,
+    endMinute: number
+  ) => {
     const slots: { hour: number; minute: number }[] = [];
     const duration = facility.bookingSettings.defaultDuration;
     let currentMinutes = startHour * 60 + startMinute;
@@ -178,11 +187,11 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const advanceDays = advanceMinutes / (24 * 60);
 
     if (noticeMinutes < facility.bookingSettings.minBookingNotice) {
-      return `Nur ${facility.bookingSettings.minBookingNotice} Min. im Voraus buchbar`;
+      return `Mindestens ${facility.bookingSettings.minBookingNotice} Min. Vorlauf`;
     }
 
     if (advanceDays > facility.bookingSettings.maxAdvanceBooking) {
-      return `Max. ${facility.bookingSettings.maxAdvanceBooking} Tage im Voraus buchbar`;
+      return `Max. ${facility.bookingSettings.maxAdvanceBooking} Tage im Voraus`;
     }
 
     return '';
@@ -290,7 +299,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
       ${getSlotBackgroundColor(date, hour, minute)}
       ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
-      ${!notBookableReason ? 'cursor-pointer' : ''}
+      ${blockedTime || !notBookableReason ? 'cursor-pointer' : ''}
       transition-colors duration-200
     `;
 
@@ -309,7 +318,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       <div
         key={`${date.toISOString()}-${hour}-${minute}`}
         className={slotClasses}
-        onClick={!notBookableReason ? handleSlotClick : undefined}
+        onClick={blockedTime || !notBookableReason ? handleSlotClick : undefined}
       >
         {view === 'week' ? (
           <div className="absolute inset-0 flex items-center justify-center p-1">
