@@ -1,3 +1,5 @@
+// App.tsx
+
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
@@ -7,6 +9,7 @@ import { PWAProvider } from './contexts/PWAContext';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
 import { LoginForm } from './components/auth/LoginForm';
 import { RegisterForm } from './components/auth/RegisterForm';
+import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt'; // Import hinzugefügt
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { DashboardHome } from './components/dashboard/DashboardHome';
 import { FacilitiesList } from './components/facilities/FacilitiesList';
@@ -28,7 +31,7 @@ const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading, needsTermsAcceptance, acceptTerms, declineTerms } = useAuth();
   const { features } = useFeatureFlags();
   const { isManager } = useUserRole();
-  
+
   if (loading) {
     return <div>Lädt...</div>;
   }
@@ -97,7 +100,12 @@ export default function App() {
                           <RegisterForm />
                         </AuthLayout>
                       } />
-                      <Route path="/dashboard" element={
+                      <Route path="/verify-email" element={
+                        <AuthLayout>
+                          <EmailVerificationPrompt />
+                        </AuthLayout>
+                      } />
+                      <Route path="/dashboard/*" element={
                         <PrivateRoute>
                           <DashboardLayout />
                         </PrivateRoute>
