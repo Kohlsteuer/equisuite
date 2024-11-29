@@ -42,46 +42,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     console.log('AuthProvider mounted');
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      console.log('Auth state changed:', currentUser ? currentUser.email : 'No user');
+      console.log('Auth state changed:', currentUser);
       setLoading(true);
 
       try {
         if (!currentUser) {
-          console.log('No user is signed in.');
           setUser(null);
           setNeedsTermsAcceptance(false);
           setLoading(false);
           return;
         }
 
-        // **WICHTIG:** Benutzerobjekt neu laden, um den aktuellen E-Mail-Verifizierungsstatus zu erhalten
-        await currentUser.reload();
-        await currentUser.getIdToken(true); // Token aktualisieren
-        const refreshedUser = auth.currentUser;
-
-        if (!refreshedUser) {
-          console.warn('Failed to reload user.');
-          await firebaseSignOut(auth);
-          setUser(null);
-          setNeedsTermsAcceptance(false);
-          setLoading(false);
-          return;
-        }
-
-        console.log('Refreshed user emailVerified:', refreshedUser.emailVerified);
-
-        // Überprüfen, ob die E-Mail bestätigt ist
-        if (!refreshedUser.emailVerified) {
-          console.warn('Email not verified.');
-          await firebaseSignOut(auth);
-          setUser(null);
-          setNeedsTermsAcceptance(false);
-          setLoading(false);
-          return;
-        }
-
-        // Zugriff auf das Benutzerprofil in Firestore erst nach Verifizierung
-        const userRef = doc(db, 'users', refreshedUser.uid);
+        const userRef = doc(db, 'users', currentUser.uid);
         const userDoc = await getDoc(userRef);
         const userData = userDoc.data();
 
@@ -89,49 +61,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('User document not found.');
           await firebaseSignOut(auth);
           setUser(null);
-          setNeedsTermsAcceptance(false);
           setLoading(false);
           return;
         }
 
-        // Aktualisieren des letzten Aktivitätszeitstempels
+        // Update last active timestamp
         await updateDoc(userRef, {
           lastActiveAt: serverTimestamp(),
           lastLoginAt: userData.lastLoginAt || serverTimestamp(),
         });
 
-        // Überprüfen der Genehmigung für Manager
-        if (userData.role === 'manager' && !userData.approved) {
-          console.warn('Manager account not approved.');
+        // Check if email is verified
+        if (!currentUser.emailVerified) {
+          console.warn('Email not verified.');
           await firebaseSignOut(auth);
           setUser(null);
-          setNeedsTermsAcceptance(false);
           setLoading(false);
           return;
         }
 
-        // Überprüfen der Zustimmung zu den Nutzungsbedingungen
+        // Check approval for managers only
+        if (userData.role === 'manager' && !userData.approved) {
+          console.warn('Manager account not approved.');
+          await firebaseSignOut(auth);
+          setUser(null);
+          setLoading(false);
+          return;
+        }
+
+        // Check terms acceptance
         if (userData.approved && !userData.termsAccepted) {
           setNeedsTermsAcceptance(true);
         }
 
-        // Initialisieren von Funktionen für genehmigte Manager
+        // Initialize features for approved managers
         if (userData.role === 'manager' && userData.approved) {
           await initializeCollections();
         }
 
-        // Initialisieren von Benachrichtigungen für genehmigte Benutzer
+        // Initialize notifications for approved users
         if (userData.approved && userData.termsAccepted) {
-          await initializeNotifications(refreshedUser.uid);
+          await initializeNotifications(currentUser.uid);
         }
 
-        setUser(refreshedUser);
+        setUser(currentUser);
         setLoading(false);
       } catch (error) {
         console.error('Error in auth state change:', error);
         await firebaseSignOut(auth);
         setUser(null);
-        setNeedsTermsAcceptance(false);
         setLoading(false);
       }
     });
@@ -150,28 +128,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
 
-      // **WICHTIG:** Benutzerobjekt neu laden, um den aktuellen E-Mail-Verifizierungsstatus zu erhalten
-      await currentUser.reload();
-      await currentUser.getIdToken(true); // Token aktualisieren
-      const refreshedUser = auth.currentUser;
-
-      if (!refreshedUser) {
-        console.warn('Failed to reload user after sign in.');
-        await firebaseSignOut(auth);
-        throw new Error('Fehler beim Laden des Benutzerprofils.');
-      }
-
-      console.log('Refreshed user emailVerified:', refreshedUser.emailVerified);
-
-      // Überprüfen, ob die E-Mail bestätigt ist, bevor auf Firestore zugegriffen wird
-      if (!refreshedUser.emailVerified) {
-        console.warn('Email not verified.');
-        await firebaseSignOut(auth);
-        throw new Error('Bitte bestätigen Sie Ihre E-Mail-Adresse, um sich anzumelden.');
-      }
-
-      // Zugriff auf das Benutzerprofil in Firestore
-      const userRef = doc(db, 'users', refreshedUser.uid);
+      const userRef = doc(db, 'users', currentUser.uid);
       const userDoc = await getDoc(userRef);
       const userData = userDoc.data();
 
@@ -181,7 +138,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('Benutzerkonto nicht gefunden.');
       }
 
-      // Aktualisieren des Login-Zeitstempels und der "Remember Me"-Präferenz
+      // Check if email is verified
+      if (!currentUser.emailVerified) {
+        console.warn('Email not verified.');
+        await firebaseSignOut(auth);
+        throw new Error('Bitte bestätigen Sie Ihre E-Mail-Adresse, um sich anzumelden.');
+      }
+
+      // Check approval for managers only
+      if (userData.role === 'manager' && !userData.approved) {
+        console.warn('Manager account not approved.');
+        await firebaseSignOut(auth);
+        throw new Error('Ihr Konto muss noch von einem Administrator freigeschaltet werden.');
+      }
+
+      // Update login timestamp and remember me preference
       await updateDoc(userRef, {
         lastLoginAt: serverTimestamp(),
         rememberMe,
@@ -192,8 +163,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setNeedsTermsAcceptance(true);
       }
 
-      // Setzen des Benutzers
-      setUser(refreshedUser);
+      // Set the user state here to ensure immediate availability
+      setUser(currentUser);
     } catch (error: any) {
       console.error('Error during signIn:', error);
       throw new Error(error.message || 'Anmeldung fehlgeschlagen.');
