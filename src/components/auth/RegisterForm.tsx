@@ -67,11 +67,15 @@ export const RegisterForm = () => {
         createdAt: new Date().toISOString(),
       });
 
+      // Speichern von email und role in der Session Storage
+      sessionStorage.setItem('emailForVerification', email);
+      sessionStorage.setItem('roleForVerification', role);
+
+      // Navigation zur Bestätigungsseite vor dem Abmelden
+      navigate('/verify-email', { replace: true });
+
       // Abmelden bis zur E-Mail-Bestätigung
       await auth.signOut();
-
-      // Navigation zur Bestätigungsseite
-      navigate('/verify-email', { state: { email, role } });
     } catch (err: any) {
       console.error('Registrierungsfehler:', err);
       switch (err.code) {
