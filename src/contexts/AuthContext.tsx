@@ -42,13 +42,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     console.log('AuthProvider mounted');
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      console.log('Auth state changed:', currentUser);
+      console.log('Auth state changed:', currentUser ? currentUser.email : 'No user');
       setLoading(true);
 
       try {
         if (!currentUser) {
+          console.log('No user is signed in.');
           setUser(null);
           setNeedsTermsAcceptance(false);
+          setLoading(false);
+          return;
+        }
+
+        // Überprüfen, ob die E-Mail bestätigt ist
+        if (!currentUser.emailVerified) {
+          console.warn('Email not verified.');
+          await firebaseSignOut(auth);
+          setUser(null);
           setLoading(false);
           return;
         }
@@ -70,15 +80,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           lastActiveAt: serverTimestamp(),
           lastLoginAt: userData.lastLoginAt || serverTimestamp(),
         });
-
-        // Check if email is verified
-        if (!currentUser.emailVerified) {
-          console.warn('Email not verified.');
-          await firebaseSignOut(auth);
-          setUser(null);
-          setLoading(false);
-          return;
-        }
 
         // Check approval for managers only
         if (userData.role === 'manager' && !userData.approved) {
