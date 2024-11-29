@@ -1,8 +1,18 @@
 // BookingCalendar.tsx
 import React from 'react';
-import { addDays, addWeeks, isSameDay, setHours, setMinutes, isWithinInterval, addMinutes, format, differenceInMinutes } from 'date-fns';
+import {
+  addDays,
+  addWeeks,
+  isSameDay,
+  setHours,
+  setMinutes,
+  isWithinInterval,
+  addMinutes,
+  format,
+  differenceInMinutes,
+} from 'date-fns';
 import { de } from 'date-fns/locale';
-import { X, ChevronLeft, ChevronRight, Clock, AlertCircle, CheckCircle } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Clock, CheckCircle } from 'lucide-react';
 
 interface BookingCalendarProps {
   selectedDate: Date;
@@ -40,16 +50,21 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   onConfirmBooking,
   isManager,
   canCancelBooking,
-  onBlockedTimeSelect
+  onBlockedTimeSelect,
 }) => {
   const isSlotWithinOpeningHours = (date: Date, hour: number, minute: number = 0) => {
     const dayOfWeek = (date.getDay() + 6) % 7;
     const dayHours = facility.openingHours[dayOfWeek];
     if (dayHours.closed) return false;
 
-    const [openHour] = dayHours.start.split(':').map(Number);
-    const [closeHour] = dayHours.end.split(':').map(Number);
-    return hour >= openHour && hour < closeHour;
+    const [openHour, openMinute = '0'] = dayHours.start.split(':').map(Number);
+    const [closeHour, closeMinute = '0'] = dayHours.end.split(':').map(Number);
+
+    const slotTime = hour * 60 + minute;
+    const openTime = openHour * 60 + Number(openMinute);
+    const closeTime = closeHour * 60 + Number(closeMinute);
+
+    return slotTime >= openTime && slotTime < closeTime;
   };
 
   const getBlockedTime = (date: Date, hour: number, minute: number = 0) => {
@@ -59,8 +74,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return facility.blockedTimes?.find((block) => {
       const blockStart = block.start instanceof Date ? block.start : block.start.toDate();
       const blockEnd = block.end instanceof Date ? block.end : block.end.toDate();
-      return isWithinInterval(slotStart, { start: blockStart, end: blockEnd }) ||
-             isWithinInterval(slotEnd, { start: blockStart, end: blockEnd });
+      return (
+        isWithinInterval(slotStart, { start: blockStart, end: blockEnd }) ||
+        isWithinInterval(slotEnd, { start: blockStart, end: blockEnd })
+      );
     });
   };
 
@@ -75,16 +92,20 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const isSlotBookable = (slotStart: Date) => {
     const now = new Date();
     const noticeMinutes = differenceInMinutes(slotStart, now);
-    const advanceDays = Math.floor(noticeMinutes / (24 * 60));
+    const advanceMinutes = differenceInMinutes(slotStart, now);
+    const advanceDays = advanceMinutes / (24 * 60);
 
-    return noticeMinutes >= facility.bookingSettings.minBookingNotice &&
-           advanceDays <= facility.bookingSettings.maxAdvanceBooking;
+    return (
+      noticeMinutes >= facility.bookingSettings.minBookingNotice &&
+      advanceDays <= facility.bookingSettings.maxAdvanceBooking
+    );
   };
 
   const getBookingRestrictionMessage = (slotStart: Date) => {
     const now = new Date();
     const noticeMinutes = differenceInMinutes(slotStart, now);
-    const advanceDays = Math.floor(noticeMinutes / (24 * 60));
+    const advanceMinutes = differenceInMinutes(slotStart, now);
+    const advanceDays = advanceMinutes / (24 * 60);
 
     if (noticeMinutes < facility.bookingSettings.minBookingNotice) {
       return `Mindestens ${facility.bookingSettings.minBookingNotice} Min. Vorlauf`;
@@ -99,22 +120,26 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   const getBookingsForSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
-    return existingBookings.filter(booking => {
-      const bookingStart = booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate();
-      return isSameDay(bookingStart, slotStart) && 
-             bookingStart.getHours() === hour &&
-             bookingStart.getMinutes() === minute;
+    return existingBookings.filter((booking) => {
+      const bookingStart =
+        booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate();
+      return (
+        isSameDay(bookingStart, slotStart) &&
+        bookingStart.getHours() === hour &&
+        bookingStart.getMinutes() === minute
+      );
     });
   };
 
   const getSlotBackgroundColor = (date: Date, hour: number, minute: number = 0) => {
-    if (!isSlotWithinOpeningHours(date, hour, minute)) {
-      return 'bg-gray-100 dark:bg-gray-700';
-    }
-
-    const bookings = getBookingsForSlot(date, hour, minute);
+    const isWithinHours = isSlotWithinOpeningHours(date, hour, minute);
     const isBlocked = getBlockedTime(date, hour, minute);
     const canBook = isSlotBookable(setMinutes(setHours(date, hour), minute));
+    const bookings = getBookingsForSlot(date, hour, minute);
+
+    if (!isWithinHours) {
+      return 'bg-gray-100 dark:bg-gray-700';
+    }
 
     if (isBlocked) {
       return 'bg-pink-100 hover:bg-pink-200 dark:bg-pink-900 dark:hover:bg-pink-800 cursor-pointer';
@@ -128,7 +153,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       return 'bg-green-100 hover:bg-green-200 dark:bg-green-900 dark:hover:bg-green-800';
     }
 
-    if (bookings.length === facility.capacity) {
+    if (bookings.length >= facility.capacity) {
       return 'bg-red-100 hover:bg-red-200 dark:bg-red-900 dark:hover:bg-red-800';
     }
 
@@ -163,48 +188,76 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
+    const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
+
     const bookings = getBookingsForSlot(date, hour, minute);
     const blockedTime = getBlockedTime(date, hour, minute);
-    const isSelected = selectedTimeSlot && 
+
+    const isWithinHours = isSlotWithinOpeningHours(date, hour, minute);
+    const canBook = isSlotBookable(slotStart);
+    const bookingRestrictionMessage = getBookingRestrictionMessage(slotStart);
+
+    const isSelected =
+      selectedTimeSlot &&
       isSameDay(selectedTimeSlot.start, slotStart) &&
       selectedTimeSlot.start.getHours() === hour &&
       selectedTimeSlot.start.getMinutes() === minute;
 
-    const handleSlotClick = () => {
-      if (blockedTime) {
-        onBlockedTimeSelect(blockedTime);
-      } else {
-        onTimeSlotSelect({ 
-          start: slotStart,
-          end: addMinutes(slotStart, facility.bookingSettings.defaultDuration)
-        });
-      }
-    };
+    let notBookableReason = '';
+
+    if (!isWithinHours) {
+      notBookableReason = 'Geschlossen';
+    } else if (blockedTime) {
+      notBookableReason = 'Gesperrt';
+    } else if (!canBook) {
+      notBookableReason = bookingRestrictionMessage;
+    } else if (bookings.length >= facility.capacity) {
+      notBookableReason = 'Keine Plätze frei';
+    }
 
     const slotClasses = `
       relative border-b border-gray-200 dark:border-gray-700 
       ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
       ${getSlotBackgroundColor(date, hour, minute)}
       ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
-      cursor-pointer
+      ${!notBookableReason ? 'cursor-pointer' : ''}
       transition-colors duration-200
     `;
+
+    const handleSlotClick = () => {
+      if (blockedTime) {
+        onBlockedTimeSelect(blockedTime);
+      } else if (!notBookableReason) {
+        onTimeSlotSelect({
+          start: slotStart,
+          end: slotEnd,
+        });
+      }
+    };
 
     return (
       <div
         key={`${date.toISOString()}-${hour}-${minute}`}
         className={slotClasses}
-        onClick={handleSlotClick}
+        onClick={!notBookableReason ? handleSlotClick : undefined}
       >
         {view === 'week' ? (
           <div className="absolute inset-0 flex items-center justify-center p-1">
-            <div className="text-center">
-              {bookings.length} / {facility.capacity}
+            <div className="text-center text-sm">
+              {notBookableReason ? (
+                <span className="text-red-600 dark:text-red-400">{notBookableReason}</span>
+              ) : (
+                `${bookings.length} / ${facility.capacity}`
+              )}
             </div>
           </div>
         ) : (
           <div className="h-full flex flex-col">
-            {bookings.length > 0 ? (
+            {notBookableReason ? (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="text-red-600 dark:text-red-400">{notBookableReason}</span>
+              </div>
+            ) : bookings.length > 0 ? (
               <div className="flex-1 flex flex-col p-2">
                 <div className="text-center mb-2">
                   {bookings.length} / {facility.capacity} belegt
@@ -261,7 +314,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       for (let i = 0; i < slotsPerHour; i++) {
         slots.push({
           hour,
-          minute: i * duration
+          minute: i * duration,
         });
       }
     }
@@ -271,9 +324,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   const renderDayView = () => {
     const timeSlots = getTimeSlots();
-    const visibleSlots = timeSlots.filter(({ hour, minute }) => 
-      isSlotWithinOpeningHours(selectedDate, hour, minute)
-    );
 
     return (
       <div className="grid grid-cols-[3rem_1fr] divide-x divide-gray-200 dark:divide-gray-700">
@@ -281,7 +331,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs">
             Uhr
           </div>
-          {visibleSlots.map(({ hour, minute }) => (
+          {timeSlots.map(({ hour, minute }) => (
             <div
               key={`time-${hour}-${minute}`}
               className="h-20 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
@@ -301,9 +351,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
               </div>
             </div>
           </div>
-          {visibleSlots.map(({ hour, minute }) => 
-            renderTimeSlot(selectedDate, hour, minute)
-          )}
+          {timeSlots.map(({ hour, minute }) => renderTimeSlot(selectedDate, hour, minute))}
         </div>
       </div>
     );
@@ -312,9 +360,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const renderWeekView = () => {
     const days = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i));
     const timeSlots = getTimeSlots();
-    const visibleSlots = timeSlots.filter(({ hour, minute }) => 
-      days.some(day => isSlotWithinOpeningHours(day, hour, minute))
-    );
 
     return (
       <div className="grid grid-cols-[3rem_repeat(7,1fr)] divide-x divide-gray-200 dark:divide-gray-700">
@@ -322,7 +367,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs">
             Uhr
           </div>
-          {visibleSlots.map(({ hour, minute }) => (
+          {timeSlots.map(({ hour, minute }) => (
             <div
               key={`time-${hour}-${minute}`}
               className="h-16 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
@@ -343,9 +388,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                 </div>
               </div>
             </div>
-            {visibleSlots.map(({ hour, minute }) => 
-              renderTimeSlot(day, hour, minute)
-            )}
+            {timeSlots.map(({ hour, minute }) => renderTimeSlot(day, hour, minute))}
           </div>
         ))}
       </div>
@@ -357,14 +400,18 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center space-x-2">
           <button
-            onClick={() => onDateChange(view === 'week' ? addWeeks(selectedDate, -1) : addDays(selectedDate, -1))}
+            onClick={() =>
+              onDateChange(view === 'week' ? addWeeks(selectedDate, -1) : addDays(selectedDate, -1))
+            }
             className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
             title={view === 'week' ? 'Vorherige Woche' : 'Vorheriger Tag'}
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <button
-            onClick={() => onDateChange(view === 'week' ? addWeeks(selectedDate, 1) : addDays(selectedDate, 1))}
+            onClick={() =>
+              onDateChange(view === 'week' ? addWeeks(selectedDate, 1) : addDays(selectedDate, 1))
+            }
             className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
             title={view === 'week' ? 'Nächste Woche' : 'Nächster Tag'}
           >
