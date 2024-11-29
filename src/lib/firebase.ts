@@ -1,11 +1,11 @@
-import { initializeApp } from 'firebase/app';
+mimport { initializeApp } from 'firebase/app';
 import { getAuth, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getFirestore, collection, addDoc, doc, setDoc, getDoc, writeBatch } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
 const firebaseConfig = {
   apiKey: "AIzaSyAWagtsVI0M9foqwFVxt7hpUFkFDW_Tl9k",
-  authDomain: "equisuite.de",
+  authDomain: "beckmann.equisuite.de",
   projectId: "ybis-6cb46",
   storageBucket: "ybis-6cb46.firebasestorage.app",
   messagingSenderId: "120784602870",
