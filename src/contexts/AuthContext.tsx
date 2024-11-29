@@ -56,6 +56,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         // **WICHTIG:** Benutzerobjekt neu laden, um den aktuellen E-Mail-Verifizierungsstatus zu erhalten
         await currentUser.reload();
+        await currentUser.getIdToken(true); // Token aktualisieren
         const refreshedUser = auth.currentUser;
 
         if (!refreshedUser) {
@@ -151,6 +152,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // **WICHTIG:** Benutzerobjekt neu laden, um den aktuellen E-Mail-Verifizierungsstatus zu erhalten
       await currentUser.reload();
+      await currentUser.getIdToken(true); // Token aktualisieren
       const refreshedUser = auth.currentUser;
 
       if (!refreshedUser) {
