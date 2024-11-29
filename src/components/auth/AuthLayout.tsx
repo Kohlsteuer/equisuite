@@ -1,7 +1,7 @@
 // AuthLayout.tsx
 
 import React from 'react';
-import { Outlet } from 'react-router-dom'; // Importieren Sie den Outlet
+import { Outlet } from 'react-router-dom';
 import { Building2 } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -22,7 +22,7 @@ export const AuthLayout: React.FC = () => {
             <div className="bg-white dark:bg-gray-800 w-full max-w-md mx-auto rounded-lg shadow-xl overflow-hidden">
               <div className="px-4 py-6 sm:px-8 sm:py-8">
                 <ThemeToggle />
-                <Outlet /> {/* Verwenden Sie Outlet anstelle von {children} */}
+                <Outlet /> {/* Wichtige Änderung: Verwenden Sie Outlet statt {children} */}
               </div>
             </div>
           </div>
