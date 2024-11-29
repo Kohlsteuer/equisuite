@@ -187,11 +187,11 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const advanceDays = advanceMinutes / (24 * 60);
 
     if (noticeMinutes < facility.bookingSettings.minBookingNotice) {
-      return `Mindestens ${facility.bookingSettings.minBookingNotice} Min. Vorlauf`;
+      return `Nur ${facility.bookingSettings.minBookingNotice} Min. im Voraus buchbar`;
     }
 
     if (advanceDays > facility.bookingSettings.maxAdvanceBooking) {
-      return `Max. ${facility.bookingSettings.maxAdvanceBooking} Tage im Voraus`;
+      return `Max. ${facility.bookingSettings.maxAdvanceBooking} Tage im Voraus buchbar`;
     }
 
     return '';
