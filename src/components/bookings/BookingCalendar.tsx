@@ -163,7 +163,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       const blockEnd = block.end instanceof Date ? block.end : block.end.toDate();
       return (
         isWithinInterval(slotStart, { start: blockStart, end: blockEnd }) ||
-        isWithinInterval(slotEnd, { start: blockStart, end: blockEnd })
+        isWithinInterval(slotEnd, { start: blockStart, end: blockEnd }) ||
+        (blockStart <= slotStart && blockEnd >= slotEnd)
       );
     });
   };
@@ -187,11 +188,11 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const advanceDays = advanceMinutes / (24 * 60);
 
     if (noticeMinutes < facility.bookingSettings.minBookingNotice) {
-      return `Nur ${facility.bookingSettings.minBookingNotice} Min. im Voraus buchbar`;
+      return `Mindestens ${facility.bookingSettings.minBookingNotice} Min. Vorlauf`;
     }
 
     if (advanceDays > facility.bookingSettings.maxAdvanceBooking) {
-      return `Max. ${facility.bookingSettings.maxAdvanceBooking} Tage im Voraus buchbar`;
+      return `Max. ${facility.bookingSettings.maxAdvanceBooking} Tage im Voraus`;
     }
 
     return '';
@@ -294,12 +295,14 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       notBookableReason = 'Keine Plätze frei';
     }
 
+    const isClickable = !!blockedTime || !notBookableReason;
+
     const slotClasses = `
       relative border-b border-gray-200 dark:border-gray-700 
       ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
       ${getSlotBackgroundColor(date, hour, minute)}
       ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
-      ${blockedTime || !notBookableReason ? 'cursor-pointer' : ''}
+      ${isClickable ? 'cursor-pointer' : ''}
       transition-colors duration-200
     `;
 
@@ -318,7 +321,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       <div
         key={`${date.toISOString()}-${hour}-${minute}`}
         className={slotClasses}
-        onClick={blockedTime || !notBookableReason ? handleSlotClick : undefined}
+        onClick={isClickable ? handleSlotClick : undefined}
       >
         {view === 'week' ? (
           <div className="absolute inset-0 flex items-center justify-center p-1">
