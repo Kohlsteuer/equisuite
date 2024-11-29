@@ -1,31 +1,79 @@
 // BookingCalendar.tsx
-import React from 'react';
-import { addDays, addWeeks, isSameDay, setHours, setMinutes, isWithinInterval, addMinutes, format, differenceInMinutes } from 'date-fns';
+import React, { useMemo, useCallback } from 'react';
+import {
+  addDays,
+  addWeeks,
+  isSameDay,
+  setHours,
+  setMinutes,
+  isWithinInterval,
+  addMinutes,
+  format,
+  differenceInMinutes,
+  areIntervalsOverlapping
+} from 'date-fns';
 import { de } from 'date-fns/locale';
-import { X, ChevronLeft, ChevronRight, Clock, AlertCircle, CheckCircle } from 'lucide-react';
+import {
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  AlertCircle,
+  CheckCircle
+} from 'lucide-react';
+import ReactTooltip from 'react-tooltip';
+
+interface Booking {
+  id: string;
+  startTime: Date | { toDate: () => Date };
+  horseName: string;
+  userDisplayName: string;
+  status: 'pending' | 'confirmed' | 'cancelled';
+  // Fügen Sie weitere relevante Felder hinzu
+}
+
+interface BlockedTime {
+  start: Date | { toDate: () => Date };
+  end: Date | { toDate: () => Date };
+}
+
+interface OpeningHour {
+  closed: boolean;
+  start: string; // "HH:mm"
+  end: string;   // "HH:mm"
+}
+
+interface BookingSettings {
+  defaultDuration: number;      // in minutes
+  minBookingNotice: number;     // in minutes
+  maxAdvanceBooking: number;    // in days
+}
+
+interface Facility {
+  openingHours: OpeningHour[];
+  capacity: number;
+  bookingSettings: BookingSettings;
+  blockedTimes?: BlockedTime[];
+}
+
+interface SelectedTimeSlot {
+  start: Date;
+  end: Date;
+}
 
 interface BookingCalendarProps {
   selectedDate: Date;
   onDateChange: (date: Date) => void;
-  facility: {
-    openingHours: Array<{ closed: boolean; start: string; end: string }>;
-    capacity: number;
-    bookingSettings: {
-      defaultDuration: number;
-      minBookingNotice: number;
-      maxAdvanceBooking: number;
-    };
-    blockedTimes?: Array<{ start: Date | { toDate: () => Date }; end: Date | { toDate: () => Date } }>;
-  };
-  existingBookings: any[];
-  onTimeSlotSelect: (slot: { start: Date; end: Date } | null) => void;
-  selectedTimeSlot: { start: Date; end: Date } | null;
+  facility: Facility;
+  existingBookings: Booking[];
+  onTimeSlotSelect: (slot: SelectedTimeSlot | null) => void;
+  selectedTimeSlot: SelectedTimeSlot | null;
   view: 'day' | 'week';
-  onCancelBooking: (booking: any) => void;
-  onConfirmBooking: (booking: any) => Promise<void>;
+  onCancelBooking: (booking: Booking) => void;
+  onConfirmBooking: (booking: Booking) => Promise<void>;
   isManager: boolean;
-  canCancelBooking: (booking: any) => boolean;
-  onBlockedTimeSelect: (blockedTime: any) => void;
+  canCancelBooking: (booking: Booking) => boolean;
+  onBlockedTimeSelect: (blockedTime: BlockedTime) => void;
 }
 
 export const BookingCalendar: React.FC<BookingCalendarProps> = ({
@@ -42,46 +90,49 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   canCancelBooking,
   onBlockedTimeSelect
 }) => {
-  const isSlotWithinOpeningHours = (date: Date, hour: number, minute: number = 0) => {
-    const dayOfWeek = (date.getDay() + 6) % 7;
+  // Funktion zur Überprüfung der Öffnungszeiten
+  const isSlotWithinOpeningHours = useCallback((date: Date, hour: number, minute: number = 0) => {
+    const dayOfWeek = (date.getDay() + 6) % 7; // Montag = 0
     const dayHours = facility.openingHours[dayOfWeek];
     if (dayHours.closed) return false;
 
-    const [openHour] = dayHours.start.split(':').map(Number);
-    const [closeHour] = dayHours.end.split(':').map(Number);
-    return hour >= openHour && hour < closeHour;
-  };
+    const [openHour, openMinute] = dayHours.start.split(':').map(Number);
+    const [closeHour, closeMinute] = dayHours.end.split(':').map(Number);
+    const slotTime = setMinutes(setHours(date, hour), minute);
 
-  const getBlockedTime = (date: Date, hour: number, minute: number = 0) => {
+    const openTime = setMinutes(setHours(date, openHour), openMinute);
+    const closeTime = setMinutes(setHours(date, closeHour), closeMinute);
+
+    return slotTime >= openTime && slotTime < closeTime;
+  }, [facility.openingHours]);
+
+  // Funktion zur Überprüfung blockierter Zeiten
+  const getBlockedTime = useCallback((date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
 
     return facility.blockedTimes?.find((block) => {
       const blockStart = block.start instanceof Date ? block.start : block.start.toDate();
       const blockEnd = block.end instanceof Date ? block.end : block.end.toDate();
-      return isWithinInterval(slotStart, { start: blockStart, end: blockEnd }) ||
-             isWithinInterval(slotEnd, { start: blockStart, end: blockEnd });
+      return areIntervalsOverlapping(
+        { start: slotStart, end: slotEnd },
+        { start: blockStart, end: blockEnd }
+      );
     });
-  };
+  }, [facility.blockedTimes, facility.bookingSettings.defaultDuration]);
 
-  const isSlotAvailable = (date: Date, hour: number, minute: number = 0) => {
-    if (!isSlotWithinOpeningHours(date, hour, minute)) return false;
-    if (getBlockedTime(date, hour, minute)) return false;
-
-    const bookingsInSlot = getBookingsForSlot(date, hour, minute);
-    return bookingsInSlot.length < facility.capacity;
-  };
-
-  const isSlotBookable = (slotStart: Date) => {
+  // Funktion zur Überprüfung, ob der Slot buchbar ist
+  const isSlotBookable = useCallback((slotStart: Date) => {
     const now = new Date();
     const noticeMinutes = differenceInMinutes(slotStart, now);
     const advanceDays = Math.floor(noticeMinutes / (24 * 60));
 
     return noticeMinutes >= facility.bookingSettings.minBookingNotice &&
            advanceDays <= facility.bookingSettings.maxAdvanceBooking;
-  };
+  }, [facility.bookingSettings.minBookingNotice, facility.bookingSettings.maxAdvanceBooking]);
 
-  const getBookingRestrictionMessage = (slotStart: Date) => {
+  // Funktion zur Generierung der Buchungsbeschränkungsnachricht
+  const getBookingRestrictionMessage = useCallback((slotStart: Date) => {
     const now = new Date();
     const noticeMinutes = differenceInMinutes(slotStart, now);
     const advanceDays = Math.floor(noticeMinutes / (24 * 60));
@@ -95,47 +146,65 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     }
 
     return '';
-  };
+  }, [facility.bookingSettings.minBookingNotice, facility.bookingSettings.maxAdvanceBooking]);
 
-  const getBookingsForSlot = (date: Date, hour: number, minute: number = 0) => {
+  // Funktion zur Abrufung der Buchungen für einen bestimmten Slot
+  const getBookingsForSlot = useCallback((date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     return existingBookings.filter(booking => {
       const bookingStart = booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate();
       return isSameDay(bookingStart, slotStart) && 
              bookingStart.getHours() === hour &&
-             bookingStart.getMinutes() === minute;
+             bookingStart.getMinutes() === minute &&
+             booking.status !== 'cancelled';
     });
-  };
+  }, [existingBookings]);
 
-  const getSlotBackgroundColor = (date: Date, hour: number, minute: number = 0) => {
+  // Funktion zur Bestimmung der Hintergrundfarbe basierend auf dem Slot-Status
+  const getSlotBackgroundColor = useCallback((status: string) => {
+    const colorMap: { [key: string]: string } = {
+      'geschlossen': 'bg-gray-100 dark:bg-gray-700',
+      'blockiert': 'bg-pink-100 hover:bg-pink-200 dark:bg-pink-900 dark:hover:bg-pink-800 cursor-pointer',
+      'nichtBuchbar': 'bg-gray-100 dark:bg-gray-700',
+      'verfügbar': 'bg-green-100 hover:bg-green-200 dark:bg-green-900 dark:hover:bg-green-800',
+      'voll': 'bg-red-100 hover:bg-red-200 dark:bg-red-900 dark:hover:bg-red-800',
+      'teilweiseBelegt': 'bg-yellow-100 hover:bg-yellow-200 dark:bg-yellow-900 dark:hover:bg-yellow-800'
+    };
+    return colorMap[status] || 'bg-gray-100 dark:bg-gray-700';
+  }, []);
+
+  // Funktion zur Ermittlung des Slot-Status
+  const determineSlotStatus = useCallback((date: Date, hour: number, minute: number = 0): string => {
+    const slotStart = setMinutes(setHours(date, hour), minute);
+    const bookings = getBookingsForSlot(date, hour, minute);
+    const blockedTime = getBlockedTime(date, hour, minute);
+    const canBook = isSlotBookable(slotStart);
+
     if (!isSlotWithinOpeningHours(date, hour, minute)) {
-      return 'bg-gray-100 dark:bg-gray-700';
+      return 'geschlossen';
     }
 
-    const bookings = getBookingsForSlot(date, hour, minute);
-    const isBlocked = getBlockedTime(date, hour, minute);
-    const canBook = isSlotBookable(setMinutes(setHours(date, hour), minute));
-
-    if (isBlocked) {
-      return 'bg-pink-100 hover:bg-pink-200 dark:bg-pink-900 dark:hover:bg-pink-800 cursor-pointer';
+    if (blockedTime) {
+      return 'blockiert';
     }
 
     if (!canBook) {
-      return 'bg-gray-100 dark:bg-gray-700';
+      return 'nichtBuchbar';
+    }
+
+    if (bookings.length >= facility.capacity) {
+      return 'voll';
     }
 
     if (bookings.length === 0) {
-      return 'bg-green-100 hover:bg-green-200 dark:bg-green-900 dark:hover:bg-green-800';
+      return 'verfügbar';
     }
 
-    if (bookings.length === facility.capacity) {
-      return 'bg-red-100 hover:bg-red-200 dark:bg-red-900 dark:hover:bg-red-800';
-    }
+    return 'teilweiseBelegt';
+  }, [getBookingsForSlot, getBlockedTime, isSlotBookable, isSlotWithinOpeningHours, facility.capacity]);
 
-    return 'bg-yellow-100 hover:bg-yellow-200 dark:bg-yellow-900 dark:hover:bg-yellow-800';
-  };
-
-  const renderBookingStatus = (booking: any) => {
+  // Funktion zur Darstellung des Buchungsstatus
+  const renderBookingStatus = useCallback((booking: Booking) => {
     if (booking.status === 'pending') {
       return (
         <div className="flex items-center">
@@ -145,9 +214,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           </span>
           {isManager && (
             <button
-              onClick={(e) => {
+              onClick={async (e) => {
                 e.stopPropagation();
-                onConfirmBooking(booking);
+                await onConfirmBooking(booking);
               }}
               className="ml-1 p-0.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
               title="Buchung bestätigen"
@@ -159,9 +228,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       );
     }
     return null;
-  };
+  }, [isManager, onConfirmBooking]);
 
-  const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
+  // Funktion zur Darstellung eines einzelnen Zeit-Slots
+  const renderTimeSlot = useCallback((date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     const bookings = getBookingsForSlot(date, hour, minute);
     const blockedTime = getBlockedTime(date, hour, minute);
@@ -173,7 +243,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const handleSlotClick = () => {
       if (blockedTime) {
         onBlockedTimeSelect(blockedTime);
-      } else {
+      } else if (determineSlotStatus(date, hour, minute) === 'verfügbar' || determineSlotStatus(date, hour, minute) === 'teilweiseBelegt') {
         onTimeSlotSelect({ 
           start: slotStart,
           end: addMinutes(slotStart, facility.bookingSettings.defaultDuration)
@@ -181,14 +251,58 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       }
     };
 
+    const slotStatus = determineSlotStatus(date, hour, minute);
     const slotClasses = `
       relative border-b border-gray-200 dark:border-gray-700 
       ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
-      ${getSlotBackgroundColor(date, hour, minute)}
+      ${getSlotBackgroundColor(slotStatus)}
       ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
       cursor-pointer
       transition-colors duration-200
     `;
+
+    const renderSlotContent = () => {
+      switch(slotStatus) {
+        case 'verfügbar':
+          return (
+            <div className="absolute inset-0 flex items-center justify-center" data-tip="Verfügbar">
+              Verfügbar
+            </div>
+          );
+        case 'teilweiseBelegt':
+          return (
+            <div className="absolute inset-0 flex items-center justify-center" data-tip={`${bookings.length} von ${facility.capacity} belegt`}>
+              {bookings.length} / {facility.capacity} belegt
+            </div>
+          );
+        case 'voll':
+          return (
+            <div className="absolute inset-0 flex items-center justify-center text-red-600" data-tip="Voll">
+              Voll
+            </div>
+          );
+        case 'blockiert':
+          return (
+            <div className="absolute inset-0 flex items-center justify-center text-pink-600" data-tip="Blockiert">
+              Blockiert
+            </div>
+          );
+        case 'nichtBuchbar':
+          return (
+            <div className="absolute inset-0 flex items-center justify-center text-gray-500" data-tip={getBookingRestrictionMessage(slotStart)}>
+              Nicht buchbar
+            </div>
+          );
+        case 'geschlossen':
+          return (
+            <div className="absolute inset-0 flex items-center justify-center text-gray-500" data-tip="Geschlossen">
+              Geschlossen
+            </div>
+          );
+        default:
+          return null;
+      }
+    };
 
     return (
       <div
@@ -197,65 +311,80 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         onClick={handleSlotClick}
       >
         {view === 'week' ? (
-          <div className="absolute inset-0 flex items-center justify-center p-1">
+          <div className="absolute inset-0 flex items-center justify-center p-1" data-tip={`${bookings.length} von ${facility.capacity}`}>
             <div className="text-center">
               {bookings.length} / {facility.capacity}
             </div>
           </div>
         ) : (
           <div className="h-full flex flex-col">
-            {bookings.length > 0 ? (
-              <div className="flex-1 flex flex-col p-2">
-                <div className="text-center mb-2">
-                  {bookings.length} / {facility.capacity} belegt
-                </div>
-                <div className="space-y-1 flex-1">
-                  {bookings.map((booking) => (
-                    <div
-                      key={booking.id}
-                      className="flex items-center justify-between bg-white/50 dark:bg-gray-800/50 rounded px-2 py-1"
-                    >
-                      <div className="flex flex-col min-w-0 flex-1">
-                        <div className="flex items-center justify-center space-x-1">
-                          <span className="font-medium text-sm truncate dark:text-gray-200">
-                            {booking.horseName}
-                          </span>
-                          {renderBookingStatus(booking)}
-                        </div>
-                        <span className="text-xs text-center text-gray-600 dark:text-gray-400 truncate">
-                          {booking.userDisplayName}
+            {renderSlotContent()}
+            {bookings.length > 0 && (
+              <div className="flex-1 flex flex-col p-2 space-y-1">
+                {bookings.map((booking) => (
+                  <div
+                    key={booking.id}
+                    className="flex items-center justify-between bg-white/50 dark:bg-gray-800/50 rounded px-2 py-1"
+                  >
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <div className="flex items-center justify-center space-x-1">
+                        <span className="font-medium text-sm truncate dark:text-gray-200">
+                          {booking.horseName}
                         </span>
+                        {renderBookingStatus(booking)}
                       </div>
-                      {canCancelBooking(booking) && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onCancelBooking(booking);
-                          }}
-                          className="ml-2 p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-                        >
-                          <X className="h-4 w-4 text-gray-600 dark:text-gray-400" />
-                        </button>
-                      )}
+                      <span className="text-xs text-center text-gray-600 dark:text-gray-400 truncate">
+                        {booking.userDisplayName}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="absolute inset-0 flex items-center justify-center">
-                Verfügbar
+                    {canCancelBooking(booking) && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCancelBooking(booking);
+                        }}
+                        className="ml-2 p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+                        title="Buchung stornieren"
+                      >
+                        <X className="h-4 w-4 text-gray-600 dark:text-gray-400" />
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
         )}
       </div>
     );
-  };
+  }, [
+    canCancelBooking,
+    determineSlotStatus,
+    facility.bookingSettings.defaultDuration,
+    facility.capacity,
+    getBookingRestrictionMessage,
+    getSlotBackgroundColor,
+    getBookingsForSlot,
+    getBlockedTime,
+    isSlotWithinOpeningHours,
+    onBlockedTimeSelect,
+    onCancelBooking,
+    onConfirmBooking,
+    onTimeSlotSelect,
+    renderBookingStatus,
+    selectedTimeSlot,
+    view
+  ]);
 
-  const getTimeSlots = () => {
+  // Funktion zur Generierung der Zeit-Slots basierend auf der Buchungslänge
+  const getTimeSlots = useCallback(() => {
     const slots: { hour: number; minute: number }[] = [];
     const duration = facility.bookingSettings.defaultDuration;
     const slotsPerHour = 60 / duration;
+
+    if (60 % duration !== 0) {
+      throw new Error('defaultDuration muss 60 ohne Rest teilen');
+    }
 
     for (let hour = 0; hour < 24; hour++) {
       for (let i = 0; i < slotsPerHour; i++) {
@@ -267,10 +396,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     }
 
     return slots;
-  };
+  }, [facility.bookingSettings.defaultDuration]);
 
-  const renderDayView = () => {
-    const timeSlots = getTimeSlots();
+  // Memoisierung der Zeit-Slots
+  const timeSlots = useMemo(() => getTimeSlots(), [getTimeSlots]);
+
+  // Funktion zur Darstellung der Tagesansicht
+  const renderDayView = useCallback(() => {
     const visibleSlots = timeSlots.filter(({ hour, minute }) => 
       isSlotWithinOpeningHours(selectedDate, hour, minute)
     );
@@ -307,14 +439,17 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         </div>
       </div>
     );
-  };
+  }, [isSlotWithinOpeningHours, renderTimeSlot, selectedDate, timeSlots]);
 
-  const renderWeekView = () => {
-    const days = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i));
-    const timeSlots = getTimeSlots();
-    const visibleSlots = timeSlots.filter(({ hour, minute }) => 
-      days.some(day => isSlotWithinOpeningHours(day, hour, minute))
-    );
+  // Funktion zur Darstellung der Wochenansicht
+  const renderWeekView = useCallback(() => {
+    const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i)), [selectedDate]);
+    const visibleSlots = useMemo(() => {
+      const allVisible = timeSlots.filter(({ hour, minute }) => 
+        days.some(day => isSlotWithinOpeningHours(day, hour, minute))
+      );
+      return allVisible;
+    }, [days, isSlotWithinOpeningHours, timeSlots]);
 
     return (
       <div className="grid grid-cols-[3rem_repeat(7,1fr)] divide-x divide-gray-200 dark:divide-gray-700">
@@ -350,21 +485,31 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         ))}
       </div>
     );
-  };
+  }, [isSlotWithinOpeningHours, renderTimeSlot, selectedDate, timeSlots]);
+
+  // Funktion zum Abrufen der nächsten/d vorherigen Woche oder Tag
+  const handleDateChange = useCallback((direction: 'next' | 'previous') => {
+    if (view === 'week') {
+      onDateChange(direction === 'next' ? addWeeks(selectedDate, 1) : addWeeks(selectedDate, -1));
+    } else {
+      onDateChange(direction === 'next' ? addDays(selectedDate, 1) : addDays(selectedDate, -1));
+    }
+  }, [view, onDateChange, selectedDate]);
 
   return (
     <div className="w-full">
+      {/* Header mit Navigation */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center space-x-2">
           <button
-            onClick={() => onDateChange(view === 'week' ? addWeeks(selectedDate, -1) : addDays(selectedDate, -1))}
+            onClick={() => handleDateChange('previous')}
             className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
             title={view === 'week' ? 'Vorherige Woche' : 'Vorheriger Tag'}
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <button
-            onClick={() => onDateChange(view === 'week' ? addWeeks(selectedDate, 1) : addDays(selectedDate, 1))}
+            onClick={() => handleDateChange('next')}
             className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
             title={view === 'week' ? 'Nächste Woche' : 'Nächster Tag'}
           >
@@ -373,9 +518,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         </div>
       </div>
 
+      {/* Kalenderansicht */}
       <div className="w-full overflow-x-auto">
         {view === 'week' ? renderWeekView() : renderDayView()}
       </div>
+
+      {/* Tooltip-Komponente */}
+      <ReactTooltip place="top" type="dark" effect="solid" />
     </div>
   );
 };
