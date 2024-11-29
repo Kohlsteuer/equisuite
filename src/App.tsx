@@ -1,7 +1,7 @@
 // App.tsx
 
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { NotificationProvider } from './contexts/NotificationContext';
@@ -9,7 +9,7 @@ import { PWAProvider } from './contexts/PWAContext';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
 import { LoginForm } from './components/auth/LoginForm';
 import { RegisterForm } from './components/auth/RegisterForm';
-import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt'; // Import hinzugefügt
+import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt';
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { DashboardHome } from './components/dashboard/DashboardHome';
 import { FacilitiesList } from './components/facilities/FacilitiesList';
@@ -90,26 +90,22 @@ export default function App() {
                 <div className="min-h-screen flex flex-col">
                   <div className="flex-grow">
                     <Routes>
-                      <Route path="/" element={
-                        <AuthLayout>
-                          <LoginForm />
-                        </AuthLayout>
-                      } />
-                      <Route path="/register" element={
-                        <AuthLayout>
-                          <RegisterForm />
-                        </AuthLayout>
-                      } />
-                      <Route path="/verify-email" element={
-                        <AuthLayout>
-                          <EmailVerificationPrompt />
-                        </AuthLayout>
-                      } />
-                      <Route path="/dashboard/*" element={
-                        <PrivateRoute>
-                          <DashboardLayout />
-                        </PrivateRoute>
-                      }>
+                      {/* Authentifizierungsrouten unter AuthLayout verschachteln */}
+                      <Route element={<AuthLayout />}>
+                        <Route path="/" element={<LoginForm />} />
+                        <Route path="/register" element={<RegisterForm />} />
+                        <Route path="/verify-email" element={<EmailVerificationPrompt />} />
+                      </Route>
+
+                      {/* Geschützte Routen */}
+                      <Route
+                        path="/dashboard/*"
+                        element={
+                          <PrivateRoute>
+                            <DashboardLayout />
+                          </PrivateRoute>
+                        }
+                      >
                         <Route index element={<DashboardHome />} />
                         <Route path="facilities" element={<FacilitiesList />} />
                         <Route path="bookings" element={<BookingsList />} />
@@ -118,8 +114,13 @@ export default function App() {
                         <Route path="notifications" element={<NotificationCenter />} />
                         <Route path="settings" element={<SettingsLayout />} />
                       </Route>
+
+                      {/* Sonstige Seiten */}
                       <Route path="/impressum" element={<ImprintPage />} />
                       <Route path="/datenschutz" element={<PrivacyPage />} />
+
+                      {/* Fallback Route */}
+                      <Route path="*" element={<Navigate to="/" />} />
                     </Routes>
                   </div>
                   <Footer />
