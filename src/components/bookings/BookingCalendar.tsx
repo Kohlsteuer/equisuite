@@ -52,6 +52,84 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   canCancelBooking,
   onBlockedTimeSelect,
 }) => {
+  const getOpeningAndClosingTimes = (date: Date) => {
+    const dayOfWeek = (date.getDay() + 6) % 7;
+    const dayHours = facility.openingHours[dayOfWeek];
+    if (dayHours.closed) return null;
+
+    const [openHourStr, openMinuteStr = '0'] = dayHours.start.split(':');
+    const [closeHourStr, closeMinuteStr = '0'] = dayHours.end.split(':');
+
+    return {
+      openHour: parseInt(openHourStr, 10),
+      openMinute: parseInt(openMinuteStr, 10),
+      closeHour: parseInt(closeHourStr, 10),
+      closeMinute: parseInt(closeMinuteStr, 10),
+    };
+  };
+
+  const getEarliestOpeningTime = (dates: Date[]) => {
+    let earliestTimeInMinutes = Infinity;
+
+    dates.forEach((date) => {
+      const times = getOpeningAndClosingTimes(date);
+      if (times) {
+        const openTimeInMinutes = times.openHour * 60 + times.openMinute;
+        if (openTimeInMinutes < earliestTimeInMinutes) {
+          earliestTimeInMinutes = openTimeInMinutes;
+        }
+      }
+    });
+
+    if (earliestTimeInMinutes === Infinity) {
+      return null;
+    }
+
+    return {
+      hour: Math.floor(earliestTimeInMinutes / 60),
+      minute: earliestTimeInMinutes % 60,
+    };
+  };
+
+  const getLatestClosingTime = (dates: Date[]) => {
+    let latestTimeInMinutes = -Infinity;
+
+    dates.forEach((date) => {
+      const times = getOpeningAndClosingTimes(date);
+      if (times) {
+        const closeTimeInMinutes = times.closeHour * 60 + times.closeMinute;
+        if (closeTimeInMinutes > latestTimeInMinutes) {
+          latestTimeInMinutes = closeTimeInMinutes;
+        }
+      }
+    });
+
+    if (latestTimeInMinutes === -Infinity) {
+      return null;
+    }
+
+    return {
+      hour: Math.floor(latestTimeInMinutes / 60),
+      minute: latestTimeInMinutes % 60,
+    };
+  };
+
+  const getTimeSlots = (startHour: number, startMinute: number, endHour: number, endMinute: number) => {
+    const slots: { hour: number; minute: number }[] = [];
+    const duration = facility.bookingSettings.defaultDuration;
+    let currentMinutes = startHour * 60 + startMinute;
+    const endMinutes = endHour * 60 + endMinute;
+
+    while (currentMinutes < endMinutes) {
+      const hour = Math.floor(currentMinutes / 60);
+      const minute = currentMinutes % 60;
+      slots.push({ hour, minute });
+      currentMinutes += duration;
+    }
+
+    return slots;
+  };
+
   const isSlotWithinOpeningHours = (date: Date, hour: number, minute: number = 0) => {
     const dayOfWeek = (date.getDay() + 6) % 7;
     const dayHours = facility.openingHours[dayOfWeek];
@@ -79,14 +157,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         isWithinInterval(slotEnd, { start: blockStart, end: blockEnd })
       );
     });
-  };
-
-  const isSlotAvailable = (date: Date, hour: number, minute: number = 0) => {
-    if (!isSlotWithinOpeningHours(date, hour, minute)) return false;
-    if (getBlockedTime(date, hour, minute)) return false;
-
-    const bookingsInSlot = getBookingsForSlot(date, hour, minute);
-    return bookingsInSlot.length < facility.capacity;
   };
 
   const isSlotBookable = (slotStart: Date) => {
@@ -305,25 +375,23 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
   };
 
-  const getTimeSlots = () => {
-    const slots: { hour: number; minute: number }[] = [];
-    const duration = facility.bookingSettings.defaultDuration;
-    const slotsPerHour = 60 / duration;
-
-    for (let hour = 0; hour < 24; hour++) {
-      for (let i = 0; i < slotsPerHour; i++) {
-        slots.push({
-          hour,
-          minute: i * duration,
-        });
-      }
+  const renderDayView = () => {
+    const times = getOpeningAndClosingTimes(selectedDate);
+    if (!times) {
+      // Facility is closed on this day
+      return (
+        <div className="text-center py-8">
+          <span className="text-lg font-medium">Geschlossen</span>
+        </div>
+      );
     }
 
-    return slots;
-  };
-
-  const renderDayView = () => {
-    const timeSlots = getTimeSlots();
+    const timeSlots = getTimeSlots(
+      times.openHour,
+      times.openMinute,
+      times.closeHour,
+      times.closeMinute
+    );
 
     return (
       <div className="grid grid-cols-[3rem_1fr] divide-x divide-gray-200 dark:divide-gray-700">
@@ -359,7 +427,25 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   const renderWeekView = () => {
     const days = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i));
-    const timeSlots = getTimeSlots();
+
+    const earliestOpeningTime = getEarliestOpeningTime(days);
+    const latestClosingTime = getLatestClosingTime(days);
+
+    if (!earliestOpeningTime || !latestClosingTime) {
+      // All days are closed
+      return (
+        <div className="text-center py-8">
+          <span className="text-lg font-medium">Geschlossen</span>
+        </div>
+      );
+    }
+
+    const timeSlots = getTimeSlots(
+      earliestOpeningTime.hour,
+      earliestOpeningTime.minute,
+      latestClosingTime.hour,
+      latestClosingTime.minute
+    );
 
     return (
       <div className="grid grid-cols-[3rem_repeat(7,1fr)] divide-x divide-gray-200 dark:divide-gray-700">
