@@ -10,7 +10,7 @@ import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
 import { LoginForm } from './components/auth/LoginForm';
 import { RegisterForm } from './components/auth/RegisterForm';
 import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt';
-import { EmailVerificationHandler } from './components/auth/EmailVerificationHandler';
+import EmailVerificationHandler from './components/auth/EmailVerificationHandler'; // Korrigierter Import
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { DashboardHome } from './components/dashboard/DashboardHome';
 import { FacilitiesList } from './components/facilities/FacilitiesList';
