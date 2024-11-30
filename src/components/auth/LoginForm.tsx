@@ -1,12 +1,8 @@
-// src/components/auth/LoginForm.tsx
-
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Lock, Mail } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 import { useAuth } from '../../contexts/AuthContext';
-import { applyActionCode } from 'firebase/auth';
-import { auth } from '../../lib/firebase';
 
 export const LoginForm = () => {
   const [formData, setFormData] = useState({
@@ -16,23 +12,9 @@ export const LoginForm = () => {
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState('');
-  
   const navigate = useNavigate();
   const location = useLocation();
   const { signIn } = useAuth();
-
-  // Extrahieren des oobCode aus den Query-Parametern
-  const urlParams = new URLSearchParams(location.search);
-  const oobCode = urlParams.get('oobCode');
-
-  useEffect(() => {
-    if (oobCode) {
-      // Optional: E-Mail aus den Query-Parametern extrahieren, falls vorhanden
-      // const emailParam = urlParams.get('email');
-      // if (emailParam) setFormData(prev => ({ ...prev, email: emailParam }));
-    }
-  }, [oobCode, urlParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,46 +22,15 @@ export const LoginForm = () => {
 
     setLoading(true);
     setError('');
-    setMessage('');
 
     try {
       console.log('Authentifizierungsversuch gestartet', formData);
       await signIn(formData.email, formData.password, formData.rememberMe);
       console.log('Authentifizierung erfolgreich');
 
-      // Nach erfolgreicher Anmeldung prüfen, ob ein oobCode vorhanden ist
-      if (oobCode) {
-        try {
-          // Wenden Sie den Verifizierungscode an
-          await applyActionCode(auth, oobCode);
-          
-          // Benutzerobjekt neu laden, um den aktuellen Status zu erhalten
-          const user = auth.currentUser;
-          if (user) {
-            await user.reload();
-
-            if (user.emailVerified) {
-              setMessage('Ihre E-Mail wurde erfolgreich verifiziert. Sie können sich jetzt anmelden.');
-              // Optional: Weiterleitung zur Dashboard-Seite nach einigen Sekunden
-              setTimeout(() => {
-                const intendedPath = location.state?.from?.pathname || '/dashboard';
-                navigate(intendedPath, { replace: true });
-              }, 5000);
-            } else {
-              setError('E-Mail-Verifizierung fehlgeschlagen. Bitte versuchen Sie es erneut.');
-            }
-          } else {
-            setError('Kein Benutzer angemeldet. Bitte melden Sie sich erneut an.');
-          }
-        } catch (err: any) {
-          console.error('Fehler bei der E-Mail-Verifizierung:', err);
-          setError('Es gab ein Problem bei der Verifizierung Ihrer E-Mail. Bitte versuchen Sie es erneut.');
-        }
-      } else {
-        // Standardweiterleitung nach erfolgreicher Anmeldung
-        const intendedPath = location.state?.from?.pathname || '/dashboard';
-        navigate(intendedPath, { replace: true });
-      }
+      const intendedPath = location.state?.from?.pathname || '/dashboard';
+      console.log('Weiterleitung zu:', intendedPath);
+      navigate(intendedPath, { replace: true });
     } catch (err: any) {
       console.error('Login fehlgeschlagen:', err);
 
@@ -124,26 +75,6 @@ export const LoginForm = () => {
       <h2 className="text-xl sm:text-2xl font-bold text-center text-gray-900 dark:text-white mb-6 sm:mb-8">
         Willkommen zurück
       </h2>
-
-      {message && (
-        <div className="rounded-md bg-green-50 dark:bg-green-900/50 p-4 mb-4">
-          <div className="flex">
-            <div className="ml-3">
-              <h3 className="text-sm font-medium text-green-800 dark:text-green-200">{message}</h3>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {error && (
-        <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4 mb-4">
-          <div className="flex">
-            <div className="ml-3">
-              <h3 className="text-sm font-medium text-red-800 dark:text-red-200">{error}</h3>
-            </div>
-          </div>
-        </div>
-      )}
 
       <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
         <div>
@@ -208,6 +139,16 @@ export const LoginForm = () => {
             </label>
           </div>
         </div>
+
+        {error && (
+          <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4">
+            <div className="flex">
+              <div className="ml-3">
+                <h3 className="text-sm font-medium text-red-800 dark:text-red-200">{error}</h3>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="pt-2">
           <button
