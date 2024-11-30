@@ -5,7 +5,7 @@ import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messagi
 
 const firebaseConfig = {
   apiKey: "AIzaSyAWagtsVI0M9foqwFVxt7hpUFkFDW_Tl9k",
-  authDomain: "auth.equisuite.de",
+  authDomain: "ybis-6cb46.firebaseapp.com",
   projectId: "ybis-6cb46",
   storageBucket: "ybis-6cb46.firebasestorage.app",
   messagingSenderId: "120784602870",
