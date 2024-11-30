@@ -1,5 +1,3 @@
-// App.tsx
-
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
@@ -9,8 +7,6 @@ import { PWAProvider } from './contexts/PWAContext';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
 import { LoginForm } from './components/auth/LoginForm';
 import { RegisterForm } from './components/auth/RegisterForm';
-import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt';
-import EmailVerificationHandler from './components/auth/EmailVerificationHandler';
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { DashboardHome } from './components/dashboard/DashboardHome';
 import { FacilitiesList } from './components/facilities/FacilitiesList';
@@ -19,20 +15,20 @@ import { HorsesList } from './components/horses/HorsesList';
 import { MembersList } from './components/members/MembersList';
 import { NotificationCenter } from './components/notifications/NotificationCenter';
 import { SettingsLayout } from './components/settings/SettingsLayout';
+import { useAuth } from './contexts/AuthContext';
 import { AuthLayout } from './components/auth/AuthLayout';
 import { TermsModal } from './components/auth/TermsModal';
+import { useFeatureFlags } from './contexts/FeatureFlagsContext';
+import { useUserRole } from './hooks/useUserRole';
 import { ImprintPage } from './components/legal/ImprintPage';
 import { PrivacyPage } from './components/legal/PrivacyPage';
 import { Footer } from './components/common/Footer';
-import { useAuth } from './contexts/AuthContext';
-import { useFeatureFlags } from './contexts/FeatureFlagsContext';
-import { useUserRole } from './hooks/useUserRole';
 
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading, needsTermsAcceptance, acceptTerms, declineTerms } = useAuth();
   const { features } = useFeatureFlags();
   const { isManager } = useUserRole();
-
+  
   if (loading) {
     return <div>Lädt...</div>;
   }
@@ -80,7 +76,7 @@ const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
-const App = () => {
+export default function App() {
   return (
     <AuthProvider>
       <ThemeProvider>
@@ -91,25 +87,21 @@ const App = () => {
                 <div className="min-h-screen flex flex-col">
                   <div className="flex-grow">
                     <Routes>
-                      {/* Authentifizierungsrouten unter AuthLayout verschachteln */}
-                      <Route element={<AuthLayout />}>
-                        <Route path="/" element={<LoginForm />} />
-                        <Route path="/register" element={<RegisterForm />} />
-                        <Route path="/verify-email" element={<EmailVerificationHandler />} />
-                      </Route>
-
-                      {/* Separate Route für EmailVerificationPrompt außerhalb von AuthLayout */}
-                      <Route path="/verify-email-s" element={<EmailVerificationPrompt />} />
-
-                      {/* Geschützte Routen */}
-                      <Route
-                        path="/dashboard/*"
-                        element={
-                          <PrivateRoute>
-                            <DashboardLayout />
-                          </PrivateRoute>
-                        }
-                      >
+                      <Route path="/" element={
+                        <AuthLayout>
+                          <LoginForm />
+                        </AuthLayout>
+                      } />
+                      <Route path="/register" element={
+                        <AuthLayout>
+                          <RegisterForm />
+                        </AuthLayout>
+                      } />
+                      <Route path="/dashboard" element={
+                        <PrivateRoute>
+                          <DashboardLayout />
+                        </PrivateRoute>
+                      }>
                         <Route index element={<DashboardHome />} />
                         <Route path="facilities" element={<FacilitiesList />} />
                         <Route path="bookings" element={<BookingsList />} />
@@ -118,13 +110,8 @@ const App = () => {
                         <Route path="notifications" element={<NotificationCenter />} />
                         <Route path="settings" element={<SettingsLayout />} />
                       </Route>
-
-                      {/* Sonstige Seiten */}
                       <Route path="/impressum" element={<ImprintPage />} />
                       <Route path="/datenschutz" element={<PrivacyPage />} />
-
-                      {/* Fallback Route */}
-                      <Route path="*" element={<Navigate to="/" />} />
                     </Routes>
                   </div>
                   <Footer />
@@ -136,6 +123,4 @@ const App = () => {
       </ThemeProvider>
     </AuthProvider>
   );
-};
-
-export default App;
+}
