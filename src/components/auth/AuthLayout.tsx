@@ -1,11 +1,12 @@
-// AuthLayout.tsx
-
 import React from 'react';
-import { Outlet } from 'react-router-dom';
 import { Building2 } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 
-export const AuthLayout: React.FC = () => {
+interface AuthLayoutProps {
+  children: React.ReactNode;
+}
+
+export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-br from-indigo-100 via-white to-purple-100 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
       <div className="flex-grow">
@@ -22,7 +23,7 @@ export const AuthLayout: React.FC = () => {
             <div className="bg-white dark:bg-gray-800 w-full max-w-md mx-auto rounded-lg shadow-xl overflow-hidden">
               <div className="px-4 py-6 sm:px-8 sm:py-8">
                 <ThemeToggle />
-                <Outlet /> {/* Wichtige Änderung: Verwenden Sie Outlet statt {children} */}
+                {children}
               </div>
             </div>
           </div>
