@@ -1,15 +1,5 @@
-// AuthContext.tsx
-
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import {
-  User,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  setPersistence,
-  browserLocalPersistence,
-  browserSessionPersistence,
-  signOut as firebaseSignOut,
-} from 'firebase/auth';
+import { User, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, initializeCollections, initializeNotifications } from '../lib/firebase';
 
@@ -23,14 +13,14 @@ interface AuthContextType {
   signOut: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextType>({
-  user: null,
+const AuthContext = createContext<AuthContextType>({ 
+  user: null, 
   loading: true,
   signIn: async () => {},
   needsTermsAcceptance: false,
   acceptTerms: async () => {},
   declineTerms: async () => {},
-  signOut: async () => {},
+  signOut: async () => {}
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -39,12 +29,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [needsTermsAcceptance, setNeedsTermsAcceptance] = useState(false);
 
   useEffect(() => {
-    console.log('AuthProvider mounted');
+    // Set persistence to LOCAL by default
+    setPersistence(auth, browserLocalPersistence).catch(console.error);
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      console.log('Auth state changed:', currentUser);
-      setLoading(true);
-
       try {
         if (!currentUser) {
           setUser(null);
@@ -58,8 +46,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const userData = userDoc.data();
 
         if (!userData) {
-          console.warn('User document not found.');
-          // Instead of signing out immediately, you might wait or handle this differently
+          await auth.signOut();
           setUser(null);
           setLoading(false);
           return;
@@ -68,26 +55,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Update last active timestamp
         await updateDoc(userRef, {
           lastActiveAt: serverTimestamp(),
-          lastLoginAt: userData.lastLoginAt || serverTimestamp(),
+          lastLoginAt: userData.lastLoginAt || serverTimestamp()
         });
 
         // Special handling for managers
         if (userData.role === 'manager') {
           if (!userData.approved) {
-            console.warn('Manager account not approved.');
-            await firebaseSignOut(auth);
+            await auth.signOut();
             setUser(null);
             setLoading(false);
-            return;
+            throw new Error('Ihr Konto muss noch von einem Administrator freigeschaltet werden.');
           }
         } else if (!userData.approved) {
           // Handle non-manager approval
           const settingsDoc = await getDoc(doc(db, 'settings', 'userPermissions'));
           const settings = settingsDoc.data();
-
+          
           if (!settings?.autoApproveUsers) {
-            console.warn('User account not approved and auto-approve is disabled.');
-            await firebaseSignOut(auth);
+            await auth.signOut();
             setUser(null);
             setLoading(false);
             return;
@@ -113,41 +98,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
       } catch (error) {
         console.error('Error in auth state change:', error);
-        await firebaseSignOut(auth);
+        if (user) {
+          await auth.signOut();
+        }
         setUser(null);
         setLoading(false);
       }
     });
 
-    return () => {
-      console.log('AuthProvider unmounted');
-      unsubscribe();
-    };
+    return () => unsubscribe();
   }, []);
 
   const signIn = async (email: string, password: string, rememberMe: boolean) => {
-    console.log('Signing in with:', email, 'Remember me:', rememberMe);
     try {
-      const persistence = rememberMe ? browserLocalPersistence : browserSessionPersistence;
-      await setPersistence(auth, persistence);
-
+      // Always use LOCAL persistence for PWA
+      await setPersistence(auth, browserLocalPersistence);
+      
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
-
+      
       const userRef = doc(db, 'users', currentUser.uid);
       const userDoc = await getDoc(userRef);
       const userData = userDoc.data();
 
       if (!userData) {
-        console.warn('User document not found after signIn.');
-        await firebaseSignOut(auth);
+        await auth.signOut();
         throw new Error('Benutzerkonto nicht gefunden.');
       }
 
       // Special handling for managers
       if (userData.role === 'manager') {
         if (!userData.approved) {
-          console.warn('Manager account not approved.');
-          await firebaseSignOut(auth);
+          await auth.signOut();
           throw new Error('Ihr Konto muss noch von einem Administrator freigeschaltet werden.');
         }
       } else if (!userData.approved) {
@@ -155,8 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const settings = settingsDoc.data();
 
         if (!settings?.autoApproveUsers) {
-          console.warn('User account not approved and auto-approve is disabled.');
-          await firebaseSignOut(auth);
+          await auth.signOut();
           throw new Error('Ihr Konto muss noch von einem Verwalter freigeschaltet werden.');
         }
       }
@@ -165,17 +145,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await updateDoc(userRef, {
         lastLoginAt: serverTimestamp(),
         rememberMe,
-        lastActiveAt: serverTimestamp(),
+        lastActiveAt: serverTimestamp()
       });
 
       if (!userData.termsAccepted) {
         setNeedsTermsAcceptance(true);
       }
-
-      // Set the user state here to ensure immediate availability
-      setUser(currentUser);
     } catch (error) {
-      console.error('Error during signIn:', error);
       throw error;
     }
   };
@@ -186,11 +162,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (user) {
         const userRef = doc(db, 'users', user.uid);
         await updateDoc(userRef, {
-          lastActiveAt: serverTimestamp(),
+          lastActiveAt: serverTimestamp()
         });
       }
-
-      await firebaseSignOut(auth);
+      
+      await auth.signOut();
       setUser(null);
       setNeedsTermsAcceptance(false);
     } catch (error) {
@@ -208,7 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userRef = doc(db, 'users', user.uid);
       await updateDoc(userRef, {
         termsAccepted: true,
-        termsAcceptedAt: serverTimestamp(),
+        termsAcceptedAt: serverTimestamp()
       });
       setNeedsTermsAcceptance(false);
       await initializeNotifications(user.uid);
@@ -225,7 +201,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userRef = doc(db, 'users', user.uid);
       await updateDoc(userRef, {
         approved: false,
-        termsDeclinedAt: serverTimestamp(),
+        termsDeclinedAt: serverTimestamp()
       });
       await handleSignOut();
     } catch (error) {
@@ -235,17 +211,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        signIn,
-        needsTermsAcceptance,
-        acceptTerms,
-        declineTerms,
-        signOut: handleSignOut,
-      }}
-    >
+    <AuthContext.Provider value={{ 
+      user, 
+      loading, 
+      signIn,
+      needsTermsAcceptance,
+      acceptTerms,
+      declineTerms,
+      signOut: handleSignOut
+    }}>
       {!loading && children}
     </AuthContext.Provider>
   );
