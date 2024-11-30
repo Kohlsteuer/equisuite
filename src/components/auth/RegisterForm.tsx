@@ -8,9 +8,10 @@ import { Lock, Mail, User } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ThemeToggle } from './ThemeToggle';
 
-const RegisterForm = () => {
+export const RegisterForm = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
   const [name, setName] = useState('');
   const [role, setRole] = useState('rider');
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
@@ -66,15 +67,11 @@ const RegisterForm = () => {
         createdAt: new Date().toISOString(),
       });
 
-      // Speichern von email und role im sessionStorage (für Fallback)
-      sessionStorage.setItem('emailForVerification', email);
-      sessionStorage.setItem('roleForVerification', role);
+      // Abmelden bis zur E-Mail-Bestätigung
+      await auth.signOut();
 
-      // Navigation zur Bestätigungsseite mit state
-      navigate('/verify-email-s', { replace: true, state: { email, role } });
-
-      // Automatischer Reload nach der Navigation
-      window.location.reload();
+      // Navigation zur Bestätigungsseite
+      navigate('/verify-email', { state: { email, role } });
     } catch (err: any) {
       console.error('Registrierungsfehler:', err);
       switch (err.code) {
@@ -109,7 +106,6 @@ const RegisterForm = () => {
       </h2>
 
       <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
-        {/* Name Field */}
         <div>
           <label htmlFor="name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
             Name
@@ -131,7 +127,6 @@ const RegisterForm = () => {
           </div>
         </div>
 
-        {/* Email Field */}
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
             E-Mail
@@ -153,7 +148,6 @@ const RegisterForm = () => {
           </div>
         </div>
 
-        {/* Password Field */}
         <div>
           <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
             Passwort
@@ -176,7 +170,6 @@ const RegisterForm = () => {
           </div>
         </div>
 
-        {/* Role Selection */}
         <div>
           <label htmlFor="role" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
             Rolle
@@ -199,7 +192,6 @@ const RegisterForm = () => {
           )}
         </div>
 
-        {/* Privacy Acceptance */}
         <div className="relative flex items-start">
           <div className="flex h-5 items-center">
             <input
@@ -223,13 +215,12 @@ const RegisterForm = () => {
                 className="text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
               >
                 Datenschutzerklärung
-              </Link>{' '}
-              gelesen und akzeptiere diese.
+              </Link>
+              {' '}gelesen und akzeptiere diese.
             </p>
           </div>
         </div>
 
-        {/* Error Message */}
         {error && (
           <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4">
             <div className="flex">
@@ -240,26 +231,21 @@ const RegisterForm = () => {
           </div>
         )}
 
-        {/* Submit Button */}
         <div className="pt-2">
           <button
             type="submit"
             disabled={loading || !privacyAccepted}
             className={`w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-base sm:text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 dark:focus:ring-offset-gray-800 ${
-              loading || !privacyAccepted ? 'opacity-75 cursor-not-allowed' : ''
+              (loading || !privacyAccepted) ? 'opacity-75 cursor-not-allowed' : ''
             }`}
           >
             {loading ? 'Registrierung läuft...' : 'Registrieren'}
           </button>
         </div>
 
-        {/* Login Link */}
         <div className="text-sm text-center pt-4">
           <span className="text-gray-600 dark:text-gray-400">Bereits ein Konto? </span>
-          <Link
-            to="/"
-            className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
-          >
+          <Link to="/" className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300">
             Hier anmelden
           </Link>
         </div>
@@ -267,5 +253,3 @@ const RegisterForm = () => {
     </div>
   );
 };
-
-export default RegisterForm;
