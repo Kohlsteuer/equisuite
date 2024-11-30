@@ -11,7 +11,6 @@ import { ThemeToggle } from './ThemeToggle';
 export const RegisterForm = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-
   const [name, setName] = useState('');
   const [role, setRole] = useState('rider');
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
@@ -67,14 +66,14 @@ export const RegisterForm = () => {
         createdAt: new Date().toISOString(),
       });
 
-      // Speichern von email und role in der Session Storage
+      // Speichern von email und role in der Session Storage (optional, für direkte Navigation)
       sessionStorage.setItem('emailForVerification', email);
       sessionStorage.setItem('roleForVerification', role);
 
-      // Navigation zur Bestätigungsseite vor dem Abmelden
-      navigate('/verify-email-s', { replace: true });
+      // Navigation zur Bestätigungsseite mit state
+      navigate('/verify-email-s', { replace: true, state: { email, role } });
 
-      // Abmelden bis zur E-Mail-Bestätigung
+      // Abmelden nach der Navigation
       await auth.signOut();
     } catch (err: any) {
       console.error('Registrierungsfehler:', err);
