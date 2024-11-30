@@ -1,14 +1,18 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    
+    // Funktion zur Überprüfung, ob der Benutzer authentifiziert und E-Mail verifiziert ist
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email_verified == true;
     }
     
+    // Funktion zur Abfrage des Benutzerprofils
     function getUser() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
     
+    // Funktion zur Überprüfung, ob der Benutzer genehmigt ist und die Nutzungsbedingungen akzeptiert hat
     function isApproved() {
       return isAuthenticated() && 
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -16,6 +20,7 @@ service cloud.firestore {
         getUser().termsAccepted == true;
     }
     
+    // Funktion zur Überprüfung, ob der Benutzer ein Manager ist
     function isManager() {
       return isAuthenticated() && 
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -24,23 +29,27 @@ service cloud.firestore {
         getUser().termsAccepted == true;
     }
 
+    // Funktion zur Überprüfung, ob ein Buchungsbeginn bereits gestartet ist
     function isBookingStarted(booking) {
       return request.time > booking.startTime;
     }
 
+    // Funktion zur Überprüfung, ob der Benutzer der Besitzer eines Pferdes ist
     function isHorseOwner(horseId) {
       let horse = get(/databases/$(database)/documents/horses/$(horseId)).data;
       return horse.owner.id == request.auth.uid;
     }
 
+    // Funktion zur Überprüfung, ob der Benutzer Zugriff auf ein Pferd hat (z.B. als genehmigter Mitreiter)
     function hasHorseAccess(horseId) {
       let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
       let isApprovedCoRider = horseData.coRiders != null && 
-                             horseData.coRiders[request.auth.uid] != null && 
-                             horseData.coRiders[request.auth.uid].status == 'approved';
+                                 horseData.coRiders[request.auth.uid] != null && 
+                                 horseData.coRiders[request.auth.uid].status == 'approved';
       return isApprovedCoRider;
     }
 
+    // Sicherheitsregeln für die Notifications-Sammlung
     match /notifications/{notificationId} {
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
@@ -58,38 +67,52 @@ service cloud.firestore {
       allow delete: if isManager();
     }
 
+    // Sicherheitsregeln für die Settings-Sammlung
     match /settings/features {
       allow read: if true;
       allow write: if isManager();
     }
-
+    
     match /settings/{settingId} {
       allow read: if isAuthenticated();
       allow write: if isManager();
     }
-
+    
+    // Sicherheitsregeln für die News-Sammlung
     match /news/{newsId} {
       allow read: if isAuthenticated();
       allow create, update, delete: if isManager();
     }
 
+    // Sicherheitsregeln für die Users-Sammlung
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create: if true;
+      // Erlaubt das Erstellen des eigenen Benutzerprofils, auch wenn die E-Mail nicht verifiziert ist
+      allow create: if request.auth != null && request.auth.uid == userId;
+      
+      // Erlaubt das Lesen des eigenen Benutzerprofils oder als Manager
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isManager());
+      
+      // Erlaubt das Aktualisieren des eigenen Benutzerprofils oder als Manager
       allow update: if isManager() || (isAuthenticated() && request.auth.uid == userId);
+      
+      // Erlaubt das Löschen des Benutzerprofils nur als Manager
       allow delete: if isManager();
     }
 
+    // Sicherheitsregeln für die Facilities-Sammlung
     match /facilities/{facilityId} {
       allow read: if isAuthenticated();
       allow write: if isManager();
     }
     
+    // Sicherheitsregeln für die Bookings-Sammlung
     match /bookings/{bookingId} {
       allow read: if isAuthenticated();
+      
       allow create: if isAuthenticated() && 
         (hasHorseAccess(request.resource.data.horseId) || isHorseOwner(request.resource.data.horseId) || isManager()) &&
         exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
+      
       allow update, delete: if isAuthenticated() && (
         isManager() || 
         resource.data.userId == request.auth.uid ||
@@ -98,9 +121,13 @@ service cloud.firestore {
       );
     }
     
+    // Sicherheitsregeln für die Horses-Sammlung
     match /horses/{horseId} {
       allow read: if isAuthenticated();
-      allow create: if isApproved() && validateCoRiders(request.resource.data);
+      
+      // Erlaubt das Erstellen eines Pferdes nur für genehmigte Benutzer
+      allow create: if isApproved();
+      
       allow update: if isAuthenticated() && (
         resource.data.owner.id == request.auth.uid ||
         isManager() ||
@@ -114,15 +141,13 @@ service cloud.firestore {
             )
           )
         )
-      ) && validateCoRiders(request.resource.data);
+      );
+      
       allow delete: if isApproved() && (
         resource.data.owner.id == request.auth.uid || 
         isManager()
       );
     }
-    
-    function validateCoRiders(data) {
-      return !(data.coRiders is map) || data.coRiders.keys().size() <= 2;
-    }
+
   }
 }
