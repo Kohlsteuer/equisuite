@@ -59,7 +59,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (!userData) {
           console.warn('User document not found.');
-          await firebaseSignOut(auth);
+          // Instead of signing out immediately, you might wait or handle this differently
           setUser(null);
           setLoading(false);
           return;
@@ -71,22 +71,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           lastLoginAt: userData.lastLoginAt || serverTimestamp(),
         });
 
-        // Check if email is verified
-        if (!currentUser.emailVerified) {
-          console.warn('Email not verified.');
-          await firebaseSignOut(auth);
-          setUser(null);
-          setLoading(false);
-          return;
-        }
+        // Special handling for managers
+        if (userData.role === 'manager') {
+          if (!userData.approved) {
+            console.warn('Manager account not approved.');
+            await firebaseSignOut(auth);
+            setUser(null);
+            setLoading(false);
+            return;
+          }
+        } else if (!userData.approved) {
+          // Handle non-manager approval
+          const settingsDoc = await getDoc(doc(db, 'settings', 'userPermissions'));
+          const settings = settingsDoc.data();
 
-        // Check approval for managers only
-        if (userData.role === 'manager' && !userData.approved) {
-          console.warn('Manager account not approved.');
-          await firebaseSignOut(auth);
-          setUser(null);
-          setLoading(false);
-          return;
+          if (!settings?.autoApproveUsers) {
+            console.warn('User account not approved and auto-approve is disabled.');
+            await firebaseSignOut(auth);
+            setUser(null);
+            setLoading(false);
+            return;
+          }
         }
 
         // Check terms acceptance
@@ -138,18 +143,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('Benutzerkonto nicht gefunden.');
       }
 
-      // Check if email is verified
-      if (!currentUser.emailVerified) {
-        console.warn('Email not verified.');
-        await firebaseSignOut(auth);
-        throw new Error('Bitte bestätigen Sie Ihre E-Mail-Adresse, um sich anzumelden.');
-      }
+      // Special handling for managers
+      if (userData.role === 'manager') {
+        if (!userData.approved) {
+          console.warn('Manager account not approved.');
+          await firebaseSignOut(auth);
+          throw new Error('Ihr Konto muss noch von einem Administrator freigeschaltet werden.');
+        }
+      } else if (!userData.approved) {
+        const settingsDoc = await getDoc(doc(db, 'settings', 'userPermissions'));
+        const settings = settingsDoc.data();
 
-      // Check approval for managers only
-      if (userData.role === 'manager' && !userData.approved) {
-        console.warn('Manager account not approved.');
-        await firebaseSignOut(auth);
-        throw new Error('Ihr Konto muss noch von einem Administrator freigeschaltet werden.');
+        if (!settings?.autoApproveUsers) {
+          console.warn('User account not approved and auto-approve is disabled.');
+          await firebaseSignOut(auth);
+          throw new Error('Ihr Konto muss noch von einem Verwalter freigeschaltet werden.');
+        }
       }
 
       // Update login timestamp and remember me preference
@@ -165,9 +174,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Set the user state here to ensure immediate availability
       setUser(currentUser);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error during signIn:', error);
-      throw new Error(error.message || 'Anmeldung fehlgeschlagen.');
+      throw error;
     }
   };
 
