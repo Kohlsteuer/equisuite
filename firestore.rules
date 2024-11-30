@@ -186,13 +186,17 @@ service cloud.firestore {
     match /horses/{horseId} {
       // Lesen erlaubt nur für authentifizierte Benutzer.
       allow read: if isAuthenticated();
-      
-      // Erstellen erlaubt, wenn der Benutzer genehmigt ist und die Co-Rider-Daten validiert sind.
-      allow create: if isApproved() && validateCoRiders(request.resource.data);
-      
-      // Aktualisieren erlaubt, wenn der Benutzer authentifiziert ist und entweder der Besitzer des Pferdes,
-      // ein Manager ist oder nur das Feld 'coRiders' geändert wird unter bestimmten Bedingungen.
-      // Zudem müssen die Co-Rider-Daten validiert sein.
+    
+      // Erstellen erlaubt, wenn der Benutzer genehmigt ist,
+      // die Co-Rider-Daten valide sind und der Besitzer korrekt gesetzt ist.
+      allow create: if isApproved() && 
+                    validateCoRiders(request.resource.data) &&
+                    request.resource.data.owner.id == request.auth.uid;
+    
+      // Aktualisieren erlaubt, wenn der Benutzer authentifiziert ist und entweder:
+      // - Besitzer des Pferdes
+      // - Manager
+      // - Nur das Feld 'coRiders' unter bestimmten Bedingungen ändert
       allow update: if isAuthenticated() && (
         isHorseOwner(horseId) ||
         isManager() ||
@@ -206,10 +210,12 @@ service cloud.firestore {
           )
         )
       ) && validateCoRiders(request.resource.data);
-      
-      // Löschen erlaubt, wenn der Benutzer genehmigt ist und entweder der Besitzer des Pferdes oder ein Manager ist.
+    
+      // Löschen erlaubt, wenn der Benutzer genehmigt ist und entweder:
+      // - Besitzer des Pferdes
+      // - Manager
       allow delete: if isApproved() && (
-        isHorseOwner(horseId) || 
+        isHorseOwner(horseId) ||
         isManager()
       );
     }
