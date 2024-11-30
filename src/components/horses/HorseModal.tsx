@@ -1,3 +1,4 @@
+// src/components/horses/HorseModal.tsx
 import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { useAuth } from '../../contexts/AuthContext';
@@ -88,6 +89,9 @@ export const HorseModal: React.FC<HorseModalProps> = ({
     },
   });
 
+  // Definiere isManager als Variable vor ihrer Verwendung
+  const isManager = user?.role === 'manager';
+
   useEffect(() => {
     if (horse) {
       reset({
@@ -149,17 +153,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
   const activeCoRiders = Object.entries(horse?.coRiders || {}).filter(
     ([_, coRider]) => coRider.status !== 'denied'
   );
-  const canManageCoRiders = user && (horse?.owner.id === user.uid || isManager());
-
-  const isManager = () => {
-    // Implementiere die Logik, um zu überprüfen, ob der Benutzer ein Manager ist
-    // Dies kann durch Zugriff auf die Benutzer-Daten erfolgen
-    // Beispiel:
-    // return user?.role === 'manager';
-    // Stelle sicher, dass die `user`-Daten die Rolle enthalten
-    // Hier nehme ich an, dass `user` die Rolle enthält
-    return user?.role === 'manager';
-  };
+  const canManageCoRiders = user && (horse?.owner.id === user.uid || isManager);
 
   const renderFooter = () => (
     <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
@@ -299,7 +293,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
 
                   {canManageCoRiders && (
                     <div className="flex items-center space-x-2 ml-4">
-                      {coRider.status === 'pending' && (
+                      {coRider.status === 'pending' ? (
                         <>
                           <button
                             type="button"
@@ -318,8 +312,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
                             <XCircle className="h-5 w-5" />
                           </button>
                         </>
-                      )}
-                      {coRider.status === 'approved' && (
+                      ) : (
                         <button
                           type="button"
                           onClick={() => handleCoRiderAction(id, 'remove')}
