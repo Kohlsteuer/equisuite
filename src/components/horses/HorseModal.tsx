@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { useAuth } from '../../contexts/AuthContext';
 import { CheckCircle, XCircle, UserMinus } from 'lucide-react';
@@ -23,7 +23,7 @@ interface Horse {
       email: string;
       name?: string;
       status: 'pending' | 'approved' | 'denied';
-    };
+    }
   };
 }
 
@@ -34,7 +34,7 @@ interface HorseModalProps {
   horse?: Horse | null;
 }
 
-// Define validation schema using Yup
+// Definiere das Validierungsschema mit Yup
 const schema = yup.object().shape({
   name: yup.string().required('Name ist erforderlich'),
   breed: yup.string().required('Rasse ist erforderlich'),
@@ -44,7 +44,7 @@ const schema = yup.object().shape({
     .required('Geschlecht ist erforderlich'),
   dateOfBirth: yup.date().nullable(),
   notes: yup.string().nullable(),
-  // Add more validations as needed
+  // Weitere Validierungen können hinzugefügt werden
 });
 
 type FormData = {
@@ -83,7 +83,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       gender: 'gelding',
       dateOfBirth: '',
       notes: '',
-      owner: { id: user?.id || '', email: user?.email || '' },
+      owner: { id: user?.uid || '', email: user?.email || '' },
       coRiders: {},
     },
   });
@@ -106,7 +106,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
         gender: 'gelding',
         dateOfBirth: '',
         notes: '',
-        owner: { id: user?.id || '', email: user?.email || '' },
+        owner: { id: user?.uid || '', email: user?.email || '' },
         coRiders: {},
       });
     }
@@ -121,8 +121,8 @@ export const HorseModal: React.FC<HorseModalProps> = ({
     action: 'approve' | 'deny' | 'remove'
   ) => {
     try {
-      // Example: await api.manageCoRider(horse.id, coRiderId, action);
-      // For now, simulate action
+      // Beispiel: await api.manageCoRider(horse.id, coRiderId, action);
+      // Simuliere Aktion
 
       if (action === 'approve') {
         setValue(`coRiders.${coRiderId}.status`, 'approved');
@@ -145,11 +145,21 @@ export const HorseModal: React.FC<HorseModalProps> = ({
     }
   };
 
-  // Filter out denied co-riders from display and check if user can manage co-riders
+  // Filtern der aktiven Co-Riders und Überprüfen der Berechtigungen
   const activeCoRiders = Object.entries(horse?.coRiders || {}).filter(
     ([_, coRider]) => coRider.status !== 'denied'
   );
-  const canManageCoRiders = user && horse?.owner.id === user.id;
+  const canManageCoRiders = user && (horse?.owner.id === user.uid || isManager());
+
+  const isManager = () => {
+    // Implementiere die Logik, um zu überprüfen, ob der Benutzer ein Manager ist
+    // Dies kann durch Zugriff auf die Benutzer-Daten erfolgen
+    // Beispiel:
+    // return user?.role === 'manager';
+    // Stelle sicher, dass die `user`-Daten die Rolle enthalten
+    // Hier nehme ich an, dass `user` die Rolle enthält
+    return user?.role === 'manager';
+  };
 
   const renderFooter = () => (
     <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
