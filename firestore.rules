@@ -60,11 +60,10 @@ service cloud.firestore {
      * @param {map} data - Die Daten, die validiert werden sollen.
      */
     function validateCoRiders(data) {
-      if (data.coRiders is map) {
-        return data.coRiders.keys().size() <= 2 &&
-               data.coRiders.values().all(coRider => coRider.status in ['pending', 'approved', 'rejected']);
-      }
-      return true;
+      return !(data.coRiders is map) || (
+        data.coRiders.keys().size() <= 2 &&
+        data.coRiders.values().all(coRider => coRider.status in ['pending', 'approved', 'rejected'])
+      );
     }
 
     // Sammlungsspezifische Regeln
