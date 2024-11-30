@@ -94,7 +94,8 @@ export default function App() {
                       <Route element={<AuthLayout />}>
                         <Route path="/" element={<LoginForm />} />
                         <Route path="/register" element={<RegisterForm />} />
-                        <Route path="/verify-email" element={<EmailVerificationPrompt />} />
+                        <Route path="/verify-email-s" element={<EmailVerificationPrompt />} />
+                         <Route path="/verify-email" element={<EmailVerificationHandler />} />
                       </Route>
 
                       {/* Geschützte Routen */}
