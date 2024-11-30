@@ -2,7 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // -------------------------
     // Hilfsfunktionen
+    // -------------------------
 
     /**
      * Überprüft, ob der Benutzer authentifiziert ist.
@@ -69,7 +71,9 @@ service cloud.firestore {
       );
     }
 
+    // -------------------------
     // Sammlungsspezifische Regeln
+    // -------------------------
 
     /**
      * Regeln für die Sammlung 'notifications'.
@@ -79,8 +83,8 @@ service cloud.firestore {
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
       
-      // Erstellen erlaubt nur für Manager.
-      allow create: if isManager();
+      // Erstellen erlaubt für Manager oder für Benutzer, die eine Benachrichtigung für sich selbst erstellen.
+      allow create: if isManager() || request.resource.data.recipientId == request.auth.uid;
       
       // Aktualisieren erlaubt, wenn der Benutzer authentifiziert ist und entweder der Empfänger oder ein Manager ist.
       // Zudem dürfen nur das Feld 'readAt' geändert werden, es sei denn, der Benutzer ist ein Manager.
@@ -220,5 +224,18 @@ service cloud.firestore {
       );
     }
 
+    // -------------------------
+    // Weitere Sammlungsspezifische Regeln
+    // -------------------------
+    // Falls du weitere Sammlungen hast, füge hier entsprechende Regeln hinzu.
+    // Beispiel:
+    /*
+    match /deineSammlung/{documentId} {
+      allow read: if ...;
+      allow create: if ...;
+      allow update: if ...;
+      allow delete: if ...;
+    }
+    */
   }
 }
