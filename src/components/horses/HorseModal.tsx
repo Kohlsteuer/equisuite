@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal } from '../common/Modal';
 import { useAuth } from '../../contexts/AuthContext';
 import { CheckCircle, XCircle, UserMinus } from 'lucide-react';
@@ -23,7 +23,7 @@ interface Horse {
       email: string;
       name?: string;
       status: 'pending' | 'approved' | 'denied';
-    }
+    };
   };
 }
 
@@ -34,10 +34,14 @@ interface HorseModalProps {
   horse?: Horse | null;
 }
 
+// Define validation schema using Yup
 const schema = yup.object().shape({
   name: yup.string().required('Name ist erforderlich'),
   breed: yup.string().required('Rasse ist erforderlich'),
-  gender: yup.mixed<'mare' | 'stallion' | 'gelding'>().oneOf(['mare', 'stallion', 'gelding']).required(),
+  gender: yup
+    .mixed<'mare' | 'stallion' | 'gelding'>()
+    .oneOf(['mare', 'stallion', 'gelding'])
+    .required('Geschlecht ist erforderlich'),
   dateOfBirth: yup.date().nullable(),
   notes: yup.string().nullable(),
   // Add more validations as needed
@@ -50,19 +54,28 @@ type FormData = {
   dateOfBirth?: string;
   notes?: string;
   owner: { id: string; email: string };
-  coRiders: Record<string, { id: string; email: string; name?: string; status: 'pending' | 'approved' | 'denied' }>;
+  coRiders: Record<
+    string,
+    { id: string; email: string; name?: string; status: 'pending' | 'approved' | 'denied' }
+  >;
 };
 
 export const HorseModal: React.FC<HorseModalProps> = ({
   isOpen,
   onClose,
   onSave,
-  horse
+  horse,
 }) => {
   const { user } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
-  const { register, handleSubmit, setValue, reset, formState: { errors } } = useForm<FormData>({
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    reset,
+    formState: { errors },
+  } = useForm<FormData>({
     resolver: yupResolver(schema),
     defaultValues: {
       name: '',
@@ -71,8 +84,8 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       dateOfBirth: '',
       notes: '',
       owner: { id: user?.id || '', email: user?.email || '' },
-      coRiders: {}
-    }
+      coRiders: {},
+    },
   });
 
   useEffect(() => {
@@ -84,7 +97,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
         dateOfBirth: horse.dateOfBirth || '',
         notes: horse.notes || '',
         owner: horse.owner,
-        coRiders: horse.coRiders || {}
+        coRiders: horse.coRiders || {},
       });
     } else {
       reset({
@@ -94,16 +107,19 @@ export const HorseModal: React.FC<HorseModalProps> = ({
         dateOfBirth: '',
         notes: '',
         owner: { id: user?.id || '', email: user?.email || '' },
-        coRiders: {}
+        coRiders: {},
       });
     }
   }, [horse, reset, user]);
 
-  const onSubmit: SubmitHandler<FormData> = data => {
+  const onSubmit: SubmitHandler<FormData> = (data) => {
     onSave(data);
   };
 
-  const handleCoRiderAction = async (coRiderId: string, action: 'approve' | 'deny' | 'remove') => {
+  const handleCoRiderAction = async (
+    coRiderId: string,
+    action: 'approve' | 'deny' | 'remove'
+  ) => {
     try {
       // Example: await api.manageCoRider(horse.id, coRiderId, action);
       // For now, simulate action
@@ -113,12 +129,12 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       } else if (action === 'deny') {
         setValue(`coRiders.${coRiderId}.status`, 'denied');
         setTimeout(() => {
-          const currentCoRiders = {...(horse?.coRiders || {})};
+          const currentCoRiders = { ...(horse?.coRiders || {}) };
           delete currentCoRiders[coRiderId];
           setValue('coRiders', currentCoRiders);
         }, 2000);
       } else if (action === 'remove') {
-        const currentCoRiders = {...(horse?.coRiders || {})};
+        const currentCoRiders = { ...(horse?.coRiders || {}) };
         delete currentCoRiders[coRiderId];
         setValue('coRiders', currentCoRiders);
       }
@@ -133,7 +149,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
   const activeCoRiders = Object.entries(horse?.coRiders || {}).filter(
     ([_, coRider]) => coRider.status !== 'denied'
   );
-  const canManageCoRiders = user && (horse?.owner.id === user.id);
+  const canManageCoRiders = user && horse?.owner.id === user.id;
 
   const renderFooter = () => (
     <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
@@ -165,7 +181,9 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       <form id="horse-form" onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         <div className="space-y-4">
           <div>
-            <label htmlFor="horse-name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Name</label>
+            <label htmlFor="horse-name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Name
+            </label>
             <input
               id="horse-name"
               type="text"
@@ -179,7 +197,9 @@ export const HorseModal: React.FC<HorseModalProps> = ({
           </div>
 
           <div>
-            <label htmlFor="horse-breed" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Rasse</label>
+            <label htmlFor="horse-breed" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Rasse
+            </label>
             <input
               id="horse-breed"
               type="text"
@@ -193,7 +213,9 @@ export const HorseModal: React.FC<HorseModalProps> = ({
           </div>
 
           <div>
-            <label htmlFor="horse-gender" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Geschlecht</label>
+            <label htmlFor="horse-gender" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Geschlecht
+            </label>
             <select
               id="horse-gender"
               {...register('gender')}
@@ -210,7 +232,9 @@ export const HorseModal: React.FC<HorseModalProps> = ({
           </div>
 
           <div>
-            <label htmlFor="horse-dob" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Geburtsdatum</label>
+            <label htmlFor="horse-dob" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Geburtsdatum
+            </label>
             <input
               id="horse-dob"
               type="date"
@@ -219,11 +243,15 @@ export const HorseModal: React.FC<HorseModalProps> = ({
                 errors.dateOfBirth ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'
               } shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white`}
             />
-            {errors.dateOfBirth && <p className="text-red-500 text-xs mt-1">{errors.dateOfBirth.message}</p>}
+            {errors.dateOfBirth && (
+              <p className="text-red-500 text-xs mt-1">{errors.dateOfBirth.message}</p>
+            )}
           </div>
 
           <div>
-            <label htmlFor="horse-notes" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Notizen</label>
+            <label htmlFor="horse-notes" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Notizen
+            </label>
             <textarea
               id="horse-notes"
               {...register('notes')}
@@ -238,9 +266,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
 
         {horse && (canManageCoRiders || activeCoRiders.length > 0) && (
           <div className="pt-6 border-t border-gray-200 dark:border-gray-700">
-            <h4 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
-              Reitbeteiligungen
-            </h4>
+            <h4 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Reitbeteiligungen</h4>
             <div className="space-y-3">
               {activeCoRiders.map(([id, coRider]) => (
                 <div key={id} className="flex items-center justify-between bg-gray-50 dark:bg-gray-700 p-3 rounded-lg">
@@ -249,11 +275,13 @@ export const HorseModal: React.FC<HorseModalProps> = ({
                       <span className="text-sm font-medium text-gray-900 dark:text-white truncate">
                         {coRider.email}
                       </span>
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                        coRider.status === 'approved'
-                          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                          : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-                      }`}>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                          coRider.status === 'approved'
+                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                            : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
+                        }`}
+                      >
                         {coRider.status === 'approved' ? 'Bestätigt' : 'Ausstehend'}
                       </span>
                     </div>
