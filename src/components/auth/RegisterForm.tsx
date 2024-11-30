@@ -6,9 +6,9 @@ import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../../lib/firebase';
 import { Lock, Mail, User } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ThemeToggle } from './ThemeToggle';
+import ThemeToggle from './ThemeToggle';
 
-export const RegisterForm = () => {
+const RegisterForm = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -66,15 +66,15 @@ export const RegisterForm = () => {
         createdAt: new Date().toISOString(),
       });
 
-      // Speichern von email und role in der Session Storage (optional, für direkte Navigation)
+      // Speichern von email und role im sessionStorage (für Fallback)
       sessionStorage.setItem('emailForVerification', email);
       sessionStorage.setItem('roleForVerification', role);
 
       // Navigation zur Bestätigungsseite mit state
       navigate('/verify-email-s', { replace: true, state: { email, role } });
 
-      // Abmelden nach der Navigation
-      await auth.signOut();
+      // Automatischer Reload nach der Navigation
+      window.location.reload();
     } catch (err: any) {
       console.error('Registrierungsfehler:', err);
       switch (err.code) {
@@ -267,3 +267,5 @@ export const RegisterForm = () => {
     </div>
   );
 };
+
+export default RegisterForm;
