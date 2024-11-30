@@ -1,11 +1,21 @@
 // EmailVerificationPrompt.tsx
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 
 export const EmailVerificationPrompt = () => {
   const location = useLocation();
-  const { email, role } = location.state || {};
+  const { email, role } = location.state || {
+    email: sessionStorage.getItem('emailForVerification'),
+    role: sessionStorage.getItem('roleForVerification'),
+  };
+
+  useEffect(() => {
+    console.log('EmailVerificationPrompt gerendert mit:', { email, role });
+    // Optional: Sitzungsspeicher nach dem Lesen löschen, um alte Daten zu vermeiden
+    sessionStorage.removeItem('emailForVerification');
+    sessionStorage.removeItem('roleForVerification');
+  }, [email, role]);
 
   return (
     <div className="text-center px-4 sm:px-0">
@@ -13,7 +23,7 @@ export const EmailVerificationPrompt = () => {
         E-Mail-Bestätigung erforderlich
       </h2>
       <p className="text-base sm:text-sm text-gray-600 dark:text-gray-400 mb-6">
-        Wir haben Ihnen eine E-Mail an <strong>{email}</strong> gesendet.
+        Wir haben Ihnen eine E-Mail an <strong>{email || 'Ihre E-Mail-Adresse'}</strong> gesendet.
         Bitte klicken Sie auf den Link in der E-Mail, um Ihre Registrierung abzuschließen.
       </p>
       {role === 'manager' ? (
@@ -46,3 +56,5 @@ export const EmailVerificationPrompt = () => {
     </div>
   );
 };
+
+export default EmailVerificationPrompt;
