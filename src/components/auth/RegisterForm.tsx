@@ -1,24 +1,20 @@
-// RegisterForm.tsx
-
 import React, { useState } from 'react';
 import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../lib/firebase';
 import { Lock, Mail, User } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ThemeToggle } from './ThemeToggle';
 
 export const RegisterForm = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-
   const [name, setName] = useState('');
   const [role, setRole] = useState('rider');
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  const navigate = useNavigate();
+  const [verificationSent, setVerificationSent] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +34,7 @@ export const RegisterForm = () => {
     }
 
     try {
-      // Benutzerkonto erstellen
+      // Create the user account
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const { user } = userCredential;
 
@@ -46,16 +42,24 @@ export const RegisterForm = () => {
         throw new Error('Benutzer konnte nicht erstellt werden');
       }
 
-      // E-Mail-Bestätigung senden
+      // Send verification email
       await sendEmailVerification(user);
 
-      // Genehmigung basierend auf der Rolle setzen
-      let approved = true;
-      if (role === 'manager') {
-        approved = false; // Manager müssen von einem Administrator genehmigt werden
+      // Check auto-approve settings for non-manager roles
+      let approved = false;
+      if (role !== 'manager') {
+        try {
+          const settingsDoc = await getDoc(doc(db, 'settings', 'userPermissions'));
+          const settings = settingsDoc.data();
+          approved = settings?.autoApproveUsers || false;
+        } catch (error) {
+          console.error('Error checking settings:', error);
+          // Default to false if settings can't be read
+          approved = false;
+        }
       }
 
-      // Benutzerprofil in Firestore erstellen
+      // Create the user document
       await setDoc(doc(db, 'users', user.uid), {
         email,
         name: name.trim(),
@@ -64,16 +68,14 @@ export const RegisterForm = () => {
         emailVerified: false,
         privacyAccepted: true,
         privacyAcceptedAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
+        createdAt: new Date().toISOString()
       });
 
-      // Abmelden bis zur E-Mail-Bestätigung
+      // Sign out until email is verified
       await auth.signOut();
-
-      // Navigation zur Bestätigungsseite
-      navigate('/verify-email', { state: { email, role } });
+      setVerificationSent(true);
     } catch (err: any) {
-      console.error('Registrierungsfehler:', err);
+      console.error('Registration error:', err);
       switch (err.code) {
         case 'auth/email-already-in-use':
           setError('Diese E-Mail-Adresse wird bereits verwendet');
@@ -97,6 +99,40 @@ export const RegisterForm = () => {
       setLoading(false);
     }
   };
+
+  if (verificationSent) {
+    return (
+      <div className="text-center px-4 sm:px-0">
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-4">
+          E-Mail-Bestätigung erforderlich
+        </h2>
+        <p className="text-base sm:text-sm text-gray-600 dark:text-gray-400 mb-6">
+          Wir haben Ihnen eine E-Mail an <strong>{email}</strong> gesendet. 
+          Bitte klicken Sie auf den Link in der E-Mail, um Ihre Registrierung abzuschließen.
+        </p>
+        {role !== 'manager' ? (
+          <span className="block mt-2 text-sm text-gray-600 dark:text-gray-400">
+            {role === 'rider' || role === 'co-rider' ? 
+              'Sie können sich nach der E-Mail-Bestätigung anmelden.' :
+              'Ein Administrator wird Ihr Konto überprüfen und freischalten.'}
+          </span>
+        ) : (
+          <span className="block mt-2 text-sm text-gray-600 dark:text-gray-400">
+            Ein Administrator wird Ihr Konto überprüfen und freischalten.
+          </span>
+        )}
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-4">
+          Keine E-Mail erhalten? Überprüfen Sie Ihren Spam-Ordner oder{' '}
+          <button
+            onClick={() => window.location.reload()}
+            className="text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+          >
+            versuchen Sie es erneut
+          </button>
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full max-w-md mx-auto px-4 sm:px-0">
