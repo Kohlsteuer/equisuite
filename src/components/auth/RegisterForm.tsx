@@ -72,7 +72,7 @@ export const RegisterForm = () => {
       sessionStorage.setItem('roleForVerification', role);
 
       // Navigation zur Bestätigungsseite vor dem Abmelden
-      navigate('/verify-email-s', { replace: true });
+      navigate('/verify-email', { replace: true });
 
       // Abmelden bis zur E-Mail-Bestätigung
       await auth.signOut();
