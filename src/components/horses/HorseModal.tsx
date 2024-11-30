@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { useAuth } from '../../contexts/AuthContext';
 import { CheckCircle, XCircle, UserMinus } from 'lucide-react';
+import { useForm, SubmitHandler } from 'react-hook-form';
+import { yupResolver } from '@hookform/resolvers/yup';
+import * as yup from 'yup';
 
 interface Horse {
   id: string;
@@ -31,6 +34,25 @@ interface HorseModalProps {
   horse?: Horse | null;
 }
 
+const schema = yup.object().shape({
+  name: yup.string().required('Name ist erforderlich'),
+  breed: yup.string().required('Rasse ist erforderlich'),
+  gender: yup.mixed<'mare' | 'stallion' | 'gelding'>().oneOf(['mare', 'stallion', 'gelding']).required(),
+  dateOfBirth: yup.date().nullable(),
+  notes: yup.string().nullable(),
+  // Add more validations as needed
+});
+
+type FormData = {
+  name: string;
+  breed: string;
+  gender: 'mare' | 'stallion' | 'gelding';
+  dateOfBirth?: string;
+  notes?: string;
+  owner: { id: string; email: string };
+  coRiders: Record<string, { id: string; email: string; name?: string; status: 'pending' | 'approved' | 'denied' }>;
+};
+
 export const HorseModal: React.FC<HorseModalProps> = ({
   isOpen,
   onClose,
@@ -38,61 +60,67 @@ export const HorseModal: React.FC<HorseModalProps> = ({
   horse
 }) => {
   const { user } = useAuth();
-  const [formData, setFormData] = useState({
-    name: '',
-    breed: '',
-    gender: 'gelding' as const,
-    dateOfBirth: '',
-    notes: '',
-    owner: { id: '', email: '' },
-    coRiders: {}
-  });
   const [error, setError] = useState<string | null>(null);
+
+  const { register, handleSubmit, setValue, reset, formState: { errors } } = useForm<FormData>({
+    resolver: yupResolver(schema),
+    defaultValues: {
+      name: '',
+      breed: '',
+      gender: 'gelding',
+      dateOfBirth: '',
+      notes: '',
+      owner: { id: user?.id || '', email: user?.email || '' },
+      coRiders: {}
+    }
+  });
 
   useEffect(() => {
     if (horse) {
-      setFormData({
-        name: horse.name || '',
-        breed: horse.breed || '',
-        gender: horse.gender || 'gelding',
+      reset({
+        name: horse.name,
+        breed: horse.breed,
+        gender: horse.gender,
         dateOfBirth: horse.dateOfBirth || '',
         notes: horse.notes || '',
-        owner: horse.owner || { id: '', email: '' },
+        owner: horse.owner,
         coRiders: horse.coRiders || {}
       });
     } else {
-      setFormData({
+      reset({
         name: '',
         breed: '',
         gender: 'gelding',
         dateOfBirth: '',
         notes: '',
-        owner: { id: '', email: '' },
+        owner: { id: user?.id || '', email: user?.email || '' },
         coRiders: {}
       });
     }
-  }, [horse]);
+  }, [horse, reset, user]);
+
+  const onSubmit: SubmitHandler<FormData> = data => {
+    onSave(data);
+  };
 
   const handleCoRiderAction = async (coRiderId: string, action: 'approve' | 'deny' | 'remove') => {
     try {
-      setFormData(prev => ({
-        ...prev,
-        coRiders: {
-          ...prev.coRiders,
-          [coRiderId]: {
-            ...prev.coRiders[coRiderId],
-            status: action === 'approve' ? 'approved' : 'denied'
-          }
-        }
-      }));
-      
-      if (action === 'deny') {
+      // Example: await api.manageCoRider(horse.id, coRiderId, action);
+      // For now, simulate action
+
+      if (action === 'approve') {
+        setValue(`coRiders.${coRiderId}.status`, 'approved');
+      } else if (action === 'deny') {
+        setValue(`coRiders.${coRiderId}.status`, 'denied');
         setTimeout(() => {
-          setFormData(prev => {
-            const { [coRiderId]: removed, ...remaining } = prev.coRiders;
-            return { ...prev, coRiders: remaining };
-          });
+          const currentCoRiders = {...(horse?.coRiders || {})};
+          delete currentCoRiders[coRiderId];
+          setValue('coRiders', currentCoRiders);
         }, 2000);
+      } else if (action === 'remove') {
+        const currentCoRiders = {...(horse?.coRiders || {})};
+        delete currentCoRiders[coRiderId];
+        setValue('coRiders', currentCoRiders);
       }
       setError(null);
     } catch (error) {
@@ -101,16 +129,11 @@ export const HorseModal: React.FC<HorseModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSave(formData);
-  };
-
   // Filter out denied co-riders from display and check if user can manage co-riders
-  const activeCoRiders = Object.entries(formData.coRiders || {}).filter(
+  const activeCoRiders = Object.entries(horse?.coRiders || {}).filter(
     ([_, coRider]) => coRider.status !== 'denied'
   );
-  const canManageCoRiders = user && (horse?.owner.id === user.id || user?.uid === horse?.owner.id);
+  const canManageCoRiders = user && (horse?.owner.id === user.id);
 
   const renderFooter = () => (
     <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
@@ -139,62 +162,77 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       footer={renderFooter()}
       size="lg"
     >
-      <form id="horse-form" onSubmit={handleSubmit} className="space-y-6">
+      <form id="horse-form" onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Name</label>
+            <label htmlFor="horse-name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Name</label>
             <input
+              id="horse-name"
               type="text"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
+              {...register('name')}
+              className={`mt-1 block w-full rounded-md border ${
+                errors.name ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'
+              } shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white`}
               required
             />
+            {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name.message}</p>}
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Rasse</label>
+            <label htmlFor="horse-breed" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Rasse</label>
             <input
+              id="horse-breed"
               type="text"
-              value={formData.breed}
-              onChange={(e) => setFormData({ ...formData, breed: e.target.value })}
-              className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
+              {...register('breed')}
+              className={`mt-1 block w-full rounded-md border ${
+                errors.breed ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'
+              } shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white`}
               required
             />
+            {errors.breed && <p className="text-red-500 text-xs mt-1">{errors.breed.message}</p>}
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Geschlecht</label>
+            <label htmlFor="horse-gender" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Geschlecht</label>
             <select
-              value={formData.gender}
-              onChange={(e) => setFormData({ ...formData, gender: e.target.value as 'mare' | 'stallion' | 'gelding' })}
-              className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
+              id="horse-gender"
+              {...register('gender')}
+              className={`mt-1 block w-full rounded-md border ${
+                errors.gender ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'
+              } shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white`}
               required
             >
               <option value="mare">Stute</option>
               <option value="stallion">Hengst</option>
               <option value="gelding">Wallach</option>
             </select>
+            {errors.gender && <p className="text-red-500 text-xs mt-1">{errors.gender.message}</p>}
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Geburtsdatum</label>
+            <label htmlFor="horse-dob" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Geburtsdatum</label>
             <input
+              id="horse-dob"
               type="date"
-              value={formData.dateOfBirth}
-              onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })}
-              className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
+              {...register('dateOfBirth')}
+              className={`mt-1 block w-full rounded-md border ${
+                errors.dateOfBirth ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'
+              } shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white`}
             />
+            {errors.dateOfBirth && <p className="text-red-500 text-xs mt-1">{errors.dateOfBirth.message}</p>}
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Notizen</label>
+            <label htmlFor="horse-notes" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Notizen</label>
             <textarea
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              id="horse-notes"
+              {...register('notes')}
               rows={3}
-              className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
+              className={`mt-1 block w-full rounded-md border ${
+                errors.notes ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'
+              } shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white`}
             />
+            {errors.notes && <p className="text-red-500 text-xs mt-1">{errors.notes.message}</p>}
           </div>
         </div>
 
