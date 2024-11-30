@@ -19,14 +19,14 @@ import { HorsesList } from './components/horses/HorsesList';
 import { MembersList } from './components/members/MembersList';
 import { NotificationCenter } from './components/notifications/NotificationCenter';
 import { SettingsLayout } from './components/settings/SettingsLayout';
-import { useAuth } from './contexts/AuthContext';
 import { AuthLayout } from './components/auth/AuthLayout';
 import { TermsModal } from './components/auth/TermsModal';
-import { useFeatureFlags } from './contexts/FeatureFlagsContext';
-import { useUserRole } from './hooks/useUserRole';
 import { ImprintPage } from './components/legal/ImprintPage';
 import { PrivacyPage } from './components/legal/PrivacyPage';
 import { Footer } from './components/common/Footer';
+import { useAuth } from './contexts/AuthContext';
+import { useFeatureFlags } from './contexts/FeatureFlagsContext';
+import { useUserRole } from './hooks/useUserRole';
 
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading, needsTermsAcceptance, acceptTerms, declineTerms } = useAuth();
@@ -80,7 +80,7 @@ const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
-export default function App() {
+const App = () => {
   return (
     <AuthProvider>
       <ThemeProvider>
@@ -136,4 +136,6 @@ export default function App() {
       </ThemeProvider>
     </AuthProvider>
   );
-}
+};
+
+export default App;
