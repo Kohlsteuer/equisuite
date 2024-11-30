@@ -10,6 +10,7 @@ import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
 import { LoginForm } from './components/auth/LoginForm';
 import { RegisterForm } from './components/auth/RegisterForm';
 import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt';
+import EmailVerificationHandler from './components/auth/EmailVerificationHandler'; // Korrigierter Import
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { DashboardHome } from './components/dashboard/DashboardHome';
 import { FacilitiesList } from './components/facilities/FacilitiesList';
@@ -94,7 +95,8 @@ export default function App() {
                       <Route element={<AuthLayout />}>
                         <Route path="/" element={<LoginForm />} />
                         <Route path="/register" element={<RegisterForm />} />
-                        <Route path="/verify-email" element={<EmailVerificationPrompt />} />
+                        <Route path="/verify-email-s" element={<EmailVerificationPrompt />} />
+                         <Route path="/verify-email" element={<EmailVerificationHandler />} />
                       </Route>
 
                       {/* Geschützte Routen */}
