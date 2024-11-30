@@ -27,12 +27,12 @@ export const EmailVerificationPrompt = () => {
       )}
       <p className="text-sm text-gray-500 dark:text-gray-400 mt-4">
         Keine E-Mail erhalten? Überprüfen Sie Ihren Spam-Ordner oder{' '}
-        <button
-          onClick={() => window.location.reload()}
+        <Link
+          to="/register"
           className="text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
         >
           versuchen Sie es erneut
-        </button>
+        </Link>
       </p>
       <div className="text-sm text-center pt-4">
         <span className="text-gray-600 dark:text-gray-400">Bereits ein Konto? </span>
