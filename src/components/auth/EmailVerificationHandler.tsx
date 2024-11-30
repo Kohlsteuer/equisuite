@@ -1,36 +1,38 @@
 // src/components/auth/EmailVerificationHandler.tsx
 
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { auth, db } from '../../lib/firebase'; // Korrigierter Pfad
-import { applyActionCode } from 'firebase/auth';
+import { useNavigate } from 'react-router-dom';
+import { auth, db } from '../../lib/firebase';
+import { applyActionCode, onAuthStateChanged } from 'firebase/auth';
 import { doc, updateDoc } from 'firebase/firestore';
 
 const EmailVerificationHandler: React.FC = () => {
   const navigate = useNavigate();
-  const location = useLocation();
   const [message, setMessage] = useState('Verifiziere Ihre E-Mail...');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [oobCode, setOobCode] = useState<string | null>(null);
+  const [codeApplied, setCodeApplied] = useState<boolean>(false);
 
   useEffect(() => {
-    const verifyEmail = async () => {
-      try {
-        const url = new URL(window.location.href);
-        const oobCode = url.searchParams.get('oobCode');
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get('oobCode');
+    setOobCode(code);
 
-        if (!oobCode) {
-          setError('Ungültiger Verifizierungslink.');
-          setLoading(false);
-          return;
-        }
+    if (!code) {
+      setError('Ungültiger Verifizierungslink.');
+      setLoading(false);
+      return;
+    }
 
-        // Wenden Sie den Verifizierungscode an
-        await applyActionCode(auth, oobCode);
-
-        // Benutzerobjekt neu laden, um den aktuellen Status zu erhalten
-        const user = auth.currentUser;
-        if (user) {
+    // Listen for auth state changes
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        try {
+          // Wenden Sie den Verifizierungscode an
+          await applyActionCode(auth, code);
+          
+          // Benutzerobjekt neu laden, um den aktuellen Status zu erhalten
           await user.reload();
 
           if (user.emailVerified) {
@@ -40,24 +42,29 @@ const EmailVerificationHandler: React.FC = () => {
             const userRef = doc(db, 'users', user.uid);
             await updateDoc(userRef, { emailVerified: true });
 
-            // Optional: Weiterleitung nach einigen Sekunden
+            setCodeApplied(true);
+
+            // Weiterleitung nach 5 Sekunden
             setTimeout(() => navigate('/login'), 5000);
           } else {
             setError('E-Mail-Verifizierung fehlgeschlagen. Bitte versuchen Sie es erneut.');
           }
-        } else {
-          setError('Kein Benutzer angemeldet. Bitte melden Sie sich an.');
+        } catch (err: any) {
+          console.error('Fehler bei der E-Mail-Verifizierung:', err);
+          setError('Es gab ein Problem bei der Verifizierung Ihrer E-Mail. Bitte versuchen Sie es erneut.');
+        } finally {
+          setLoading(false);
         }
-      } catch (err: any) {
-        console.error('Fehler bei der E-Mail-Verifizierung:', err);
-        setError('Es gab ein Problem bei der Verifizierung Ihrer E-Mail. Bitte versuchen Sie es erneut.');
-      } finally {
-        setLoading(false);
+      } else {
+        // Benutzer ist nicht angemeldet, leiten Sie zur Anmeldeseite weiter mit oobCode
+        navigate(`/login?oobCode=${encodeURIComponent(code)}`);
       }
-    };
+    });
 
-    verifyEmail();
-  }, [navigate, location]);
+    return () => {
+      unsubscribe();
+    };
+  }, [navigate]);
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-gray-100 dark:bg-gray-900">
@@ -67,23 +74,15 @@ const EmailVerificationHandler: React.FC = () => {
           <p className="text-gray-700 dark:text-gray-300">Verifiziere Ihre E-Mail...</p>
         ) : error ? (
           <p className="text-red-600 dark:text-red-400">{error}</p>
-        ) : (
+        ) : codeApplied ? (
           <p className="text-green-600 dark:text-green-400">{message}</p>
+        ) : (
+          <p className="text-gray-700 dark:text-gray-300">{message}</p>
         )}
-        {!loading && error && (
+        {!codeApplied && !error && !loading && oobCode && (
           <div className="mt-4">
             <button
-              onClick={() => window.location.reload()}
-              className="text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
-            >
-              Versuchen Sie es erneut
-            </button>
-          </div>
-        )}
-        {!loading && !error && (
-          <div className="mt-4">
-            <button
-              onClick={() => navigate('/login')}
+              onClick={() => navigate(`/login?oobCode=${encodeURIComponent(oobCode)}`)}
               className="mt-2 w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
             >
               Zur Anmeldung
