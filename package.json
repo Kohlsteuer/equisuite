@@ -41,7 +41,10 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.22.2",
-    "react-tooltip": "^5.11.0"
+    "react-tooltip": "^5.11.0",
+    "react-hook-form": "^7.x.x",
+    "@hookform/resolvers": "^2.x.x",
+    "yup": "^0.32.x"
   },
   "devDependencies": {
     "@eslint/js": "^9.9.1",
