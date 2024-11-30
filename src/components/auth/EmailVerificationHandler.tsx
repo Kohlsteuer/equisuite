@@ -1,8 +1,8 @@
-// src/components/EmailVerificationHandler.tsx
+// src/components/auth/EmailVerificationHandler.tsx
 
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { auth, db } from '../lib/firebase'; // Stellen Sie sicher, dass diese korrekt importiert sind
+import { auth, db } from '../../lib/firebase'; // Korrigierter Pfad
 import { applyActionCode } from 'firebase/auth';
 import { doc, updateDoc } from 'firebase/firestore';
 
@@ -95,3 +95,4 @@ const EmailVerificationHandler: React.FC = () => {
   );
 };
 
+export default EmailVerificationHandler;
