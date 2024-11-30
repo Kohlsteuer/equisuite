@@ -95,4 +95,3 @@ const EmailVerificationHandler: React.FC = () => {
   );
 };
 
-export default EmailVerificationHandler;
