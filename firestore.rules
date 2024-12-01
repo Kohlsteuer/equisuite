@@ -17,26 +17,26 @@ service cloud.firestore {
       return isAuthenticated() && isEmailVerified();
     }
     
-    // Funktion zum Abrufen der Benutzerdaten
+    // Funktion zum Abrufen der Benutzerdaten aus der Firestore-Datenbank
     function getUser() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
     
-    // Funktion zur Überprüfung, ob der Benutzer genehmigt ist
+    // Funktion zur Überprüfung, ob der Benutzer genehmigt ist und die Nutzungsbedingungen akzeptiert hat
     function isApproved() {
       return isAuthenticatedAndVerified() && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUser().approved == true &&
-        getUser().termsAccepted == true;
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             getUser().approved == true &&
+             getUser().termsAccepted == true;
     }
     
-    // Funktion zur Überprüfung, ob der Benutzer ein Manager ist
+    // Funktion zur Überprüfung, ob der Benutzer ein Manager ist und alle erforderlichen Bedingungen erfüllt
     function isManager() {
       return isAuthenticatedAndVerified() && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUser().role == 'manager' &&
-        getUser().approved == true &&
-        getUser().termsAccepted == true;
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             getUser().role == 'manager' &&
+             getUser().approved == true &&
+             getUser().termsAccepted == true;
     }
 
     // Funktion zur Überprüfung des Zugriffs auf ein Pferd
@@ -44,8 +44,8 @@ service cloud.firestore {
       let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
       let isOwner = horseData.owner.id == request.auth.uid;
       let isApprovedCoRider = horseData.coRiders != null && 
-                             horseData.coRiders[request.auth.uid] != null && 
-                             horseData.coRiders[request.auth.uid].status == 'approved';
+                               horseData.coRiders[request.auth.uid] != null && 
+                               horseData.coRiders[request.auth.uid].status == 'approved';
       return isOwner || isApprovedCoRider || isManager();
     }
 
@@ -53,19 +53,19 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       // Ermöglicht das Lesen eigener Benachrichtigungen oder wenn der Benutzer ein Manager ist
       allow read: if isAuthenticatedAndVerified() && 
-        (resource.data.recipientId == request.auth.uid || isManager());
+                  (resource.data.recipientId == request.auth.uid || isManager());
       
       // Ermöglicht das Erstellen von Benachrichtigungen für jeden authentifizierten und verifizierten Benutzer
       allow create: if isAuthenticatedAndVerified();
       
       // Ermöglicht das Aktualisieren (z.B. Markieren als gelesen) eigener Benachrichtigungen oder wenn der Benutzer ein Manager ist
       allow update: if isAuthenticatedAndVerified() && (
-        resource.data.recipientId == request.auth.uid ||
-        isManager()
-      ) && (
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
-        isManager()
-      );
+                    resource.data.recipientId == request.auth.uid ||
+                    isManager()
+                  ) && (
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
+                    isManager()
+                  );
       
       // Ermöglicht Managern das Löschen von Benachrichtigungen
       allow delete: if isManager();
@@ -107,13 +107,13 @@ service cloud.firestore {
     match /bookings/{bookingId} {
       allow read: if isAuthenticatedAndVerified();
       allow create: if isApproved() && 
-        (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
-        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
+                    (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
+                    exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
       allow update, delete: if isAuthenticatedAndVerified() && (
-        resource.data.userId == request.auth.uid ||
-        hasHorseAccess(resource.data.horseId) ||
-        isManager()
-      );
+                              resource.data.userId == request.auth.uid ||
+                              hasHorseAccess(resource.data.horseId) ||
+                              isManager()
+                            );
     }
     
     // Pferde Sammlung
@@ -121,24 +121,25 @@ service cloud.firestore {
       allow read: if isAuthenticatedAndVerified();
       allow create: if isApproved();
       allow update: if isAuthenticatedAndVerified() && (
-        resource.data.owner.id == request.auth.uid ||
-        isManager() ||
-        (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coRiders']) &&
-          (!('coRiders' in resource.data) ||
-            !resource.data.coRiders.keys().hasAll([request.auth.uid]) ||
-            (
-              resource.data.owner.id == request.auth.uid ||
-              isManager()
-            )
-          )
-        )
-      );
+                        resource.data.owner.id == request.auth.uid ||
+                        isManager() ||
+                        (
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coRiders']) &&
+                          (!('coRiders' in resource.data) ||
+                           !resource.data.coRiders.keys().hasAll([request.auth.uid]) ||
+                           (
+                             resource.data.owner.id == request.auth.uid ||
+                             isManager()
+                           )
+                          )
+                        )
+                      );
       allow delete: if isApproved() && (
-        resource.data.owner.id == request.auth.uid || 
-        isManager()
-      );
+                        resource.data.owner.id == request.auth.uid || 
+                        isManager()
+                      );
     }
-    
+
+    // Weitere Sammlungen können hier entsprechend angepasst werden
   }
 }
