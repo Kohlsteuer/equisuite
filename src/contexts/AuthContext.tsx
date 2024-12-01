@@ -41,6 +41,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
+        // **Neuer Code: Benutzer-Token aktualisieren**
+        await currentUser.reload();
+
         const userRef = doc(db, 'users', currentUser.uid);
         const userDoc = await getDoc(userRef);
         const userData = userDoc.data();
@@ -116,6 +119,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
       
+      // **Neuer Code: Benutzer-Token aktualisieren nach dem Sign-In**
+      await currentUser.reload();
+
       const userRef = doc(db, 'users', currentUser.uid);
       const userDoc = await getDoc(userRef);
       const userData = userDoc.data();
