@@ -124,6 +124,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await setPersistence(auth, browserLocalPersistence);
       
+      // Check if there's a pending email verification
+      const urlParams = new URLSearchParams(window.location.search);
+      const oobCode = urlParams.get('oobCode');
+      
+      if (oobCode) {
+        // Apply verification code before sign in
+        try {
+          await applyActionCode(auth, oobCode);
+        } catch (error) {
+          console.error('Error applying verification code:', error);
+        }
+      }
+      
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
       
       if (!currentUser.emailVerified) {
@@ -131,7 +144,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.');
       }
 
+      // Force reload user to get latest email verification status
       await currentUser.reload();
+      
+      if (!currentUser.emailVerified) {
+        await auth.signOut();
+        throw new Error('Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.');
+      }
 
       const userRef = doc(db, 'users', currentUser.uid);
       const userDoc = await getDoc(userRef);
@@ -162,8 +181,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await updateDoc(userRef, {
         lastLoginAt: serverTimestamp(),
         rememberMe,
-        lastActiveAt: serverTimestamp(),
-        emailVerified: currentUser.emailVerified
+        lastActiveAt: serverTimestamp()
       });
 
       if (!userData.termsAccepted) {
