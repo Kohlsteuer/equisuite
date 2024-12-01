@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   addDays,
   addWeeks,
@@ -292,7 +292,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
     const slotClasses = `
       relative border-b border-gray-200 dark:border-gray-700 
-      ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
+      ${view === 'week' ? 'flex items-center justify-center p-2' : 'flex flex-col'}
       ${getSlotBackgroundColor(date, hour, minute)}
       ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
       cursor-pointer
@@ -320,13 +320,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             </div>
           </div>
         ) : (
-          <div className="h-full flex flex-col">
+          <div className="w-full h-full flex flex-col">
             {bookings.length > 0 ? (
               <div className="flex-1 flex flex-col p-2">
                 <div className="text-center mb-2">
                   {bookings.length} / {facility.capacity} belegt
                 </div>
-                <div className="space-y-1 flex-1">
+                <div className="space-y-1 flex-1 overflow-auto">
                   {bookings.map((booking) => (
                     <div
                       key={booking.id}
@@ -387,20 +387,23 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
 
     return (
-      <div className="grid grid-cols-[3rem_1fr] divide-x divide-gray-200 dark:divide-gray-700">
+      <div className="grid grid-cols-[3rem_1fr] divide-x divide-gray-200 dark:divide-gray-700 auto-rows-auto">
         <div>
-          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs">
+          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs border-b border-gray-200 dark:border-gray-700">
             Uhr
           </div>
           {timeSlots.map(({ hour, minute }) => (
-            <div
+            <div 
               key={`time-${hour}-${minute}`}
-              className="p-2 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
+              className="flex items-center justify-center py-4"
             >
-              {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
+              <span className="text-gray-500 dark:text-gray-400 text-xs">
+                {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
+              </span>
             </div>
           ))}
         </div>
+
         <div>
           <div className="h-12 flex items-center justify-center border-b border-gray-200 dark:border-gray-700">
             <div className="text-center">
@@ -440,7 +443,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
 
     return (
-      <div className="grid grid-cols-[3rem_repeat(7,1fr)] divide-x divide-gray-200 dark:divide-gray-700">
+      <div className="grid grid-cols-[3rem_repeat(7,1fr)] divide-x divide-gray-200 dark:divide-gray-700 auto-rows-auto">
         <div>
           <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs">
             Uhr
@@ -448,9 +451,11 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           {timeSlots.map(({ hour, minute }) => (
             <div
               key={`time-${hour}-${minute}`}
-              className="h-16 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
+              className="flex items-center justify-center py-2"
             >
-              {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
+              <span className="text-gray-500 dark:text-gray-400 text-xs">
+                {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
+              </span>
             </div>
           ))}
         </div>
