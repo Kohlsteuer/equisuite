@@ -6,7 +6,7 @@ import { auth, db } from '../../lib/firebase';
 import { applyActionCode, onAuthStateChanged } from 'firebase/auth';
 import { doc, updateDoc } from 'firebase/firestore';
 
-const EmailVerificationHandler: React.FC = () => {
+export const EmailVerificationHandler: React.FC = () => {
   const navigate = useNavigate();
   const [message, setMessage] = useState('Verifiziere Ihre E-Mail...');
   const [error, setError] = useState<string | null>(null);
@@ -93,5 +93,3 @@ const EmailVerificationHandler: React.FC = () => {
     </div>
   );
 };
-
-export default EmailVerificationHandler;
