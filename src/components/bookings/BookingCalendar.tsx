@@ -1,4 +1,3 @@
-// BookingCalendar.tsx
 import React, { useState, useEffect } from 'react';
 import {
   addDays,
@@ -13,8 +12,6 @@ import {
 } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { X, ChevronLeft, ChevronRight, Clock, CheckCircle } from 'lucide-react';
-
-// Importieren des BlockedTimeModal
 import { BlockedTimeModal } from './BlockedTimeModal';
 
 interface BlockedTime {
@@ -282,77 +279,49 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
-
     const bookings = getBookingsForSlot(date, hour, minute);
     const blockedTime = getBlockedTime(date, hour, minute);
-
     const isWithinHours = isSlotWithinOpeningHours(date, hour, minute);
     const canBook = isSlotBookable(slotStart);
     const bookingRestrictionMessage = getBookingRestrictionMessage(slotStart);
-
     const isSelected =
       selectedTimeSlot &&
       isSameDay(selectedTimeSlot.start, slotStart) &&
       selectedTimeSlot.start.getHours() === hour &&
       selectedTimeSlot.start.getMinutes() === minute;
 
-    let notBookableReason = '';
-
-    if (!isWithinHours) {
-      notBookableReason = 'Geschlossen';
-    } else if (blockedTime) {
-      notBookableReason = 'Gesperrt';
-    } else if (!canBook) {
-      notBookableReason = bookingRestrictionMessage;
-    } else if (bookings.length >= facility.capacity) {
-      notBookableReason = 'Keine Plätze frei';
-    }
-
-    const isClickable = !!blockedTime || !notBookableReason;
-
     const slotClasses = `
       relative border-b border-gray-200 dark:border-gray-700 
       ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
       ${getSlotBackgroundColor(date, hour, minute)}
       ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
-      ${isClickable ? 'cursor-pointer' : ''}
+      cursor-pointer
       transition-colors duration-200
     `;
 
     const handleSlotClick = () => {
-      if (blockedTime) {
-        onBlockedTimeSelect(blockedTime);
-      } else if (!notBookableReason) {
-        onTimeSlotSelect({
-          start: slotStart,
-          end: slotEnd,
-        });
-      }
+      // Always allow slot selection for viewing/managing bookings
+      onTimeSlotSelect({
+        start: slotStart,
+        end: slotEnd,
+      });
     };
 
     return (
       <div
         key={`${date.toISOString()}-${hour}-${minute}`}
         className={slotClasses}
-        onClick={isClickable ? handleSlotClick : undefined}
+        onClick={handleSlotClick}
       >
         {view === 'week' ? (
           <div className="absolute inset-0 flex items-center justify-center p-1">
             <div className="text-center text-sm">
-              {notBookableReason ? (
-                <span className="text-red-600 dark:text-red-400">{notBookableReason}</span>
-              ) : (
-                `${bookings.length} / ${facility.capacity}`
-              )}
+              {bookings.length} / {facility.capacity}
             </div>
           </div>
         ) : (
           <div className="h-full flex flex-col">
-            {notBookableReason ? (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <span className="text-red-600 dark:text-red-400">{notBookableReason}</span>
-              </div>
-            ) : bookings.length > 0 ? (
+            {bookings.length > 0 ? (
               <div className="flex-1 flex flex-col p-2">
                 <div className="text-center mb-2">
                   {bookings.length} / {facility.capacity} belegt
@@ -403,7 +372,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const renderDayView = () => {
     const times = getOpeningAndClosingTimes(selectedDate);
     if (!times) {
-      // Anlage ist an diesem Tag geschlossen
       return (
         <div className="text-center py-8">
           <span className="text-lg font-medium">Geschlossen</span>
@@ -457,7 +425,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const latestClosingTime = getLatestClosingTime(days);
 
     if (!earliestOpeningTime || !latestClosingTime) {
-      // Alle Tage sind geschlossen
       return (
         <div className="text-center py-8">
           <span className="text-lg font-medium">Geschlossen</span>
@@ -535,7 +502,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         {view === 'week' ? renderWeekView() : renderDayView()}
       </div>
 
-      {/* Einbindung des BlockedTimeModal */}
       <BlockedTimeModal
         isOpen={blockedTimeModalOpen}
         onClose={() => setBlockedTimeModalOpen(false)}
