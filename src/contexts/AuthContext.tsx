@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { User, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserLocalPersistence, sendEmailVerification } from 'firebase/auth';
+import { User, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence, sendEmailVerification } from 'firebase/auth';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, initializeCollections, initializeNotifications } from '../lib/firebase';
 
@@ -28,11 +28,13 @@ const AuthContext = createContext<AuthContextType>({
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [needsTermsAcceptance, setNeedsTermsAcceptance] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       try {
+        setLoading(true);
         if (!currentUser) {
           setUser(null);
           setNeedsTermsAcceptance(false);
@@ -44,6 +46,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!currentUser.emailVerified) {
           await auth.signOut();
           setUser(null);
+          setError('Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.');
           setLoading(false);
           return;
         }
@@ -69,10 +72,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Special handling for managers
         if (userData.role === 'manager') {
           if (!userData.approved) {
+            console.log('Manager account not approved');
             await auth.signOut();
             setUser(null);
             setLoading(false);
-            throw new Error('Ihr Konto muss noch von einem Administrator freigeschaltet werden.');
+            return;
           }
         } else if (!userData.approved) {
           const settingsDoc = await getDoc(doc(db, 'settings', 'userPermissions'));
@@ -83,6 +87,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser(null);
             setLoading(false);
             return;
+          } else {
+            await updateDoc(userRef, {
+              approved: true,
+              approvedAt: serverTimestamp()
+            });
+            userData.approved = true;
           }
         }
 
@@ -118,7 +128,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = async (email: string, password: string, rememberMe: boolean) => {
     try {
-      // Set persistence based on rememberMe
       await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
       
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
@@ -156,7 +165,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Update login timestamp and remember me preference
       await updateDoc(userRef, {
         lastLoginAt: serverTimestamp(),
-        rememberMe: rememberMe,
+        rememberMe,
         lastActiveAt: serverTimestamp()
       });
 
@@ -238,6 +247,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user, 
       loading, 
       signIn,
+      error,
       needsTermsAcceptance,
       acceptTerms,
       declineTerms,
