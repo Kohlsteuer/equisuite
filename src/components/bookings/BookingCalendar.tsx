@@ -389,17 +389,15 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return (
       <div className="grid grid-cols-[3rem_1fr] divide-x divide-gray-200 dark:divide-gray-700">
         <div>
-          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs border-b border-gray-200 dark:border-gray-700">
+          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs">
             Uhr
           </div>
           {timeSlots.map(({ hour, minute }) => (
-            <div 
+            <div
               key={`time-${hour}-${minute}`}
-              className="h-20 flex items-center justify-center"
+              className="h-20 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
             >
-              <span className="text-gray-500 dark:text-gray-400 text-xs">
-                {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
-              </span>
+              {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
             </div>
           ))}
         </div>
@@ -511,4 +509,4 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       />
     </div>
   );
-}; <- wie kann ich dafür sorgen, dass die Uhrzeiten immer mittig zum Slot stehen, auch wenn der slot durch eine buchung seine höhe öndert 
+};
