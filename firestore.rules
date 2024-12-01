@@ -59,6 +59,37 @@ service cloud.firestore {
       allow delete: if isManager();
     }
 
+    // Waitlist Collection Rules
+    match /waitlist/{waitlistId} {
+      // Allow users to read waitlist entries they created
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || 
+        hasHorseAccess(resource.data.horseId) ||
+        isManager()
+      );
+      
+      // Allow creating waitlist entries if user has access to the horse
+      allow create: if isAuthenticated() && (
+        hasHorseAccess(request.resource.data.horseId) ||
+        isManager()
+      );
+      
+      // Allow updating own waitlist entries
+      allow update: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        hasHorseAccess(resource.data.horseId) ||
+        isManager()
+      );
+      
+      // Allow deleting own waitlist entries
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        hasHorseAccess(resource.data.horseId) ||
+        isManager()
+      );
+    }
+
+
     match /settings/features {
       allow read: if true;  // Alle dürfen Features lesen
       allow write: if isManager();  // Nur Manager dürfen Features schreiben
