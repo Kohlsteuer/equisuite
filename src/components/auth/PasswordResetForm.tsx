@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock, AlertCircle } from 'lucide-react';
-import { confirmPasswordReset } from '../../lib/firebase';
+import { auth, confirmPasswordReset } from '../../lib/firebase';
 
 interface PasswordResetFormProps {
   actionCode: string;
@@ -32,7 +32,7 @@ export const PasswordResetForm: React.FC<PasswordResetFormProps> = ({ actionCode
     setError(null);
 
     try {
-      await confirmPasswordReset(actionCode, password);
+      await confirmPasswordReset(auth, actionCode, password);
       navigate('/', { 
         replace: true,
         state: { message: 'Passwort erfolgreich zurückgesetzt. Sie können sich jetzt anmelden.' }
