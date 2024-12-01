@@ -78,6 +78,24 @@ const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+const RequireAuth = ({ children }: { children: React.ReactNode }) => {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <div>Lädt...</div>;
+  }
+
+  if (!user) {
+    return (
+      <AuthLayout>
+        <LoginForm />
+      </AuthLayout>
+    );
+  }
+
+  return <>{children}</>;
+};
+
 export default function App() {
   return (
     <AuthProvider>
@@ -90,6 +108,11 @@ export default function App() {
                   <div className="flex-grow">
                     <Routes>
                       <Route path="/" element={
+                        <RequireAuth>
+                          <Navigate to="/dashboard" replace />
+                        </RequireAuth>
+                      } />
+                      <Route path="/login" element={
                         <AuthLayout>
                           <LoginForm />
                         </AuthLayout>
