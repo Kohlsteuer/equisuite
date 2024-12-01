@@ -19,7 +19,8 @@ export const LoginForm = () => {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const { signIn } = useAuth();
+  const { signIn } = useAuth(); 
+  const message = location.state?.message;
 
   const handlePasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,10 +183,20 @@ export const LoginForm = () => {
         </div>
 
         {error && (
-          <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4">
+          <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4 mb-4">
             <div className="flex">
               <div className="ml-3">
                 <h3 className="text-sm font-medium text-red-800 dark:text-red-200">{error}</h3>
+              </div>
+            </div>
+          </div>
+        )}
+        
+        {message && (
+          <div className="rounded-md bg-green-50 dark:bg-green-900/50 p-4 mb-4">
+            <div className="flex">
+              <div className="ml-3">
+                <h3 className="text-sm font-medium text-green-800 dark:text-green-200">{message}</h3>
               </div>
             </div>
           </div>
