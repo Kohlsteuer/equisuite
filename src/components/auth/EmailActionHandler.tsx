@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Building2, Loader2, CheckCircle, XCircle } from 'lucide-react';
 import { handleEmailAction } from '../../utils/emailActions';
+import { PasswordResetForm } from './PasswordResetForm';
 import type { EmailActionState } from '../../types/auth';
 
 export const EmailActionHandler: React.FC = () => {
@@ -72,6 +73,10 @@ export const EmailActionHandler: React.FC = () => {
   const getTitle = () => {
     if (state.status === 'loading') return 'Wird verarbeitet...';
     
+    if (state.status === 'resetPassword') {
+      return 'Neues Passwort festlegen';
+    }
+    
     switch (state.mode) {
       case 'resetPassword':
         return state.status === 'success' 
@@ -112,28 +117,36 @@ export const EmailActionHandler: React.FC = () => {
                   <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
                     {getTitle()}
                   </h2>
+                  
+                  {state.status === 'resetPassword' && searchParams.get('oobCode') ? (
+                    <PasswordResetForm actionCode={searchParams.get('oobCode')!} />
+                  ) : (
+                    <div className="text-center">
+                      {state.status !== 'loading' && (
+                        <p className={`text-sm ${
+                          state.status === 'error' 
+                            ? 'text-red-600 dark:text-red-400' 
+                            : 'text-gray-600 dark:text-gray-400'
+                        }`}>
+                          {state.message}
+                        </p>
+                      )}
 
-                  <p className={`text-sm ${
-                    state.status === 'error' 
-                      ? 'text-red-600 dark:text-red-400' 
-                      : 'text-gray-600 dark:text-gray-400'
-                  }`}>
-                    {state.message}
-                  </p>
+                      {state.status === 'success' && (
+                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                          Sie werden in Kürze weitergeleitet...
+                        </p>
+                      )}
 
-                  {state.status === 'success' && (
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Sie werden in Kürze weitergeleitet...
-                    </p>
-                  )}
-
-                  {state.status === 'error' && (
-                    <button
-                      onClick={() => navigate('/')}
-                      className="mt-4 w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                    >
-                      Zur Anmeldung
-                    </button>
+                      {state.status === 'error' && (
+                        <button
+                          onClick={() => navigate('/')}
+                          className="mt-4 w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                        >
+                          Zur Anmeldung
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
