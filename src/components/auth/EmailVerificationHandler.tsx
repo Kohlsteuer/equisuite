@@ -38,14 +38,10 @@ export const EmailVerificationHandler: React.FC = () => {
           if (user.emailVerified) {
             setMessage('Ihre E-Mail wurde erfolgreich verifiziert. Sie können sich jetzt anmelden.');
 
-            // Optional: Aktualisieren Sie das Benutzerprofil in Firestore
-            const userRef = doc(db, 'users', user.uid);
-            await updateDoc(userRef, { emailVerified: true });
-
             setCodeApplied(true);
 
             // Weiterleitung nach 5 Sekunden
-            setTimeout(() => navigate('/login'), 5000);
+            setTimeout(() => navigate('/'), 5000);
           } else {
             setError('E-Mail-Verifizierung fehlgeschlagen. Bitte versuchen Sie es erneut.');
           }
@@ -57,7 +53,7 @@ export const EmailVerificationHandler: React.FC = () => {
         }
       } else {
         // Benutzer ist nicht angemeldet, leiten Sie zur Anmeldeseite weiter mit oobCode
-        navigate(`/login?oobCode=${encodeURIComponent(code)}`);
+        navigate(`/?oobCode=${encodeURIComponent(code)}`);
       }
     });
 
