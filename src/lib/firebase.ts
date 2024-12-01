@@ -1,5 +1,13 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, setPersistence, browserLocalPersistence } from 'firebase/auth';
+import { 
+  getAuth, 
+  setPersistence, 
+  browserLocalPersistence,
+  applyActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
+  checkActionCode
+} from 'firebase/auth';
 import { getFirestore, collection, addDoc, doc, setDoc, getDoc, writeBatch } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
@@ -22,6 +30,14 @@ setPersistence(auth, browserLocalPersistence).catch(console.error);
 
 // Initialize Firestore
 export const db = getFirestore(app);
+
+// Export auth functions
+export {
+  applyActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
+  checkActionCode
+};
 
 // Initialize Firebase Cloud Messaging
 export let messaging: any = null;
