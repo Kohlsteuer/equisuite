@@ -42,7 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
         <div className="flex items-center">
           <Building2 className="h-8 w-8 text-indigo-600 dark:text-indigo-400" />
           <span className="ml-2 text-lg font-semibold text-gray-900 dark:text-white">
-            Stallmanagement
+            Equisuite
           </span>
         </div>
         {onClose && (
