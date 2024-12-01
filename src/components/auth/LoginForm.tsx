@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Lock, Mail } from 'lucide-react';
+import { Lock, Mail, AlertCircle } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/AuthContext'; 
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { auth } from '../../lib/firebase';
 
 export const LoginForm = () => {
   const [formData, setFormData] = useState({
@@ -10,11 +12,48 @@ export const LoginForm = () => {
     password: '',
     rememberMe: true
   });
+  const [resetEmail, setResetEmail] = useState('');
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const { signIn } = useAuth();
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetEmail) {
+      setError('Bitte geben Sie eine E-Mail-Adresse ein');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    
+    try {
+      await sendPasswordResetEmail(auth, resetEmail);
+      setResetSuccess('Eine E-Mail zum Zurücksetzen des Passworts wurde gesendet.');
+      setTimeout(() => {
+        setShowResetModal(false);
+        setResetSuccess(null);
+      }, 3000);
+    } catch (error: any) {
+      console.error('Password reset error:', error);
+      switch (error.code) {
+        case 'auth/user-not-found':
+          setError('Kein Konto mit dieser E-Mail-Adresse gefunden');
+          break;
+        case 'auth/invalid-email':
+          setError('Ungültige E-Mail-Adresse');
+          break;
+        default:
+          setError('Fehler beim Zurücksetzen des Passworts');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,6 +172,13 @@ export const LoginForm = () => {
               Angemeldet bleiben
             </label>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowResetModal(true)}
+            className="text-sm text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+          >
+            Passwort vergessen?
+          </button>
         </div>
 
         {error && (
@@ -167,6 +213,79 @@ export const LoginForm = () => {
           </Link>
         </div>
       </form>
+
+      {/* Password Reset Modal */}
+      {showResetModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-lg max-w-md w-full p-6">
+            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
+              Passwort zurücksetzen
+            </h3>
+            
+            <form onSubmit={handlePasswordReset}>
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="resetEmail" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    E-Mail
+                  </label>
+                  <div className="mt-1 relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                      <Mail className="h-5 w-5 text-gray-400 dark:text-gray-500" />
+                    </div>
+                    <input
+                      id="resetEmail"
+                      type="email"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-900 dark:text-white bg-white dark:bg-gray-700 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                      placeholder="ihre@email.de"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {error && (
+                  <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4">
+                    <div className="flex">
+                      <AlertCircle className="h-5 w-5 text-red-400 dark:text-red-300" />
+                      <div className="ml-3">
+                        <h3 className="text-sm font-medium text-red-800 dark:text-red-200">{error}</h3>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {resetSuccess && (
+                  <div className="rounded-md bg-green-50 dark:bg-green-900/50 p-4">
+                    <p className="text-sm text-green-700 dark:text-green-200">{resetSuccess}</p>
+                  </div>
+                )}
+
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowResetModal(false);
+                      setError('');
+                      setResetEmail('');
+                    }}
+                    className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+                  >
+                    Abbrechen
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-50"
+                  >
+                    {loading ? 'Wird gesendet...' : 'Link senden'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
