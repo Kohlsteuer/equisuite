@@ -32,7 +32,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     setPersistence(auth, browserLocalPersistence).catch(console.error);
-
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       try {
         if (!currentUser) {
@@ -47,15 +46,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           await auth.signOut();
           setUser(null);
           setLoading(false);
-          throw new Error('Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.');
+          return;
         }
-
-        await currentUser.reload();
 
         const userRef = doc(db, 'users', currentUser.uid);
         const userDoc = await getDoc(userRef);
         const userData = userDoc.data();
-
+        
         if (!userData) {
           await auth.signOut();
           setUser(null);
@@ -122,31 +119,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = async (email: string, password: string, rememberMe: boolean) => {
     try {
-      await setPersistence(auth, browserLocalPersistence);
-      
-      // Check if there's a pending email verification
-      const urlParams = new URLSearchParams(window.location.search);
-      const oobCode = urlParams.get('oobCode');
-      
-      if (oobCode) {
-        // Apply verification code before sign in
-        try {
-          await applyActionCode(auth, oobCode);
-        } catch (error) {
-          console.error('Error applying verification code:', error);
-        }
-      }
-      
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
-      
-      if (!currentUser.emailVerified) {
-        await auth.signOut();
-        throw new Error('Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.');
-      }
 
-      // Force reload user to get latest email verification status
-      await currentUser.reload();
-      
       if (!currentUser.emailVerified) {
         await auth.signOut();
         throw new Error('Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.');
@@ -187,6 +161,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!userData.termsAccepted) {
         setNeedsTermsAcceptance(true);
       }
+
+      // Set user state immediately after successful login
+      setUser(currentUser);
+      
     } catch (error) {
       throw error;
     }
