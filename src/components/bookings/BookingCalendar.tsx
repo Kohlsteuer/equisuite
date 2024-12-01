@@ -405,39 +405,23 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
 
     return (
-      <div className="grid grid-cols-[3rem_1fr] divide-x divide-gray-200 dark:divide-gray-700 relative">
-        <div className="relative">
-          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs border-b border-gray-200 dark:border-gray-700">
-            Uhr
-          </div>
-          {timeSlots.map(({ hour, minute }, index) => (
-            <div
-              key={`time-${hour}-${minute}`}
-              className="absolute left-0 right-0 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
-              style={{
-                top: `calc(3rem + ${index * 5}rem)`, // Verwendung des Index anstelle von visibleSlots
-                height: '5rem',
-              }}
-            >
-              <span className="text-gray-500 dark:text-gray-400 text-xs">
-                {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
-              </span>
+      <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-700">
+        {timeSlots.map(({ hour, minute }) => (
+          <div
+            key={`slot-${hour}-${minute}`}
+            className="flex items-center border-b border-gray-200 dark:border-gray-700 relative"
+            style={{ height: '5rem' }} // Stelle sicher, dass die Höhe dynamisch angepasst wird, falls nötig
+          >
+            {/* Zeitlabel */}
+            <div className="w-16 flex-shrink-0 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs font-medium">
+              {format(setMinutes(setHours(selectedDate, hour), minute), 'HH:mm')}
             </div>
-          ))}
-        </div>
-        <div>
-          <div className="h-12 flex items-center justify-center border-b border-gray-200 dark:border-gray-700">
-            <div className="text-center">
-              <div className="font-medium text-gray-900 dark:text-white text-sm">
-                {format(selectedDate, 'EEEE', { locale: de })}
-              </div>
-              <div className="text-xs text-gray-500 dark:text-gray-400">
-                {format(selectedDate, 'dd.MM.yyyy')}
-              </div>
+            {/* Slot-Inhalt */}
+            <div className="flex-1">
+              {renderTimeSlot(selectedDate, hour, minute)}
             </div>
           </div>
-          {timeSlots.map(({ hour, minute }) => renderTimeSlot(selectedDate, hour, minute))}
-        </div>
+        ))}
       </div>
     );
   };
@@ -465,28 +449,25 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
 
     return (
-      <div className="grid grid-cols-[3rem_repeat(7,1fr)] divide-x divide-gray-200 dark:divide-gray-700 relative">
-        <div className="relative">
-          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs">
+      <div className="grid grid-cols-8 divide-x divide-gray-200 dark:divide-gray-700">
+        {/* Zeitspalte */}
+        <div className="flex flex-col">
+          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs border-b border-gray-200 dark:border-gray-700">
             Uhr
           </div>
-          {timeSlots.map(({ hour, minute }, index) => (
+          {timeSlots.map(({ hour, minute }) => (
             <div
               key={`time-${hour}-${minute}`}
-              className="absolute left-0 right-0 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
-              style={{
-                top: `calc(3rem + ${index * 4}rem)`, // Verwendung des Index anstelle von visibleSlots
-                height: '4rem',
-              }}
+              className="flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs border-b border-gray-200 dark:border-gray-700"
+              style={{ height: '4rem' }} // Anpassung der Höhe bei Wochenansicht
             >
-              <span className="text-gray-500 dark:text-gray-400 text-xs">
-                {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
-              </span>
+              {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
             </div>
           ))}
         </div>
+        {/* Wochentage */}
         {days.map((day) => (
-          <div key={day.toISOString()}>
+          <div key={day.toISOString()} className="flex flex-col">
             <div className="h-12 flex items-center justify-center border-b border-gray-200 dark:border-gray-700">
               <div className="text-center">
                 <div className="font-medium text-gray-900 dark:text-white text-sm">
@@ -532,7 +513,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       </div>
 
       {/* Kalenderansicht */}
-      <div className="w-full overflow-x-auto relative">
+      <div className="w-full overflow-x-auto">
         {view === 'week' ? renderWeekView() : renderDayView()}
       </div>
 
