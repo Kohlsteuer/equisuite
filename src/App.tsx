@@ -7,6 +7,7 @@ import { PWAProvider } from './contexts/PWAContext';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
 import { LoginForm } from './components/auth/LoginForm';
 import { RegisterForm } from './components/auth/RegisterForm';
+import { EmailActionHandler } from './components/auth/EmailActionHandler';
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { DashboardHome } from './components/dashboard/DashboardHome';
 import { FacilitiesList } from './components/facilities/FacilitiesList';
@@ -132,6 +133,7 @@ export default function App() {
                           <EmailVerificationHandler />
                         </AuthLayout>
                       } />
+                      <Route path="/auth/action" element={<EmailActionHandler />} />
                       <Route path="/dashboard" element={
                         <PrivateRoute>
                           <DashboardLayout />
