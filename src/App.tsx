@@ -23,6 +23,8 @@ import { useUserRole } from './hooks/useUserRole';
 import { ImprintPage } from './components/legal/ImprintPage';
 import { PrivacyPage } from './components/legal/PrivacyPage';
 import { Footer } from './components/common/Footer';
+import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt';
+import { EmailVerificationHandler } from './components/auth/EmailVerificationHandler';
 
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading, needsTermsAcceptance, acceptTerms, declineTerms } = useAuth();
@@ -95,6 +97,16 @@ export default function App() {
                       <Route path="/register" element={
                         <AuthLayout>
                           <RegisterForm />
+                        </AuthLayout>
+                      } />
+                      <Route path="/verify-email" element={
+                        <AuthLayout>
+                          <EmailVerificationPrompt />
+                        </AuthLayout>
+                      } />
+                      <Route path="/verify" element={
+                        <AuthLayout>
+                          <EmailVerificationHandler />
                         </AuthLayout>
                       } />
                       <Route path="/dashboard" element={
