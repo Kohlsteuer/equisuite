@@ -299,7 +299,20 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       transition-colors duration-200
     `;
 
+    const getSlotStatus = () => {
+      if (!isWithinHours) return 'Geschlossen';
+      if (blockedTime) return 'Gesperrt';
+      if (!canBook) return bookingRestrictionMessage;
+      if (bookings.length >= facility.capacity) return `${bookings.length}/${facility.capacity} belegt`;
+      return 'Verfügbar';
+    };
+
     const handleSlotClick = () => {
+      if (blockedTime) {
+        onBlockedTimeSelect(blockedTime);
+        return;
+      }
+      
       // Always allow slot selection for viewing/managing bookings
       onTimeSlotSelect({
         start: slotStart,
@@ -316,7 +329,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         {view === 'week' ? (
           <div className="absolute inset-0 flex items-center justify-center p-1">
             <div className="text-center text-sm">
-              {bookings.length} / {facility.capacity}
+              {getSlotStatus()}
             </div>
           </div>
         ) : (
@@ -324,7 +337,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             {bookings.length > 0 ? (
               <div className="flex-1 flex flex-col p-2">
                 <div className="text-center mb-2">
-                  {bookings.length} / {facility.capacity} belegt
+                  {getSlotStatus()}
                 </div>
                 <div className="space-y-1 flex-1">
                   {bookings.map((booking) => (
@@ -360,7 +373,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
               </div>
             ) : (
               <div className="absolute inset-0 flex items-center justify-center">
-                Verfügbar
+                {getSlotStatus()}
               </div>
             )}
           </div>
@@ -389,15 +402,17 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return (
       <div className="grid grid-cols-[3rem_1fr] divide-x divide-gray-200 dark:divide-gray-700">
         <div>
-          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs">
+          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs border-b border-gray-200 dark:border-gray-700">
             Uhr
           </div>
           {timeSlots.map(({ hour, minute }) => (
-            <div
+            <div 
               key={`time-${hour}-${minute}`}
-              className="h-20 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
+              className="h-20 flex items-center justify-center"
             >
-              {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
+              <span className="text-gray-500 dark:text-gray-400 text-xs">
+                {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
+              </span>
             </div>
           ))}
         </div>
