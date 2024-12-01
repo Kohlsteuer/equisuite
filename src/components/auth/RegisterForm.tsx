@@ -3,7 +3,7 @@ import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../lib/firebase';
 import { Lock, Mail, User } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ThemeToggle } from './ThemeToggle';
 
 export const RegisterForm = () => {
@@ -15,6 +15,7 @@ export const RegisterForm = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
+  const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +55,6 @@ export const RegisterForm = () => {
           approved = settings?.autoApproveUsers || false;
         } catch (error) {
           console.error('Error checking settings:', error);
-          // Default to false if settings can't be read
           approved = false;
         }
       }
@@ -74,6 +74,16 @@ export const RegisterForm = () => {
       // Sign out until email is verified
       await auth.signOut();
       setVerificationSent(true);
+
+      // Store email and role in session storage for the verification prompt
+      sessionStorage.setItem('emailForVerification', email);
+      sessionStorage.setItem('roleForVerification', role);
+
+      // Navigate to verification prompt
+      navigate('/verify-email', { 
+        state: { email, role },
+        replace: true 
+      });
     } catch (err: any) {
       console.error('Registration error:', err);
       switch (err.code) {
@@ -110,15 +120,13 @@ export const RegisterForm = () => {
           Wir haben Ihnen eine E-Mail an <strong>{email}</strong> gesendet. 
           Bitte klicken Sie auf den Link in der E-Mail, um Ihre Registrierung abzuschließen.
         </p>
-        {role !== 'manager' ? (
+        {role === 'manager' ? (
           <span className="block mt-2 text-sm text-gray-600 dark:text-gray-400">
-            {role === 'rider' || role === 'co-rider' ? 
-              'Sie können sich nach der E-Mail-Bestätigung anmelden.' :
-              'Ein Administrator wird Ihr Konto überprüfen und freischalten.'}
+            Nach der E-Mail-Bestätigung wird Ihr Konto von einem Administrator freigeschaltet.
           </span>
         ) : (
           <span className="block mt-2 text-sm text-gray-600 dark:text-gray-400">
-            Ein Administrator wird Ihr Konto überprüfen und freischalten.
+            Sie können sich nach der E-Mail-Bestätigung anmelden.
           </span>
         )}
         <p className="text-sm text-gray-500 dark:text-gray-400 mt-4">
