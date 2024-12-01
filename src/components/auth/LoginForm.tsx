@@ -19,15 +19,13 @@ export const LoginForm = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
-
     setLoading(true);
     setError('');
 
     try {
       await signIn(formData.email, formData.password, formData.rememberMe);
       
-      const intendedPath = location.state?.from?.pathname || '/dashboard';
-      navigate(intendedPath, { replace: true });
+      navigate('/dashboard', { replace: true });
     } catch (err: any) {
       console.error('Login error:', err);
       
