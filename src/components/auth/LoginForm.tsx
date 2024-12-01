@@ -46,6 +46,8 @@ export const LoginForm = () => {
         default:
           if (err.message?.includes('must be approved')) {
             setError('Ihr Konto muss noch von einem Administrator freigeschaltet werden.');
+          } else if (err.message?.includes('email address')) {
+            setError('Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.');
           } else {
             setError(err.message || 'Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut.');
           }
