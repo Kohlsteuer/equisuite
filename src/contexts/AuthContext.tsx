@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { User, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserLocalPersistence } from 'firebase/auth';
+import { User, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserLocalPersistence, sendEmailVerification } from 'firebase/auth';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, initializeCollections, initializeNotifications } from '../lib/firebase';
 
@@ -11,6 +11,7 @@ interface AuthContextType {
   acceptTerms: () => Promise<void>;
   declineTerms: () => Promise<void>;
   signOut: () => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({ 
@@ -20,7 +21,8 @@ const AuthContext = createContext<AuthContextType>({
   needsTermsAcceptance: false,
   acceptTerms: async () => {},
   declineTerms: async () => {},
-  signOut: async () => {}
+  signOut: async () => {},
+  resendVerificationEmail: async () => {}
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -29,7 +31,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [needsTermsAcceptance, setNeedsTermsAcceptance] = useState(false);
 
   useEffect(() => {
-    // Set persistence to LOCAL by default
     setPersistence(auth, browserLocalPersistence).catch(console.error);
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -41,7 +42,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
-        // **Neuer Code: Benutzer-Token aktualisieren**
+        // Check email verification
+        if (!currentUser.emailVerified) {
+          await auth.signOut();
+          setUser(null);
+          setLoading(false);
+          throw new Error('Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.');
+        }
+
         await currentUser.reload();
 
         const userRef = doc(db, 'users', currentUser.uid);
@@ -58,7 +66,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Update last active timestamp
         await updateDoc(userRef, {
           lastActiveAt: serverTimestamp(),
-          lastLoginAt: userData.lastLoginAt || serverTimestamp()
+          lastLoginAt: userData.lastLoginAt || serverTimestamp(),
+          emailVerified: currentUser.emailVerified
         });
 
         // Special handling for managers
@@ -70,7 +79,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             throw new Error('Ihr Konto muss noch von einem Administrator freigeschaltet werden.');
           }
         } else if (!userData.approved) {
-          // Handle non-manager approval
           const settingsDoc = await getDoc(doc(db, 'settings', 'userPermissions'));
           const settings = settingsDoc.data();
           
@@ -114,12 +122,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = async (email: string, password: string, rememberMe: boolean) => {
     try {
-      // Always use LOCAL persistence for PWA
       await setPersistence(auth, browserLocalPersistence);
       
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
       
-      // **Neuer Code: Benutzer-Token aktualisieren nach dem Sign-In**
+      if (!currentUser.emailVerified) {
+        await auth.signOut();
+        throw new Error('Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.');
+      }
+
       await currentUser.reload();
 
       const userRef = doc(db, 'users', currentUser.uid);
@@ -151,7 +162,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await updateDoc(userRef, {
         lastLoginAt: serverTimestamp(),
         rememberMe,
-        lastActiveAt: serverTimestamp()
+        lastActiveAt: serverTimestamp(),
+        emailVerified: currentUser.emailVerified
       });
 
       if (!userData.termsAccepted) {
@@ -160,6 +172,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error) {
       throw error;
     }
+  };
+
+  const resendVerificationEmail = async () => {
+    if (!auth.currentUser) {
+      throw new Error('Kein Benutzer angemeldet');
+    }
+    await sendEmailVerification(auth.currentUser);
   };
 
   const handleSignOut = async () => {
@@ -224,7 +243,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       needsTermsAcceptance,
       acceptTerms,
       declineTerms,
-      signOut: handleSignOut
+      signOut: handleSignOut,
+      resendVerificationEmail
     }}>
       {!loading && children}
     </AuthContext.Provider>
