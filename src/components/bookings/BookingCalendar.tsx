@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   addDays,
   addWeeks,
@@ -61,8 +61,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const [blockedTimeModalOpen, setBlockedTimeModalOpen] = useState(false);
   const [selectedBlockedTime, setSelectedBlockedTime] = useState<BlockedTime | null>(null);
 
+  // Funktion zum Abrufen der Öffnungs- und Schließzeiten für ein bestimmtes Datum
   const getOpeningAndClosingTimes = (date: Date) => {
-    const dayOfWeek = (date.getDay() + 6) % 7;
+    const dayOfWeek = (date.getDay() + 6) % 7; // Umrechnung, falls Sonntag als 0 dargestellt wird
     const dayHours = facility.openingHours[dayOfWeek];
     if (dayHours.closed) return null;
 
@@ -76,6 +77,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       closeMinute: parseInt(closeMinuteStr, 10),
     };
   };
+
+  // Weitere Hilfsfunktionen ...
 
   const getEarliestOpeningTime = (dates: Date[]) => {
     let earliestTimeInMinutes = Infinity;
@@ -276,6 +279,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     setBlockedTimeModalOpen(true);
   };
 
+  // Funktion zum Rendern eines einzelnen Zeit-Slots
   const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
@@ -312,8 +316,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         onBlockedTimeSelect(blockedTime);
         return;
       }
-      
-      // Always allow slot selection for viewing/managing bookings
+
+      // Immer Slot-Auswahl zulassen, z.B. zum Anzeigen/Verwalten von Buchungen
       onTimeSlotSelect({
         start: slotStart,
         end: slotEnd,
@@ -382,6 +386,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
   };
 
+  // Funktion zum Rendern der Tagesansicht
   const renderDayView = () => {
     const times = getOpeningAndClosingTimes(selectedDate);
     if (!times) {
@@ -400,18 +405,18 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
 
     return (
-      <div className="grid grid-cols-[3rem_1fr] divide-x divide-gray-200 dark:divide-gray-700">
-        <div>
+      <div className="grid grid-cols-[3rem_1fr] divide-x divide-gray-200 dark:divide-gray-700 relative">
+        <div className="relative">
           <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs border-b border-gray-200 dark:border-gray-700">
             Uhr
           </div>
-          {timeSlots.map(({ hour, minute }) => (
+          {timeSlots.map(({ hour, minute }, index) => (
             <div
               key={`time-${hour}-${minute}`}
               className="absolute left-0 right-0 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
               style={{
-                top: `calc(3rem + ${visibleSlots.indexOf({ hour, minute }) * 5}rem)`,
-                height: '5rem'
+                top: `calc(3rem + ${index * 5}rem)`, // Verwendung des Index anstelle von visibleSlots
+                height: '5rem',
               }}
             >
               <span className="text-gray-500 dark:text-gray-400 text-xs">
@@ -437,6 +442,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
   };
 
+  // Funktion zum Rendern der Wochenansicht
   const renderWeekView = () => {
     const days = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i));
 
@@ -459,17 +465,23 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
 
     return (
-      <div className="grid grid-cols-[3rem_repeat(7,1fr)] divide-x divide-gray-200 dark:divide-gray-700">
-        <div>
+      <div className="grid grid-cols-[3rem_repeat(7,1fr)] divide-x divide-gray-200 dark:divide-gray-700 relative">
+        <div className="relative">
           <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs">
             Uhr
           </div>
-          {timeSlots.map(({ hour, minute }) => (
+          {timeSlots.map(({ hour, minute }, index) => (
             <div
               key={`time-${hour}-${minute}`}
-              className="h-16 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
+              className="absolute left-0 right-0 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
+              style={{
+                top: `calc(3rem + ${index * 4}rem)`, // Verwendung des Index anstelle von visibleSlots
+                height: '4rem',
+              }}
             >
-              {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
+              <span className="text-gray-500 dark:text-gray-400 text-xs">
+                {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
+              </span>
             </div>
           ))}
         </div>
@@ -494,6 +506,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   return (
     <div className="w-full">
+      {/* Kopfbereich mit Navigationsbuttons */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center space-x-2">
           <button
@@ -515,12 +528,15 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
+        {/* Optional: Hier könnten zusätzliche Steuerungselemente hinzugefügt werden */}
       </div>
 
-      <div className="w-full overflow-x-auto">
+      {/* Kalenderansicht */}
+      <div className="w-full overflow-x-auto relative">
         {view === 'week' ? renderWeekView() : renderDayView()}
       </div>
 
+      {/* Modal für gesperrte Zeiten */}
       <BlockedTimeModal
         isOpen={blockedTimeModalOpen}
         onClose={() => setBlockedTimeModalOpen(false)}
