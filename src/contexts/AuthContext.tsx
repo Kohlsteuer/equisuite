@@ -31,7 +31,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [needsTermsAcceptance, setNeedsTermsAcceptance] = useState(false);
 
   useEffect(() => {
-    setPersistence(auth, browserLocalPersistence).catch(console.error);
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       try {
         if (!currentUser) {
@@ -119,6 +118,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = async (email: string, password: string, rememberMe: boolean) => {
     try {
+      // Set persistence based on rememberMe
+      await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
+      
       const { user: currentUser } = await signInWithEmailAndPassword(auth, email, password);
 
       if (!currentUser.emailVerified) {
@@ -154,7 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Update login timestamp and remember me preference
       await updateDoc(userRef, {
         lastLoginAt: serverTimestamp(),
-        rememberMe,
+        rememberMe: rememberMe,
         lastActiveAt: serverTimestamp()
       });
 
