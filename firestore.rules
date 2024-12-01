@@ -1,93 +1,61 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // -------------------------
-    // Hilfsfunktionen
-    // -------------------------
-
-    /**
-     * Überprüft, ob der Benutzer authentifiziert ist.
-     */
+    
+    // Funktion zur Überprüfung, ob der Benutzer authentifiziert und E-Mail verifiziert ist
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email_verified == true;
     }
     
-    /**
-     * Holt die Benutzerdaten des authentifizierten Benutzers.
-     */
+    // Funktion zur Abfrage des Benutzerprofils
     function getUser() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
     
-    /**
-     * Überprüft, ob der Benutzer genehmigt ist und die Nutzungsbedingungen akzeptiert hat.
-     */
+    // Funktion zur Überprüfung, ob der Benutzer genehmigt ist und die Nutzungsbedingungen akzeptiert hat
     function isApproved() {
-      let user = getUser();
-      return isAuthenticated() && user != null && user.approved == true && user.termsAccepted == true;
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUser().approved == true &&
+        getUser().termsAccepted == true;
     }
     
-    /**
-     * Überprüft, ob der Benutzer ein Manager ist.
-     */
+    // Funktion zur Überprüfung, ob der Benutzer ein Manager ist
     function isManager() {
-      let user = getUser();
-      return isAuthenticated() && user != null && user.role == 'manager' && user.approved == true && user.termsAccepted == true;
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUser().role == 'manager' &&
+        getUser().approved == true &&
+        getUser().termsAccepted == true;
     }
 
-    /**
-     * Überprüft, ob der authentifizierte Benutzer der Besitzer eines bestimmten Pferdes ist.
-     * @param {string} horseId - Die ID des Pferdes.
-     */
+    // Funktion zur Überprüfung, ob ein Buchungsbeginn bereits gestartet ist
+    function isBookingStarted(booking) {
+      return request.time > booking.startTime;
+    }
+
+    // Funktion zur Überprüfung, ob der Benutzer der Besitzer eines Pferdes ist
     function isHorseOwner(horseId) {
       let horse = get(/databases/$(database)/documents/horses/$(horseId)).data;
-      return horse != null && horse.owner != null && horse.owner.id == request.auth.uid;
+      return horse.owner.id == request.auth.uid;
     }
 
-    /**
-     * Überprüft, ob der authentifizierte Benutzer Zugriff auf ein bestimmtes Pferd hat (als Co-Rider).
-     * @param {string} horseId - Die ID des Pferdes.
-     */
+    // Funktion zur Überprüfung, ob der Benutzer Zugriff auf ein Pferd hat (z.B. als genehmigter Mitreiter)
     function hasHorseAccess(horseId) {
       let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
-      return horseData != null && 
-             horseData.coRiders != null && 
-             horseData.coRiders[request.auth.uid] != null && 
-             horseData.coRiders[request.auth.uid].status == 'approved';
+      let isApprovedCoRider = horseData.coRiders != null && 
+                                 horseData.coRiders[request.auth.uid] != null && 
+                                 horseData.coRiders[request.auth.uid].status == 'approved';
+      return isApprovedCoRider;
     }
 
-    /**
-     * Validiert die Co-Rider-Daten.
-     * @param {map} data - Die Daten, die validiert werden sollen.
-     */
-    function validateCoRiders(data) {
-      return !(data.coRiders is map) || (
-        data.coRiders.keys().size() <= 2 &&
-        // Firestore unterstützt keine Schleifen oder Lambda-Funktionen,
-        // daher wird hier nur die Anzahl der Co-Rider überprüft.
-        // Weitere Validierungen müssen clientseitig erfolgen.
-        true
-      );
-    }
-
-    // -------------------------
-    // Sammlungsspezifische Regeln
-    // -------------------------
-
-    /**
-     * Regeln für die Sammlung 'notifications'.
-     */
+    // Sicherheitsregeln für die Notifications-Sammlung
     match /notifications/{notificationId} {
-      // Lesen erlaubt, wenn der Benutzer authentifiziert ist und entweder der Empfänger oder ein Manager ist.
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
       
-      // Erstellen erlaubt für Manager oder für Benutzer, die eine Benachrichtigung für sich selbst erstellen.
-      allow create: if isManager() || request.resource.data.recipientId == request.auth.uid;
+      allow create: if isAuthenticated();
       
-      // Aktualisieren erlaubt, wenn der Benutzer authentifiziert ist und entweder der Empfänger oder ein Manager ist.
-      // Zudem dürfen nur das Feld 'readAt' geändert werden, es sei denn, der Benutzer ist ein Manager.
       allow update: if isAuthenticated() && (
         resource.data.recipientId == request.auth.uid ||
         isManager()
@@ -96,86 +64,55 @@ service cloud.firestore {
         isManager()
       );
       
-      // Löschen erlaubt nur für Manager.
       allow delete: if isManager();
     }
 
-    /**
-     * Regeln für die Sammlung 'settings/features'.
-     */
+    // Sicherheitsregeln für die Settings-Sammlung
     match /settings/features {
-      // Lesen erlaubt nur für authentifizierte Benutzer.
-      allow read: if isAuthenticated();
-      
-      // Schreiben erlaubt nur für Manager.
-      allow write: if isManager();
-    }
-
-    /**
-     * Regeln für die Sammlung 'settings'.
-     */
-    match /settings/{settingId} {
-      // Lesen erlaubt nur für authentifizierte Benutzer.
-      allow read: if isAuthenticated();
-      
-      // Schreiben erlaubt nur für Manager.
-      allow write: if isManager();
-    }
-
-    /**
-     * Regeln für die Sammlung 'news'.
-     */
-    match /news/{newsId} {
-      // Lesen erlaubt nur für authentifizierte Benutzer.
-      allow read: if isAuthenticated();
-      
-      // Erstellen, Aktualisieren und Löschen erlaubt nur für Manager.
-      allow create, update, delete: if isManager();
-    }
-
-    /**
-     * Regeln für die Sammlung 'users'.
-     */
-    match /users/{userId} {
-      // Lesen erlaubt nur für authentifizierte Benutzer.
-      allow read: if isAuthenticated();
-      
-      // Erstellen erlaubt nur, wenn der Benutzer authentifiziert ist und die Dokument-ID mit der eigenen UID übereinstimmt.
-      allow create: if isAuthenticated() && request.resource.id == request.auth.uid;
-      
-      // Aktualisieren erlaubt für Manager oder den Benutzer selbst.
-      allow update: if isManager() || (isAuthenticated() && request.auth.uid == userId);
-      
-      // Löschen erlaubt nur für Manager.
-      allow delete: if isManager();
-    }
-
-    /**
-     * Regeln für die Sammlung 'facilities'.
-     */
-    match /facilities/{facilityId} {
-      // Lesen erlaubt nur für authentifizierte Benutzer.
-      allow read: if isAuthenticated();
-      
-      // Schreiben erlaubt nur für Manager.
+      allow read: if true;
       allow write: if isManager();
     }
     
-    /**
-     * Regeln für die Sammlung 'bookings'.
-     */
+    match /settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
+    }
+    
+    // Sicherheitsregeln für die News-Sammlung
+    match /news/{newsId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isManager();
+    }
+
+    // Sicherheitsregeln für die Users-Sammlung
+    match /users/{userId} {
+      // Erlaubt das Erstellen des eigenen Benutzerprofils, auch wenn die E-Mail nicht verifiziert ist
+      allow create: if request.auth != null && request.auth.uid == userId;
+      
+      // Erlaubt das Lesen des eigenen Benutzerprofils oder als Manager
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isManager());
+      
+      // Erlaubt das Aktualisieren des eigenen Benutzerprofils oder als Manager
+      allow update: if isManager() || (isAuthenticated() && request.auth.uid == userId);
+      
+      // Erlaubt das Löschen des Benutzerprofils nur als Manager
+      allow delete: if isManager();
+    }
+
+    // Sicherheitsregeln für die Facilities-Sammlung
+    match /facilities/{facilityId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
+    }
+    
+    // Sicherheitsregeln für die Bookings-Sammlung
     match /bookings/{bookingId} {
-      // Lesen erlaubt nur für authentifizierte Benutzer.
       allow read: if isAuthenticated();
       
-      // Erstellen erlaubt, wenn der Benutzer authentifiziert ist, Zugriff auf das Pferd hat oder ein Manager ist,
-      // und die referenzierte Einrichtung existiert.
       allow create: if isAuthenticated() && 
         (hasHorseAccess(request.resource.data.horseId) || isHorseOwner(request.resource.data.horseId) || isManager()) &&
         exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
       
-      // Aktualisieren und Löschen erlaubt, wenn der Benutzer authentifiziert ist und entweder ein Manager,
-      // der Besitzer der Buchung, der Besitzer des Pferdes oder ein zugelassener Co-Rider ist.
       allow update, delete: if isAuthenticated() && (
         isManager() || 
         resource.data.userId == request.auth.uid ||
@@ -184,58 +121,33 @@ service cloud.firestore {
       );
     }
     
-    /**
-     * Regeln für die Sammlung 'horses'.
-     */
+    // Sicherheitsregeln für die Horses-Sammlung
     match /horses/{horseId} {
-      // Lesen erlaubt nur für authentifizierte Benutzer.
       allow read: if isAuthenticated();
-    
-      // Erstellen erlaubt, wenn der Benutzer genehmigt ist,
-      // die Co-Rider-Daten valide sind und der Besitzer korrekt gesetzt ist.
-      allow create: if isApproved() && 
-                    validateCoRiders(request.resource.data) &&
-                    request.resource.data.owner.id == request.auth.uid;
-    
-      // Aktualisieren erlaubt, wenn der Benutzer authentifiziert ist und entweder:
-      // - Besitzer des Pferdes
-      // - Manager
-      // - Nur das Feld 'coRiders' unter bestimmten Bedingungen ändert
+      
+      // Erlaubt das Erstellen eines Pferdes nur für genehmigte Benutzer
+      allow create: if isApproved();
+      
       allow update: if isAuthenticated() && (
-        isHorseOwner(horseId) ||
+        resource.data.owner.id == request.auth.uid ||
         isManager() ||
         (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coRiders']) &&
-          (
-            !('coRiders' in resource.data) ||
+          (!('coRiders' in resource.data) ||
             !resource.data.coRiders.keys().hasAll([request.auth.uid]) ||
-            isHorseOwner(horseId) ||
-            isManager()
+            (
+              resource.data.owner.id == request.auth.uid ||
+              isManager()
+            )
           )
         )
-      ) && validateCoRiders(request.resource.data);
-    
-      // Löschen erlaubt, wenn der Benutzer genehmigt ist und entweder:
-      // - Besitzer des Pferdes
-      // - Manager
+      );
+      
       allow delete: if isApproved() && (
-        isHorseOwner(horseId) ||
+        resource.data.owner.id == request.auth.uid || 
         isManager()
       );
     }
 
-    // -------------------------
-    // Weitere Sammlungsspezifische Regeln
-    // -------------------------
-    // Falls du weitere Sammlungen hast, füge hier entsprechende Regeln hinzu.
-    // Beispiel:
-    /*
-    match /deineSammlung/{documentId} {
-      allow read: if ...;
-      allow create: if ...;
-      allow update: if ...;
-      allow delete: if ...;
-    }
-    */
   }
 }
