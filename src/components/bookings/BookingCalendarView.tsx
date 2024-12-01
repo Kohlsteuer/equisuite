@@ -28,7 +28,9 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ start: Date; end: Date } | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
-  const [error, setError] = useState<{ title: string; message: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false);
+  const [success, setSuccess] = useState<string | null>(null);
   const [bookings, setBookings] = useState<any[]>([]);
   const [view, setView] = useState<'day' | 'week'>('day');
   const [isMobile, setIsMobile] = useState(false);
@@ -249,10 +251,46 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       }
     } catch (error: any) {
       console.error('Error creating booking:', error);
-      setError({
-        title: 'Fehler bei der Buchung',
-        message: error.message || 'Die Buchung konnte nicht erstellt werden.'
+      setError(error.message || 'Die Buchung konnte nicht erstellt werden.');
+    }
+  };
+
+  const handleJoinWaitlist = async (horseId: string) => {
+    if (!selectedTimeSlot || !facility || !user) return;
+
+    setIsWaitlistModalOpen(false);
+
+    try {
+      // Create waitlist entry in Firestore
+      await addDoc(collection(db, 'waitlist'), {
+        facilityId,
+        horseId,
+        userId: user.uid,
+        startTime: Timestamp.fromDate(selectedTimeSlot.start),
+        endTime: Timestamp.fromDate(selectedTimeSlot.end),
+        createdAt: Timestamp.now(),
+        status: 'pending'
       });
+
+      setSuccess('Sie wurden erfolgreich auf die Warteliste gesetzt.');
+      setSelectedTimeSlot(null);
+      setIsBookingModalOpen(false);
+      setIsWaitlistModalOpen(false);
+
+      // Notify facility owner
+      await createNotification({
+        recipientId: facility.ownerId,
+        priority: 'medium',
+        metadata: {
+          type: 'WAITLIST_ENTRY',
+          facilityName: facility.name,
+          startTime: selectedTimeSlot.start
+        }
+      });
+    } catch (error) {
+      console.error('Error joining waitlist:', error);
+      setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
+      setIsWaitlistModalOpen(false);
     }
   };
 
@@ -277,10 +315,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       });
     } catch (error: any) {
       console.error('Error confirming booking:', error);
-      setError({
-        title: 'Fehler bei der Bestätigung',
-        message: error.message || 'Die Buchung konnte nicht bestätigt werden.'
-      });
+      setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
     }
   };
 
@@ -299,10 +334,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       console.log('Cancel permission check result:', hasPermission);
 
       if (!hasPermission) {
-        setError({
-          title: 'Keine Berechtigung',
-          message: 'Sie haben keine Berechtigung, diese Buchung zu stornieren.'
-        });
+        setError('Sie haben keine Berechtigung, diese Buchung zu stornieren.');
         return;
       }
 
@@ -321,16 +353,14 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       });
     } catch (error: any) {
       console.error('Error canceling booking:', error);
-      setError({
-        title: 'Fehler beim Stornieren',
-        message: error.message || 'Die Buchung konnte nicht storniert werden.'
-      });
+      setError(error.message || 'Die Buchung konnte nicht storniert werden.');
     }
   };
 
   const handleTimeSlotSelect = (slot: { start: Date; end: Date } | null) => {
     setSelectedTimeSlot(slot);
     if (slot) {
+      // Get bookings for the selected slot
       const slotBookings = bookings.filter(booking => {
         const bookingHour = booking.startTime.getHours();
         const bookingMinute = booking.startTime.getMinutes();
@@ -342,6 +372,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
                booking.startTime.toDateString() === slot.start.toDateString();
       });
       setSelectedSlotBookings(slotBookings);
+      // Always open modal, even for full slots
       setIsBookingModalOpen(true);
     }
   };
@@ -360,6 +391,18 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         </button>
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{facility.name}</h2>
       </div>
+
+      {error && (
+        <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4">
+          <p className="text-sm text-red-700 dark:text-red-200">{error}</p>
+        </div>
+      )}
+
+      {success && (
+        <div className="rounded-md bg-green-50 dark:bg-green-900/50 p-4">
+          <p className="text-sm text-green-700 dark:text-green-200">{success}</p>
+        </div>
+      )}
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
@@ -432,8 +475,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       <ErrorModal
         isOpen={!!error}
         onClose={() => setError(null)}
-        title={error?.title || 'Fehler'}
-        message={error?.message || 'Ein unerwarteter Fehler ist aufgetreten.'}
+        title={error ? 'Fehler' : 'Erfolg'}
+        message={error || success || 'Ein unerwarteter Fehler ist aufgetreten.'}
       />
     </div>
   );
