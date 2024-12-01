@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth, db } from '../../lib/firebase';
-import { applyActionCode, onAuthStateChanged } from 'firebase/auth';
-import { doc, updateDoc } from 'firebase/firestore';
+import { applyActionCode, onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, updateDoc, getDoc } from 'firebase/firestore';
 
 export const EmailVerificationHandler: React.FC = () => {
   const navigate = useNavigate();
@@ -13,6 +13,57 @@ export const EmailVerificationHandler: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [oobCode, setOobCode] = useState<string | null>(null);
   const [codeApplied, setCodeApplied] = useState<boolean>(false);
+
+  const handleEmailVerification = async (code: string, user: any = null) => {
+    try {
+      await applyActionCode(auth, code);
+      
+      if (user) {
+        const userRef = doc(db, 'users', user.uid);
+        const userDoc = await getDoc(userRef);
+        const userData = userDoc.data();
+        
+        if (!userData) {
+          throw new Error('Benutzerdaten nicht gefunden');
+        }
+
+        if (userData.role !== 'manager') {
+          const settingsDoc = await getDoc(doc(db, 'settings', 'userPermissions'));
+          const settings = settingsDoc.data();
+          
+          const updateData: any = {
+            emailVerified: true,
+            updatedAt: new Date(),
+            approved: settings?.autoApproveUsers === true
+          };
+
+          if (settings?.autoApproveUsers) {
+            updateData.approvedAt = new Date();
+          }
+
+          await updateDoc(userRef, updateData);
+        } else {
+          await updateDoc(userRef, {
+            emailVerified: true,
+            updatedAt: new Date(),
+            approved: false // Managers always need manual approval
+          });
+        }
+        
+        await signOut(auth);
+      }
+      
+      setMessage('Ihre E-Mail wurde erfolgreich verifiziert. Sie können sich jetzt anmelden.');
+      setCodeApplied(true);
+      setTimeout(() => navigate('/'), 3000);
+      
+    } catch (err) {
+      console.error('Fehler bei der E-Mail-Verifizierung:', err);
+      setError('Es gab ein Problem bei der Verifizierung Ihrer E-Mail. Bitte versuchen Sie es erneut.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -28,32 +79,9 @@ export const EmailVerificationHandler: React.FC = () => {
     // Listen for auth state changes
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
-        try {
-          // Wenden Sie den Verifizierungscode an
-          await applyActionCode(auth, code);
-          
-          // Benutzerobjekt neu laden, um den aktuellen Status zu erhalten
-          await user.reload();
-
-          if (user.emailVerified) {
-            setMessage('Ihre E-Mail wurde erfolgreich verifiziert. Sie können sich jetzt anmelden.');
-
-            setCodeApplied(true);
-
-            // Weiterleitung nach 5 Sekunden
-            setTimeout(() => navigate('/'), 5000);
-          } else {
-            setError('E-Mail-Verifizierung fehlgeschlagen. Bitte versuchen Sie es erneut.');
-          }
-        } catch (err: any) {
-          console.error('Fehler bei der E-Mail-Verifizierung:', err);
-          setError('Es gab ein Problem bei der Verifizierung Ihrer E-Mail. Bitte versuchen Sie es erneut.');
-        } finally {
-          setLoading(false);
-        }
+        await handleEmailVerification(code, user);
       } else {
-        // Benutzer ist nicht angemeldet, leiten Sie zur Anmeldeseite weiter mit oobCode
-        navigate(`/?oobCode=${encodeURIComponent(code)}`);
+        await handleEmailVerification(code);
       }
     });
 
