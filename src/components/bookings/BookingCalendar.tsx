@@ -406,14 +406,14 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             Uhr
           </div>
           {timeSlots.map(({ hour, minute }) => (
-            <div 
+            <div
               key={`time-${hour}-${minute}`}
               className="absolute left-0 right-0 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs"
               style={{
                 top: `calc(3rem + ${visibleSlots.indexOf({ hour, minute }) * 5}rem)`,
                 height: '5rem'
               }}
-              >
+            >
               <span className="text-gray-500 dark:text-gray-400 text-xs">
                 {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
               </span>
