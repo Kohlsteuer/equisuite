@@ -1,7 +1,7 @@
 {
-  "name": "Stallmanagement",
-  "short_name": "Stall",
-  "description": "Stallmanagement-Software für Reitanlagen",
+  "name": "Equisuite",
+  "short_name": "Equisuite",
+  "description": "Equisuite - Software für Reitanlagen",
   "start_url": "/?mode=pwa",
   "id": "/?mode=pwa",
   "display": "standalone",
