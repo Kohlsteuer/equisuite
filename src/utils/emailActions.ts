@@ -12,22 +12,18 @@ export async function handleEmailAction(
   mode: string | null
 ): Promise<EmailActionState> {
   try {
-    // Verify the action code first
-    const info = await checkActionCode(auth, actionCode);
-
     switch (mode) {
       case 'resetPassword':
         // Verify the password reset code
         await verifyPasswordResetCode(auth, actionCode);
-        
-        // Show password reset UI
         return {
-          status: 'success',
+          status: 'resetPassword',
           mode: 'resetPassword',
-          message: 'Ihr Passwort wurde erfolgreich zurückgesetzt.'
+          message: 'Bitte legen Sie ein neues Passwort fest.'
         };
 
       case 'recoverEmail':
+        const info = await checkActionCode(auth, actionCode);
         // Restore the user's email
         await applyActionCode(auth, actionCode);
         return {
