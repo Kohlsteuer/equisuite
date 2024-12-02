@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 export const ImprintPage = () => {
   return (
-    <div className="py-12">
+    <div className="py-12 dark:bg-gray-900">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-white dark:bg-gray-800 shadow rounded-lg p-6">
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Impressum</h1>
