@@ -11,6 +11,10 @@ interface News {
   content: string;
   createdAt: Date;
   updatedAt?: Date;
+  author: {
+    id: string;
+    name: string;
+  };
   important?: boolean;
   pinned?: boolean;
 }
@@ -41,8 +45,12 @@ export const NewsModal: React.FC<NewsModalProps> = ({
         <div className="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
           <div>
             <p>
-              {format(news.createdAt, 'PPP', { locale: de })}
-             
+              {format(news.createdAt, 'PPP', { locale: de })} von {news.author.name}
+              {news.updatedAt && (
+                <span className="ml-2 text-gray-400 dark:text-gray-500">
+                  (Bearbeitet am {format(news.updatedAt, 'PPP', { locale: de })})
+                </span>
+              )}
             </p>
           </div>
           <div className="flex items-center space-x-2">
