@@ -32,6 +32,26 @@ interface HorseModalProps {
   horse?: Horse | null;
 }
 
+interface FormData {
+  name: string;
+  breed: string;
+  gender: 'mare' | 'stallion' | 'gelding';
+  dateOfBirth: string;
+  notes: string;
+  owner: {
+    id: string;
+    email: string;
+  };
+  coRiders: {
+    [key: string]: {
+      id: string;
+      email: string;
+      name?: string;
+      status: 'pending' | 'approved' | 'denied';
+    };
+  };
+}
+
 // Liste der Pferderassen
 const horseBreeds = [
   { value: 'Arabisches Vollblut', label: 'Arabisches Vollblut' },
@@ -55,16 +75,17 @@ export const HorseModal: React.FC<HorseModalProps> = ({
   horse,
 }) => {
   const { user } = useAuth();
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<FormData>({
     name: '',
     breed: '',
-    gender: 'gelding' as const,
+    gender: 'gelding',
     dateOfBirth: '',
     notes: '',
     owner: { id: '', email: '' },
     coRiders: {},
   });
   const [isCustomBreed, setIsCustomBreed] = useState(false);
+  const [error, setError] = useState<string | null>(null); // Fehlerzustand hinzugefügt
 
   useEffect(() => {
     if (horse) {
@@ -90,6 +111,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       });
       setIsCustomBreed(false);
     }
+    setError(null); // Fehler zurücksetzen beim Laden eines neuen Pferdes
   }, [horse]);
 
   const handleCoRiderAction = async (
@@ -118,12 +140,20 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       }
     } catch (error) {
       console.error('Error managing co-rider:', error);
+      setError('Beim Verwalten der Reitbeteiligung ist ein Fehler aufgetreten.');
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(formData);
+    try {
+      // Hier kannst du zusätzliche Validierungen hinzufügen
+      onSave(formData);
+      onClose();
+    } catch (err) {
+      console.error('Error saving horse:', err);
+      setError('Beim Speichern des Pferdes ist ein Fehler aufgetreten.');
+    }
   };
 
   const activeCoRiders = Object.entries(formData.coRiders || {}).filter(
@@ -166,7 +196,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
             <input
               type="text"
               value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
               className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
               required
             />
@@ -177,13 +207,13 @@ export const HorseModal: React.FC<HorseModalProps> = ({
             {!isCustomBreed ? (
               <Select
                 options={horseBreeds}
-                defaultValue={horse ? { value: horse.breed, label: horse.breed } : undefined}
+                value={horseBreeds.find((breed) => breed.value === formData.breed) || null}
                 onChange={(selectedOption) => {
                   if (selectedOption?.value === 'Andere') {
                     setIsCustomBreed(true);
-                    setFormData({ ...formData, breed: '' });
+                    setFormData((prev) => ({ ...prev, breed: '' }));
                   } else if (selectedOption) {
-                    setFormData({ ...formData, breed: selectedOption.value });
+                    setFormData((prev) => ({ ...prev, breed: selectedOption.value }));
                   }
                 }}
                 placeholder="Wählen Sie eine Rasse..."
@@ -194,7 +224,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
                 <input
                   type="text"
                   value={formData.breed}
-                  onChange={(e) => setFormData({ ...formData, breed: e.target.value })}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, breed: e.target.value }))}
                   placeholder="Individuelle Rasse eingeben"
                   className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
                   required
@@ -215,7 +245,10 @@ export const HorseModal: React.FC<HorseModalProps> = ({
             <select
               value={formData.gender}
               onChange={(e) =>
-                setFormData({ ...formData, gender: e.target.value as 'mare' | 'stallion' | 'gelding' })
+                setFormData((prev) => ({
+                  ...prev,
+                  gender: e.target.value as 'mare' | 'stallion' | 'gelding',
+                }))
               }
               className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
               required
@@ -231,7 +264,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
             <input
               type="date"
               value={formData.dateOfBirth}
-                            onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, dateOfBirth: e.target.value }))}
               className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
             />
           </div>
@@ -240,7 +273,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Notizen</label>
             <textarea
               value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, notes: e.target.value }))}
               rows={3}
               className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
             />
@@ -322,4 +355,3 @@ export const HorseModal: React.FC<HorseModalProps> = ({
     </Modal>
   );
 };
-              
