@@ -42,11 +42,7 @@ export const NewsModal: React.FC<NewsModalProps> = ({
           <div>
             <p>
               {format(news.createdAt, 'PPP', { locale: de })}
-              {news.updatedAt && (
-                <span className="ml-2 text-gray-400 dark:text-gray-500">
-                  (Bearbeitet am {format(news.updatedAt, 'PPP', { locale: de })})
-                </span>
-              )}
+             
             </p>
           </div>
           <div className="flex items-center space-x-2">
