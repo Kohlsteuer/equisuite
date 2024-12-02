@@ -11,10 +11,6 @@ interface News {
   content: string;
   createdAt: Date;
   updatedAt?: Date;
-  author: {
-    id: string;
-    name: string;
-  };
   important?: boolean;
   pinned?: boolean;
 }
