@@ -51,7 +51,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
             {canInstall && !isStandalone && (
               <button
                 onClick={installApp}
-                className="inline-flex items-center px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                className="block sm:hidden px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
               >
                 <Download className="h-5 w-5 sm:mr-2" />
                 <span className="hidden sm:inline">App installieren</span>
