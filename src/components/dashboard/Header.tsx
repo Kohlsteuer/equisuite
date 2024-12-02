@@ -75,7 +75,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   href="https://www.paypal.com/donate/?hosted_button_id=JKX4EXHPXZETW"
   target="_blank"
   rel="noopener noreferrer"
-  className="flex items-center justify-center px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+  className="block sm:hidden px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
   title="Trinkgeld geben"
 >
   <span className="sm:hidden">$</span> {/* Zeigt nur das Icon auf Mobilgeräten */}
