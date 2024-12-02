@@ -33,7 +33,7 @@ export const BlockedTimeModal: React.FC<BlockedTimeModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-50 overflow-hidden">
-      <div className="fixed inset-0 bg-gray-500 bg-opacity-75 flex items-center justify-center p-4 z-50">
+      <div className="fixed inset-0 flex items-center justify-center p-4 z-50">
         <div className="h-full sm:h-auto w-full sm:max-w-md bg-white dark:bg-gray-800 sm:rounded-lg flex flex-col">
           <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-gray-200 dark:border-gray-700">
             <h3 className="text-lg font-medium text-gray-900 dark:text-white">Sperrzeit Details</h3>
