@@ -17,7 +17,7 @@ export const ErrorModal: React.FC<ErrorModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-gray-500 dark:bg-gray-500 bg-opacity-75 flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 bg-gray-500 bg-opacity-75 flex items-center justify-center p-4 z-50">
       <div className="bg-white dark:bg-gray-800 rounded-lg max-w-md w-full">
         <div className="flex justify-between items-center p-4 border-b border-red-100 dark:border-red-900 bg-red-50 dark:bg-red-900/50 rounded-t-lg">
           <div className="flex items-center space-x-2">
