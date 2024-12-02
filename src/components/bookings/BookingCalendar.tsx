@@ -410,7 +410,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           <div
             key={`slot-${hour}-${minute}`}
             className="flex items-center border-b border-gray-200 dark:border-gray-700 relative"
-            style={{ height: '5rem' }} // Stelle sicher, dass die Höhe dynamisch angepasst wird, falls nötig
+            style={{ height: '100%' }} // Stelle sicher, dass die Höhe dynamisch angepasst wird, falls nötig
           >
             {/* Zeitlabel */}
             <div className="w-16 flex-shrink-0 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs font-medium">
