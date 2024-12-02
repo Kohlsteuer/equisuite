@@ -72,13 +72,13 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
 
 {/* Externer Link-Button */}
   <a
-    href="https://www.example.com"
+    href="https://www.paypal.com/donate/?hosted_button_id=JKX4EXHPXZETW"
     target="_blank"
     rel="noopener noreferrer"
     className="px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-    title="Externer Link"
+    title="Trinkgeld geben"
   >
-    Externer Link
+    Trinkgeld
   </a>
             
             <div className="hidden sm:flex items-center">
