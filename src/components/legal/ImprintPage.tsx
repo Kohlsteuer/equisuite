@@ -1,4 +1,4 @@
-import React from 'react';
+qimport React from 'react';
 import { Link } from 'react-router-dom';
 
 export const ImprintPage = () => {
@@ -11,22 +11,20 @@ export const ImprintPage = () => {
           <div className="prose dark:prose-invert max-w-none">
             <h2>Angaben gemäß § 5 TMG</h2>
             <p>
-              Stallmanagement Keultjes<br />
-              [Straße Nr.]<br />
-              [PLZ] [Ort]
+              Equisuite<br />
+              Michael Keultjes<br />
+              
             </p>
 
             <h2>Kontakt</h2>
             <p>
-              Telefon: [Telefonnummer]<br />
-              E-Mail: [E-Mail-Adresse]
+              
+              E-Mail: info@equisuite.de
             </p>
 
             <h2>Verantwortlich für den Inhalt nach § 55 Abs. 2 RStV</h2>
             <p>
-              [Name]<br />
-              [Straße Nr.]<br />
-              [PLZ] [Ort]
+              Michael Keultjes
             </p>
 
             <h2>Streitschlichtung</h2>
