@@ -70,13 +70,24 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
               )}
             </button>
 
+{/* Externer Link-Button */}
+  <a
+    href="https://www.example.com"
+    target="_blank"
+    rel="noopener noreferrer"
+    className="px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+    title="Externer Link"
+  >
+    Externer Link
+  </a>
+            
             <div className="hidden sm:flex items-center">
               <User className="h-5 w-5 text-gray-500 dark:text-gray-400" />
               <span className="ml-2 text-sm font-medium text-gray-700 dark:text-gray-300 truncate max-w-[150px]">
                 {userData?.name || user?.email}
               </span>
             </div>
-
+            
             <button
               onClick={handleSignOut}
               className="inline-flex items-center text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
