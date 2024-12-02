@@ -47,16 +47,6 @@ export const PrivacyPage = () => {
               Daten vertraulich und entsprechend der gesetzlichen Datenschutzvorschriften sowie dieser Datenschutzerklärung.
             </p>
 
-            <h3>Hinweis zur verantwortlichen Stelle</h3>
-            <p>
-              Die verantwortliche Stelle für die Datenverarbeitung auf dieser Website ist:<br />
-              [Name]<br />
-              [Straße Nr.]<br />
-              [PLZ] [Ort]<br />
-              Telefon: [Telefonnummer]<br />
-              E-Mail: [E-Mail-Adresse]
-            </p>
-
             <h2>3. Datenerfassung auf dieser Website</h2>
             <h3>Cookies</h3>
             <p>
