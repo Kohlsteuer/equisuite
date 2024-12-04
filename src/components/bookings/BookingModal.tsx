@@ -1,12 +1,12 @@
 // src/components/bookings/BookingModal.tsx
+
 import React, { useState, useEffect } from 'react';
-import { collection, query, getDocs, addDoc } from 'firebase/firestore';
+import { collection, query, getDocs, addDoc, Timestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
 import { WaitlistModal } from './WaitlistModal';
 import { createNotification } from '../../utils/notifications';
-import { Timestamp } from 'firebase/firestore';
 
 interface Horse {
   id: string;
