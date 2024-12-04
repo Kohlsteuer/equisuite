@@ -1,33 +1,20 @@
-// src/components/BookingCalendarView.tsx
-
 import React, { useState, useEffect } from 'react';
-import { collection, query, onSnapshot, addDoc, deleteDoc, doc, getDoc, updateDoc, Timestamp, orderBy, where, limit, getDocs } from 'firebase/firestore';
+import { collection, query, onSnapshot, addDoc, deleteDoc, doc, getDoc, updateDoc, Timestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
 import { useHorseAccess } from '../../hooks/useHorseAccess';
 import { validateBooking } from '../../utils/bookingValidation';
 import { createNotification } from '../../utils/notifications';
-import BookingCalendar from './BookingCalendar';
-import BookingModal from './BookingModal';
-import ErrorModal from '../common/ErrorModal';
-import BlockedTimeModal from './BlockedTimeModal';
+import { BookingCalendar } from './BookingCalendar';
+import { BookingModal } from './BookingModal';
+import { ErrorModal } from '../common/ErrorModal';
+import { BlockedTimeModal } from './BlockedTimeModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
 
 interface BookingCalendarViewProps {
   facilityId: string;
   onBack: () => void;
-}
-
-interface WaitlistEntry {
-  id: string;
-  facilityId: string;
-  bookingSlotId: string;
-  userId: string;
-  createdAt: Timestamp;
-  status: 'pending' | 'notified' | 'confirmed' | 'cancelled';
-  notificationSentAt?: Timestamp;
-  confirmationDeadline?: Timestamp;
 }
 
 export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
@@ -50,10 +37,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [selectedSlotBookings, setSelectedSlotBookings] = useState<any[]>([]);
 
-  // Neue States für Wartelisten
-  const [waitlistEntries, setWaitlistEntries] = useState<WaitlistEntry[]>([]);
-  const [userWaitlistPositions, setUserWaitlistPositions] = useState<{ [bookingSlotId: string]: number }>({});
-
   useEffect(() => {
     const handleResize = () => {
       const width = window.innerWidth;
@@ -71,10 +54,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     if (windowWidth < 768 && view === 'week') {
       setView('day');
     }
-  }, [windowWidth, view]);
+  }, [windowWidth]);
 
   useEffect(() => {
-    const unsubscribeBookings = onSnapshot(
+    const unsubscribe = onSnapshot(
       query(collection(db, 'bookings')),
       async (snapshot) => {
         const bookingsData = await Promise.all(
@@ -105,56 +88,25 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
         if (selectedTimeSlot) {
           const slotBookings = bookingsData.filter(booking => {
-            return (
-              booking.startTime.getHours() === selectedTimeSlot.start.getHours() &&
-              booking.startTime.getMinutes() === selectedTimeSlot.start.getMinutes() &&
-              isSameDay(booking.startTime, selectedTimeSlot.start)
-            );
+            const bookingHour = booking.startTime.getHours();
+            const bookingMinute = booking.startTime.getMinutes();
+            const slotHour = selectedTimeSlot.start.getHours();
+            const slotMinute = selectedTimeSlot.start.getMinutes();
+            
+            return bookingHour === slotHour && 
+                   bookingMinute === slotMinute && 
+                   booking.startTime.toDateString() === selectedTimeSlot.start.toDateString();
           });
           setSelectedSlotBookings(slotBookings);
         }
       }
     );
 
-    const unsubscribeWaitlist = onSnapshot(
-      query(collection(db, 'waitlists'), where('facilityId', '==', facilityId)),
-      async (snapshot) => {
-        const waitlistData: WaitlistEntry[] = snapshot.docs.map(docSnapshot => ({
-          id: docSnapshot.id,
-          ...docSnapshot.data(),
-        })) as WaitlistEntry[];
-        setWaitlistEntries(waitlistData);
-
-        // Berechne die Wartelistenpositionen des aktuellen Benutzers
-        if (user) {
-          const userEntries = waitlistData
-            .filter(entry => entry.userId === user.uid)
-            .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis());
-
-          const positions: { [bookingSlotId: string]: number } = {};
-
-          for (const entry of userEntries) {
-            const sameSlotEntries = waitlistData
-              .filter(e => e.bookingSlotId === entry.bookingSlotId && e.status === 'pending')
-              .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis());
-
-            const position = sameSlotEntries.findIndex(e => e.id === entry.id) + 1;
-            positions[entry.bookingSlotId] = position;
-          }
-
-          setUserWaitlistPositions(positions);
-        }
-      }
-    );
-
-    return () => {
-      unsubscribeBookings();
-      unsubscribeWaitlist();
-    };
-  }, [facilityId, selectedTimeSlot, user]);
+    return () => unsubscribe();
+  }, [facilityId, selectedTimeSlot]);
 
   useEffect(() => {
-    const unsubscribeFacility = onSnapshot(
+    const unsubscribe = onSnapshot(
       doc(db, 'facilities', facilityId),
       (snapshot) => {
         if (snapshot.exists()) {
@@ -173,11 +125,65 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       }
     );
 
-    return () => unsubscribeFacility();
+    return () => unsubscribe();
   }, [facilityId]);
 
-  const canCancelBookingWrapper = async (booking: Booking): Promise<boolean> => {
-    return await canCancelBooking(booking);
+  const canCancelBooking = async (booking: any): Promise<boolean> => {
+    if (!user) {
+      console.log('No user logged in');
+      return false;
+    }
+
+    console.log('Checking cancel permissions:', {
+      userId: user.uid,
+      isManager,
+      bookingUserId: booking.userId,
+      horseId: booking.horseId
+    });
+
+    if (isManager) {
+      console.log('User is manager - allowing cancel');
+      return true;
+    }
+    
+    if (booking.userId === user.uid) {
+      console.log('User is booking creator - allowing cancel');
+      return true;
+    }
+
+    try {
+      const horseDoc = await getDoc(doc(db, 'horses', booking.horseId));
+      if (!horseDoc.exists()) {
+        console.log('Horse document not found');
+        return false;
+      }
+      
+      const horseData = horseDoc.data();
+      console.log('Horse data:', {
+        ownerId: horseData.owner?.id,
+        currentUserId: user.uid,
+        coRiders: horseData.coRiders
+      });
+
+      // Besitzer darf immer stornieren
+      if (horseData.owner?.id === user.uid) {
+        console.log('User is horse owner - allowing cancel');
+        return true;
+      }
+      
+      // Co-Riders dürfen stornieren, wenn sie approved sind
+      const isApprovedCoRider = horseData.coRiders?.[user.uid]?.status === 'approved';
+      if (isApprovedCoRider) {
+        console.log('User is approved co-rider - allowing cancel');
+        return true;
+      }
+      
+      console.log('No permission found for cancellation');
+      return false;
+    } catch (error) {
+      console.error('Error checking booking permissions:', error);
+      return false;
+    }
   };
 
   const handleBooking = async (horseId: string) => {
@@ -199,7 +205,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         userId: user.uid,
         startTime: Timestamp.fromDate(selectedTimeSlot.start),
         endTime: Timestamp.fromDate(selectedTimeSlot.end),
-        createdAt: serverTimestamp(),
+        createdAt: Timestamp.now(),
         status: facility.bookingSettings.autoConfirm ? 'confirmed' : 'pending'
       };
 
@@ -249,61 +255,29 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-  const handleJoinWaitlist = async (bookingSlotId: string) => {
-    if (!user || !selectedTimeSlot || !facility) {
-      setError('Unvollständige Daten für die Wartelisten-Eintragung.');
-      return;
-    }
+  const handleJoinWaitlist = async (horseId: string) => {
+    if (!selectedTimeSlot || !facility || !user) return;
 
-    setIsSubmitting(true);
+    setIsWaitlistModalOpen(false);
 
     try {
-      // Prüfen, ob der Benutzer bereits auf der Warteliste für diesen Slot ist
-      const waitlistRef = collection(db, 'waitlists');
-      const existingEntryQuery = query(
-        waitlistRef,
-        where('bookingSlotId', '==', bookingSlotId),
-        where('userId', '==', user.uid)
-      );
-      const existingEntrySnap = await getDocs(existingEntryQuery);
-      if (!existingEntrySnap.empty) {
-        setError('Sie sind bereits auf der Warteliste für diesen Slot.');
-        setIsSubmitting(false);
-        return;
-      }
-
-      // Finde die aktuelle Anzahl der Wartelisten-Einträge für diesen Slot
-      const countQuery = query(
-        waitlistRef,
-        where('bookingSlotId', '==', bookingSlotId),
-        orderBy('createdAt'),
-        limit(1)
-      );
-      const countSnap = await getDocs(countQuery);
-      const currentCount = countSnap.size;
-
-      // Erstelle einen neuen Wartelisten-Eintrag
-      await addDoc(waitlistRef, {
+      // Create waitlist entry in Firestore
+      await addDoc(collection(db, 'waitlist'), {
         facilityId,
-        bookingSlotId,
+        horseId,
         userId: user.uid,
         startTime: Timestamp.fromDate(selectedTimeSlot.start),
         endTime: Timestamp.fromDate(selectedTimeSlot.end),
-        createdAt: serverTimestamp(),
+        createdAt: Timestamp.now(),
         status: 'pending'
       });
-
-      // Aktualisiere die Wartelistenposition
-      setUserWaitlistPositions(prev => ({
-        ...prev,
-        [bookingSlotId]: currentCount + 1,
-      }));
 
       setSuccess('Sie wurden erfolgreich auf die Warteliste gesetzt.');
       setSelectedTimeSlot(null);
       setIsBookingModalOpen(false);
+      setIsWaitlistModalOpen(false);
 
-      // Benachrichtigen Sie den Facility-Inhaber
+      // Notify facility owner
       await createNotification({
         recipientId: facility.ownerId,
         priority: 'medium',
@@ -313,15 +287,14 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           startTime: selectedTimeSlot.start
         }
       });
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error joining waitlist:', error);
       setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
-    } finally {
-      setIsSubmitting(false);
+      setIsWaitlistModalOpen(false);
     }
   };
 
-  const handleConfirmBooking = async (booking: Booking) => {
+  const handleConfirmBooking = async (booking: any) => {
     if (!isManager) return;
 
     try {
@@ -346,7 +319,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-  const handleCancelBooking = async (booking: Booking) => {
+  const handleCancelBooking = async (booking: any) => {
     try {
       console.log('Attempting to cancel booking:', {
         bookingId: booking.id,
@@ -357,7 +330,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         booking: booking
       });
 
-      const hasPermission = await canCancelBookingWrapper(booking);
+      const hasPermission = await canCancelBooking(booking);
       console.log('Cancel permission check result:', hasPermission);
 
       if (!hasPermission) {
@@ -389,20 +362,19 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     if (slot) {
       // Get bookings for the selected slot
       const slotBookings = bookings.filter(booking => {
-        return (
-          booking.startTime.getHours() === slot.start.getHours() &&
-          booking.startTime.getMinutes() === slot.start.getMinutes() &&
-          isSameDay(booking.startTime, slot.start)
-        );
+        const bookingHour = booking.startTime.getHours();
+        const bookingMinute = booking.startTime.getMinutes();
+        const slotHour = slot.start.getHours();
+        const slotMinute = slot.start.getMinutes();
+        
+        return bookingHour === slotHour && 
+               bookingMinute === slotMinute && 
+               booking.startTime.toDateString() === slot.start.toDateString();
       });
       setSelectedSlotBookings(slotBookings);
-      // Öffne das Modal
+      // Always open modal, even for full slots
       setIsBookingModalOpen(true);
     }
-  };
-
-  const generateBookingSlotId = (slot: { start: Date; end: Date }) => {
-    return `${slot.start.toISOString()}-${slot.end.toISOString()}`;
   };
 
   if (!facility) return null;
@@ -477,9 +449,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onCancelBooking={handleCancelBooking}
             onConfirmBooking={handleConfirmBooking}
             isManager={isManager}
-            canCancelBooking={canCancelBookingWrapper}
-            onJoinWaitlist={handleJoinWaitlist} // Neue Prop
-            userWaitlistEntries={userWaitlistPositions} // Neue Prop
+            canCancelBooking={canCancelBooking}
+            onBlockedTimeSelect={() => {}}
           />
         </div>
       </div>
@@ -490,8 +461,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           setIsBookingModalOpen(false);
           setSelectedTimeSlot(null);
           setSelectedSlotBookings([]);
-          setError(null);
-          setSuccess(null);
         }}
         onBook={handleBooking}
         selectedSlot={selectedTimeSlot}
@@ -500,22 +469,15 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         onConfirmBooking={handleConfirmBooking}
         isManager={isManager}
         facility={facility}
-        canCancelBooking={canCancelBookingWrapper}
-        onJoinWaitlist={selectedTimeSlot ? () => handleJoinWaitlist(generateBookingSlotId(selectedTimeSlot)) : undefined} // Neue Prop
-        waitlistPosition={selectedTimeSlot ? userWaitlistPositions[generateBookingSlotId(selectedTimeSlot)] || null : null} // Neue Prop
+        canCancelBooking={canCancelBooking}
       />
 
       <ErrorModal
-        isOpen={!!error || !!success}
-        onClose={() => {
-          setError(null);
-          setSuccess(null);
-        }}
+        isOpen={!!error}
+        onClose={() => setError(null)}
         title={error ? 'Fehler' : 'Erfolg'}
         message={error || success || 'Ein unerwarteter Fehler ist aufgetreten.'}
       />
     </div>
   );
 };
-
-export default BookingCalendarView;
