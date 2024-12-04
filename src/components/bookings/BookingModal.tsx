@@ -1,5 +1,6 @@
+// src/components/bookings/BookingModal.tsx
 import React, { useState, useEffect } from 'react';
-import { collection, query, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
@@ -21,7 +22,7 @@ interface BookingModalProps {
   onBook: (horseId: string) => Promise<void>;
   onConfirmBooking: (booking: any) => Promise<void>;
   onCancelBooking: (booking: any) => Promise<void>;
-  onJoinWaitlist?: (horseId: string) => Promise<void>;
+  onJoinWaitlist?: (horseId: string, horseName: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
   existingBookings?: any[];
   isManager: boolean;
@@ -195,17 +196,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   // Pferd zur Warteliste hinzufügen
-  const handleAddToWaitlist = async (horseId: string, horseName: string) => {
-    if (!onJoinWaitlist) {
-      setError('Warteliste-Funktion ist nicht verfügbar.');
+  const handleAddToWaitlist = async () => {
+    if (!selectedHorse || !onJoinWaitlist) {
+      setError('Warteliste-Funktion ist nicht verfügbar oder kein Pferd ausgewählt.');
       return;
     }
 
     try {
-      await onJoinWaitlist(horseId);
-      setSuccess(`${horseName} wurde erfolgreich auf die Warteliste gesetzt.`);
+      await onJoinWaitlist(selectedHorse.id, selectedHorse.name);
+      setSuccess(`${selectedHorse.name} wurde erfolgreich auf die Warteliste gesetzt.`);
       setIsWaitlistModalOpen(false);
       setSelectedHorse(null);
+      setSearchTerm('');
     } catch (error: any) {
       console.error('Fehler beim Hinzufügen zur Warteliste:', error);
       setError('Das Hinzufügen zur Warteliste ist fehlgeschlagen.');
@@ -384,42 +386,43 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
               )}
             </div>
+          </div>
 
-            {/* Footer - Fixed */}
-            <div className="flex-shrink-0 p-4 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600">
-              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+          {/* Footer - Fixed */}
+          <div className="flex-shrink-0 p-4 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+              >
+                Abbrechen
+              </button>
+              {!selectedHorse?.booking && horses.some(h => !h.booking) && (
                 <button
-                  type="button"
-                  onClick={onClose}
-                  className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                  onClick={handleSubmit}
+                  disabled={!selectedHorse}
+                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                    ${selectedHorse
+                      ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
+                      : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
+                    }`}
                 >
-                  Abbrechen
+                  Buchung bestätigen
                 </button>
-                {!selectedHorse?.booking && horses.some(h => !h.booking) && (
-                  <button
-                    onClick={handleSubmit}
-                    disabled={!selectedHorse}
-                    className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                      ${selectedHorse
-                        ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
-                        : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
-                      }`}
-                  >
-                    Buchung bestätigen
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           </div>
         </div>
-
-        {/* WaitlistModal */}
-        <WaitlistModal
-          isOpen={isWaitlistModalOpen}
-          onClose={() => setIsWaitlistModalOpen(false)}
-          onAddToWaitlist={handleAddToWaitlist}
-        />
       </div>
+
+      {/* WaitlistModal */}
+      <WaitlistModal
+        isOpen={isWaitlistModalOpen}
+        onClose={() => setIsWaitlistModalOpen(false)}
+        horse={selectedHorse}
+        onAddToWaitlist={handleAddToWaitlist}
+      />
     </div>
   );
 };
