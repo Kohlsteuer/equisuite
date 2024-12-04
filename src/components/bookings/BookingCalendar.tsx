@@ -15,6 +15,8 @@ import { X, ChevronLeft, ChevronRight, Clock, CheckCircle } from 'lucide-react';
 import { BlockedTimeModal } from './BlockedTimeModal';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
+import { useSwipeable } from 'react-swipeable';
+import { motion, AnimatePresence } from 'framer-motion';
 
 interface BlockedTime {
   start: Date | { toDate: () => Date };
@@ -410,7 +412,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-700">
         {/* Header mit Datum, Wochentag und Datumsauswahl */}
         <div className="p-4 bg-gray-50 dark:bg-gray-800 flex flex-col sm:flex-row items-center justify-between">
-          
           <DatePicker
             selected={selectedDate}
             onChange={(date: Date) => onDateChange(date)}
@@ -501,37 +502,75 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
   };
 
+  // Handhabung der Swipe-Gesten
+  const handlePrevious = () => {
+    onDateChange(view === 'week' ? addWeeks(selectedDate, -1) : addDays(selectedDate, -1));
+  };
+
+  const handleNext = () => {
+    onDateChange(view === 'week' ? addWeeks(selectedDate, 1) : addDays(selectedDate, 1));
+  };
+
+  const handlers = useSwipeable({
+    onSwipedLeft: () => handleNext(),
+    onSwipedRight: () => handlePrevious(),
+    preventDefaultTouchmoveEvent: true,
+    trackMouse: true,
+  });
+
   return (
-    <div className="w-full">
+    <div className="w-full relative" {...handlers}>
       {/* Kopfbereich mit Navigationsbuttons */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-4">
           <button
-            onClick={() =>
-              onDateChange(view === 'week' ? addWeeks(selectedDate, -1) : addDays(selectedDate, -1))
-            }
-            className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
+            onClick={handlePrevious}
+            className="p-3 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
             title={view === 'week' ? 'Vorherige Woche' : 'Vorheriger Tag'}
           >
-            <ChevronLeft className="h-5 w-5" />
+            <ChevronLeft className="h-6 w-6" />
           </button>
           <button
-            onClick={() =>
-              onDateChange(view === 'week' ? addWeeks(selectedDate, 1) : addDays(selectedDate, 1))
-            }
-            className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
+            onClick={handleNext}
+            className="p-3 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
             title={view === 'week' ? 'Nächste Woche' : 'Nächster Tag'}
           >
-            <ChevronRight className="h-5 w-5" />
+            <ChevronRight className="h-6 w-6" />
           </button>
         </div>
-        {/* Optional: Hier könnten zusätzliche Steuerungselemente hinzugefügt werden */}
+        {/* DatePicker bleibt unverändert */}
+        <DatePicker
+          selected={selectedDate}
+          onChange={(date: Date) => onDateChange(date)}
+          dateFormat="EEEE, dd.MM.yyyy"
+          locale={de}
+          className="mt-2 sm:mt-0 p-2 border rounded-md dark:bg-gray-700 dark:text-white"
+          placeholderText="Datum auswählen"
+        />
       </div>
 
-      {/* Kalenderansicht */}
-      <div className="w-full overflow-x-auto">
-        {view === 'week' ? renderWeekView() : renderDayView()}
-      </div>
+      {/* Kalenderansicht mit animierten Übergängen */}
+      <AnimatePresence exitBeforeEnter>
+        <motion.div
+          key={`${view}-${selectedDate.toDateString()}`}
+          initial={{ opacity: 0, x: 100 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -100 }}
+          transition={{ duration: 0.3 }}
+          className="w-full overflow-x-auto"
+        >
+          {view === 'week' ? renderWeekView() : renderDayView()}
+        </motion.div>
+      </AnimatePresence>
+
+      {/* Floating Action Button für mobile Geräte */}
+      <button
+        className="fixed bottom-4 right-4 bg-indigo-600 text-white p-4 rounded-full shadow-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 block md:hidden"
+        onClick={() => onDateChange(new Date())} // Beispiel: Zurück zum heutigen Datum
+        title="Heute"
+      >
+        Heute
+      </button>
 
       {/* Modal für gesperrte Zeiten */}
       <BlockedTimeModal
