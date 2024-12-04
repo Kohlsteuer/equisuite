@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+BookingCalender.tsx: import React, { useState } from 'react';
 import {
   addDays,
   addWeeks,
