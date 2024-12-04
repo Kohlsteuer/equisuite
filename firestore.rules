@@ -61,28 +61,34 @@ service cloud.firestore {
 
     // Waitlist Collection Rules
     match /waitlist/{waitlistId} {
-      // Allow any authenticated user to read all waitlist entries
-      allow read: if isAuthenticated();
-      
-      // Allow creating waitlist entries only if:
-      // - The document ID matches the pattern: facilityId_horseId_YYYYMMDDHHmm
-      // - The user has access to the horse
-      allow create: if isAuthenticated() &&
-        waitlistId.matches('^[a-zA-Z0-9]+_[a-zA-Z0-9]+_\\d{12}$') &&
-        hasHorseAccess(request.resource.data.horseId);
-      
-      // Allow updating waitlist entries only by the user who created them or a manager
-      allow update: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
+      // Allow users to read waitlist entries they created
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || 
+        hasHorseAccess(resource.data.horseId) ||
         isManager()
       );
       
-      // Allow deleting waitlist entries only by the user who created them or a manager
+      // Allow creating waitlist entries if user has access to the horse
+      allow create: if isAuthenticated() && (
+        hasHorseAccess(request.resource.data.horseId) ||
+        isManager()
+      );
+      
+      // Allow updating own waitlist entries
+      allow update: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        hasHorseAccess(resource.data.horseId) ||
+        isManager()
+      );
+      
+      // Allow deleting own waitlist entries
       allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
+        hasHorseAccess(resource.data.horseId) ||
         isManager()
       );
     }
+
 
     match /settings/features {
       allow read: if true;  // Alle dürfen Features lesen
