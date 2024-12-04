@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
-import { X } from 'lucide-react';
+import { X, CheckCircle } from 'lucide-react';
 
 interface Horse {
   id: string;
@@ -48,8 +48,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [cancelPermissions, setCancelPermissions] = useState<{[key: string]: boolean}>({});
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 640);
+  const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
+  const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
 
   useEffect(() => {
     const handleResize = () => {
@@ -88,8 +88,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         setError(null);
 
         const horsesRef = collection(db, 'horses');
-        const horsesQuery = query(horsesRef);
-        const horsesSnap = await getDocs(horsesQuery);
+        const horsesQueryInstance = query(horsesRef);
+        const horsesSnap = await getDocs(horsesQueryInstance);
         const horsesData = horsesSnap.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -99,8 +99,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         existingBookings.forEach(booking => {
           const processedBooking = {
             ...booking,
-            startTime: booking.startTime instanceof Date 
-              ? booking.startTime 
+            startTime: booking.startTime instanceof Date
+              ? booking.startTime
               : booking.startTime.toDate()
           };
           bookingsMap.set(booking.horseId, processedBooking);
@@ -128,7 +128,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             return 0;
           });
 
-        const permissions: {[key: string]: boolean} = {};
+        const permissions: { [key: string]: boolean } = {};
         await Promise.all(
           availableAndBookedHorses
             .filter(horse => horse.booking)
@@ -136,7 +136,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               permissions[horse.id] = await canCancelBooking(horse.booking);
             })
         );
-        
+
         setCancelPermissions(permissions);
         setHorses(availableAndBookedHorses);
         setFilteredHorses(availableAndBookedHorses);
@@ -179,23 +179,27 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-50 overflow-hidden">
-      <div className={`
-        min-h-full
-        ${isMobile ? '' : 'py-6'}
-        flex items-center justify-center
-      `}>
-        <div className={`
-          w-full
-          ${isMobile ? 'min-h-screen' : 'max-h-[calc(100vh-3rem)]'}
-          ${isMobile ? '' : 'max-w-lg'}
-          bg-white dark:bg-gray-800
-          ${isMobile ? '' : 'rounded-lg shadow-xl'}
-          flex flex-col
-        `}>
+      <div
+        className={`
+          min-h-full
+          ${isMobile ? 'h-full' : 'py-6'}
+          flex items-center justify-center
+        `}
+      >
+        <div
+          className={`
+            w-full
+            ${isMobile ? 'h-full' : 'max-h-[calc(100vh-3rem)]'}
+            ${isMobile ? '' : 'max-w-lg'}
+            bg-white dark:bg-gray-800
+            ${isMobile ? 'rounded-none' : 'rounded-lg shadow-xl'}
+            flex flex-col
+          `}
+        >
           {/* Header - Fixed */}
           <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-gray-200 dark:border-gray-700">
             <h3 className="text-lg font-medium text-gray-900 dark:text-white">Buchungsübersicht</h3>
-            <button 
+            <button
               onClick={onClose}
               className="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300 transition-colors"
             >
@@ -215,7 +219,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 })}
               </p>
               <p className="mt-1 text-sm text-blue-700 dark:text-blue-200">
-                {selectedSlot.start.toLocaleTimeString('de-DE', { 
+                {selectedSlot.start.toLocaleTimeString('de-DE', {
                   hour: '2-digit',
                   minute: '2-digit'
                 })} Uhr
