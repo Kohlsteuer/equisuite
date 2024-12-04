@@ -1,8 +1,11 @@
+// components/BookingModal.tsx
+
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, setDoc, Timestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
-import { X } from 'lucide-react';
+import { X, CheckCircle } from 'lucide-react';
+import { toast } from 'react-toastify';
 
 interface Horse {
   id: string;
@@ -12,20 +15,56 @@ interface Horse {
     id: string;
     email: string;
   };
+  coRiders?: {
+    [key: string]: {
+      status: string;
+    };
+  };
+}
+
+interface Booking {
+  id: string;
+  horseId: string;
+  userId: string;
+  startTime: Date;
+  endTime: Date;
+  status: string;
+  userDisplayName?: string; // Optional: Anzeigename des Buchenden
+}
+
+interface WaitlistEntry {
+  id: string;
+  facilityId: string;
+  horseId: string;
+  slotStart: Date;
+  slotEnd: Date;
+  userId: string;
+  createdAt: Date;
+}
+
+interface Facility {
+  id: string;
+  name: string;
+  horses: Horse[];
+  capacity: number;
+  bookingSettings: {
+    defaultDuration: number; // in Minuten
+  };
 }
 
 interface BookingModalProps {
   isOpen: boolean;
   onClose: () => void;
   onBook: (horseId: string) => Promise<void>;
-  onConfirmBooking: (booking: any) => Promise<void>;
-  onCancelBooking: (booking: any) => Promise<void>;
+  onConfirmBooking: (booking: Booking) => Promise<void>;
+  onCancelBooking: (booking: Booking) => Promise<void>;
   onJoinWaitlist?: (horseId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
-  existingBookings?: any[];
+  existingBookings?: Booking[];
   isManager: boolean;
-  facility: any;
-  canCancelBooking: (booking: any) => Promise<boolean>;
+  facility: Facility;
+  canCancelBooking: (booking: Booking) => Promise<boolean>;
+  waitlistEntries: WaitlistEntry[]; // Neue Prop: Liste der Wartelistenanmeldungen
 }
 
 export const BookingModal: React.FC<BookingModalProps> = ({
@@ -39,17 +78,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   existingBookings = [],
   isManager,
   facility,
-  canCancelBooking
+  canCancelBooking,
+  waitlistEntries,
 }) => {
   const { user } = useAuth();
-  const [horses, setHorses] = useState<any[]>([]);
-  const [filteredHorses, setFilteredHorses] = useState<any[]>([]);
-  const [selectedHorse, setSelectedHorse] = useState<any | null>(null);
+  const [horses, setHorses] = useState<Horse[]>([]);
+  const [filteredHorses, setFilteredHorses] = useState<Horse[]>([]);
+  const [selectedHorse, setSelectedHorse] = useState<Horse | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [cancelPermissions, setCancelPermissions] = useState<{[key: string]: boolean}>({});
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 640);
+  const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
+  const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
 
   useEffect(() => {
     const handleResize = () => {
@@ -90,18 +130,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         const horsesRef = collection(db, 'horses');
         const horsesQuery = query(horsesRef);
         const horsesSnap = await getDocs(horsesQuery);
-        const horsesData = horsesSnap.docs.map(doc => ({
+        const horsesData: Horse[] = horsesSnap.docs.map(doc => ({
           id: doc.id,
-          ...doc.data()
+          ...doc.data(),
         }));
 
-        const bookingsMap = new Map();
+        const bookingsMap = new Map<string, Booking>();
         existingBookings.forEach(booking => {
-          const processedBooking = {
+          const processedBooking: Booking = {
             ...booking,
-            startTime: booking.startTime instanceof Date 
-              ? booking.startTime 
-              : booking.startTime.toDate()
+            startTime: booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate(),
+            endTime: booking.endTime instanceof Date ? booking.endTime : booking.endTime.toDate(),
           };
           bookingsMap.set(booking.horseId, processedBooking);
         });
@@ -109,7 +148,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         const availableAndBookedHorses = horsesData
           .filter(horse => {
             const isOwner = horse.owner.id === user.uid;
-            const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
+            const isApprovedCoRider =
+              horse.coRiders?.[user.uid]?.status === 'approved';
             const isBooked = bookingsMap.has(horse.id);
             return isBooked || isManager || isOwner || isApprovedCoRider;
           })
@@ -117,7 +157,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             const booking = bookingsMap.get(horse.id);
             return {
               ...horse,
-              booking: booking || null
+              booking: booking || null,
             };
           })
           .sort((a, b) => {
@@ -128,7 +168,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             return 0;
           });
 
-        const permissions: {[key: string]: boolean} = {};
+        const permissions: { [key: string]: boolean } = {};
         await Promise.all(
           availableAndBookedHorses
             .filter(horse => horse.booking)
@@ -136,7 +176,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               permissions[horse.id] = await canCancelBooking(horse.booking);
             })
         );
-        
+
         setCancelPermissions(permissions);
         setHorses(availableAndBookedHorses);
         setFilteredHorses(availableAndBookedHorses);
@@ -175,7 +215,25 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
+  // Funktion zur Überprüfung, ob ein Wartelistenplatz bereits vergeben ist
+  const isWaitlistAvailable = (horseId: string): boolean => {
+    if (!selectedSlot) return false;
+    const formattedSlotStart = format(selectedSlot.start, 'yyyyMMddHHmm');
+    const waitlistId = `${facility.id}_${horseId}_${formattedSlotStart}`;
+    return !waitlistEntries.some(entry => entry.id === waitlistId);
+  };
+
   if (!isOpen || !selectedSlot) return null;
+
+  const isSlotFull = existingBookings.length >= facility.capacity;
+  const formattedSlotStart = format(selectedSlot.start, 'yyyyMMddHHmm');
+  const currentWaitlistId = selectedHorse
+    ? `${facility.id}_${selectedHorse.id}_${formattedSlotStart}`
+    : '';
+
+  const hasWaitlist = selectedHorse
+    ? waitlistEntries.some(entry => entry.id === currentWaitlistId)
+    : false;
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-50 overflow-hidden">
@@ -198,6 +256,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             <button 
               onClick={onClose}
               className="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300 transition-colors"
+              aria-label="Schließen"
             >
               <X className="h-6 w-6" />
             </button>
@@ -254,6 +313,20 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           ? 'bg-indigo-50 dark:bg-indigo-900/50 border-2 border-indigo-500 dark:border-indigo-400'
                           : 'border border-gray-300 dark:border-gray-600'
                       } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
+                      onClick={() => {
+                        if (horse.booking) {
+                          setSelectedHorse(horse);
+                        } else {
+                          setSelectedHorse(horse);
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      onKeyPress={(e) => {
+                        if (e.key === 'Enter') {
+                          setSelectedHorse(horse);
+                        }
+                      }}
                     >
                       <div className="flex justify-between items-center">
                         <div className="flex-1">
@@ -263,7 +336,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             </span>
                             {horse.booking && (
                               <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
-                                (Gebucht von {horse.booking.userDisplayName})
+                                (Gebucht von {horse.booking.userDisplayName || 'Unbekannt'})
                               </span>
                             )}
                           </div>
@@ -274,7 +347,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         <div className="ml-4 flex items-center">
                           {!horse.booking && (
                             <button
-                              onClick={() => setSelectedHorse(horse)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedHorse(horse);
+                              }}
                               className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
                             >
                               Auswählen
@@ -284,7 +360,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             <div className="flex items-center">
                               {horse.booking.status === 'pending' && isManager && (
                                 <button
-                                  onClick={() => onConfirmBooking(horse.booking)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onConfirmBooking(horse.booking);
+                                  }}
                                   className="mr-2 p-1.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
                                   title="Buchung bestätigen"
                                 >
@@ -293,7 +372,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                               )}
                               {cancelPermissions[horse.id] && (
                                 <button
-                                  onClick={() => onCancelBooking(horse.booking)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onCancelBooking(horse.booking);
+                                  }}
                                   className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
                                   title="Buchung stornieren"
                                 >
@@ -310,21 +392,21 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </div>
 
               {/* Warteliste Button */}
-              {onJoinWaitlist && existingBookings.length >= facility.capacity && (
+              {onJoinWaitlist && isSlotFull && selectedHorse && (
                 <div className="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700">
                   <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
                     Dieser Zeitslot ist bereits ausgebucht. Sie können sich auf die Warteliste setzen lassen.
                   </p>
                   <button
-                    onClick={() => selectedHorse && onJoinWaitlist(selectedHorse.id)}
-                    disabled={!selectedHorse}
+                    onClick={() => onJoinWaitlist(selectedHorse.id)}
+                    disabled={!isWaitlistAvailable(selectedHorse.id)}
                     className={`w-full px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                      ${selectedHorse
+                      ${isWaitlistAvailable(selectedHorse.id)
                         ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
                         : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
                       }`}
                   >
-                    Auf Warteliste setzen
+                    {isWaitlistAvailable(selectedHorse.id) ? 'Auf Warteliste setzen' : 'Wartelistenplatz vergeben'}
                   </button>
                 </div>
               )}
@@ -367,3 +449,5 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     </div>
   );
 };
+
+export default BookingModal;
