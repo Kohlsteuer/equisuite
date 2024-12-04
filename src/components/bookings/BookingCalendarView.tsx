@@ -1,3 +1,4 @@
+// BookingCalendarView.tsx
 import React, { useState, useEffect } from 'react';
 import { collection, query, onSnapshot, addDoc, deleteDoc, doc, getDoc, updateDoc, Timestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -255,7 +256,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-  const handleJoinWaitlist = async (horseId: string) => {
+  const handleJoinWaitlist = async (horseId: string, horseName: string) => {
     if (!selectedTimeSlot || !facility || !user) return;
 
     setIsWaitlistModalOpen(false);
@@ -265,6 +266,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       await addDoc(collection(db, 'waitlist'), {
         facilityId,
         horseId,
+        horseName,
         userId: user.uid,
         startTime: Timestamp.fromDate(selectedTimeSlot.start),
         endTime: Timestamp.fromDate(selectedTimeSlot.end),
@@ -275,7 +277,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       setSuccess('Sie wurden erfolgreich auf die Warteliste gesetzt.');
       setSelectedTimeSlot(null);
       setIsBookingModalOpen(false);
-      setIsWaitlistModalOpen(false);
 
       // Notify facility owner
       await createNotification({
@@ -284,10 +285,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         metadata: {
           type: 'WAITLIST_ENTRY',
           facilityName: facility.name,
+          horseName: horseName,
           startTime: selectedTimeSlot.start
         }
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
       setIsWaitlistModalOpen(false);
@@ -353,7 +355,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       });
     } catch (error: any) {
       console.error('Error canceling booking:', error);
-      setError(error.message || 'Die Buchung konnte nicht storniert werden.');
+      setError(error.message || 'Die Buchung konnte storniert werden.');
     }
   };
 
@@ -450,7 +452,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onConfirmBooking={handleConfirmBooking}
             isManager={isManager}
             canCancelBooking={canCancelBooking}
-            onBlockedTimeSelect={() => {}}
           />
         </div>
       </div>
@@ -463,10 +464,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           setSelectedSlotBookings([]);
         }}
         onBook={handleBooking}
+        onConfirmBooking={handleConfirmBooking}
+        onCancelBooking={handleCancelBooking}
+        onJoinWaitlist={handleJoinWaitlist} // Wichtig: Passende Funktion übergeben
         selectedSlot={selectedTimeSlot}
         existingBookings={selectedSlotBookings}
-        onCancelBooking={handleCancelBooking}
-        onConfirmBooking={handleConfirmBooking}
         isManager={isManager}
         facility={facility}
         canCancelBooking={canCancelBooking}
