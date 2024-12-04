@@ -1,6 +1,16 @@
 // src/components/bookings/BookingCalendarView.tsx
 import React, { useState, useEffect } from 'react';
-import { collection, query, onSnapshot, addDoc, deleteDoc, doc, getDoc, updateDoc, Timestamp } from 'firebase/firestore';
+import { 
+  collection, 
+  query, 
+  onSnapshot, 
+  addDoc, 
+  deleteDoc, 
+  doc, 
+  getDoc, 
+  updateDoc, 
+  Timestamp 
+} from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
@@ -36,7 +46,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [selectedSlotBookings, setSelectedSlotBookings] = useState<any[]>([]);
-  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false); // Sicherstellen, dass dieser Zustand definiert ist
+  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false); // Definiert
 
   useEffect(() => {
     const handleResize = () => {
@@ -116,9 +126,15 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       (snapshot) => {
         if (snapshot.exists()) {
           const facilityData = snapshot.data();
+          console.log('Facility data:', facilityData); // Debugging-Log
+
+          const ownerId = facilityData.ownerId || facilityData.owner?.id;
+          console.log('Extracted ownerId:', ownerId); // Debugging-Log
+
           setFacility({
             id: facilityId,
             ...facilityData,
+            ownerId: ownerId, // Sicherstellen, dass ownerId korrekt gesetzt ist
             blockedTimes: facilityData.blockedTimes?.map((block: any) => ({
               ...block,
               start: block.start.toDate(),
@@ -126,6 +142,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
               recurrenceEnd: block.recurrenceEnd?.toDate()
             })) || []
           });
+        } else {
+          console.log('Facility not found:', facilityId);
         }
       }
     );
@@ -223,16 +241,16 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       if (horseData?.owner?.id !== user.uid) {
         await createNotification({
-          recipientId: horseData?.owner?.id,
+          id: '', // Firestore generiert die ID automatisch
+          createdAt: new Date(),
+          recipientId: horseData.owner.id, // Sicherstellen, dass owner.id definiert ist
           priority: 'high',
-          metadata: {
-            type: 'BOOKING_CREATED',
-            bookingId: bookingRef.id,
-            facilityName: facility.name,
-            horseName: horseData?.name,
-            startTime: selectedTimeSlot.start
-          }
-        });
+          type: 'BOOKING_CREATED',
+          bookingId: bookingRef.id,
+          facilityName: facility.name,
+          horseName: horseData.name,
+          startTime: selectedTimeSlot.start
+        } as BookingNotification);
       }
 
       if (horseData?.coRiders) {
@@ -241,16 +259,16 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             .filter(([_, coRider]: [string, any]) => coRider.status === 'approved')
             .map(([coRiderId]) => 
               createNotification({
-                recipientId: coRiderId,
+                id: '', // Firestore generiert die ID automatisch
+                createdAt: new Date(),
+                recipientId: coRiderId, // Sicherstellen, dass coRiderId definiert ist
                 priority: 'medium',
-                metadata: {
-                  type: 'BOOKING_CREATED',
-                  bookingId: bookingRef.id,
-                  facilityName: facility.name,
-                  horseName: horseData?.name,
-                  startTime: selectedTimeSlot.start
-                }
-              })
+                type: 'BOOKING_CREATED',
+                bookingId: bookingRef.id,
+                facilityName: facility.name,
+                horseName: horseData.name,
+                startTime: selectedTimeSlot.start
+              } as BookingNotification)
             )
         );
       }
@@ -264,11 +282,18 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     if (!selectedTimeSlot || !facility || !user) return;
 
     try {
-      // Create waitlist entry in Firestore
+      console.log('Füge hinzu zur Warteliste:', horseId, horseName);
+      console.log('Facility data:', facility);
+
+      if (!facility.ownerId) {
+        throw new Error('Facility ownerId ist undefiniert');
+      }
+
+      // Erstellen eines Wartelisten-Eintrags in Firestore
       await addDoc(collection(db, 'waitlist'), {
         facilityId,
         horseId,
-        horseName, // Sicherstellen, dass horseName definiert ist
+        horseName,
         userId: user.uid,
         startTime: Timestamp.fromDate(selectedTimeSlot.start),
         endTime: Timestamp.fromDate(selectedTimeSlot.end),
@@ -276,21 +301,21 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         status: 'pending'
       });
 
+      // Benachrichtigung an den Facility-Besitzer
+      await createNotification({
+        id: '', // Firestore generiert die ID automatisch
+        createdAt: new Date(),
+        recipientId: facility.ownerId, // Muss definiert sein
+        priority: 'medium',
+        type: 'WAITLIST_ENTRY',
+        facilityName: facility.name,
+        horseName: horseName,
+        startTime: selectedTimeSlot.start
+      } as WaitlistNotification);
+
       setSuccess(`Sie wurden erfolgreich auf die Warteliste für ${horseName} gesetzt.`);
       setSelectedTimeSlot(null);
       setIsBookingModalOpen(false);
-
-      // Notify facility owner
-      await createNotification({
-        recipientId: facility.ownerId,
-        priority: 'medium',
-        metadata: {
-          type: 'WAITLIST_ENTRY',
-          facilityName: facility.name,
-          horseName: horseName,
-          startTime: selectedTimeSlot.start
-        }
-      });
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
@@ -305,6 +330,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
 
     try {
+      console.log('Füge hinzu zur Warteliste:', selectedHorse.id, selectedHorse.name);
       await onJoinWaitlist(selectedHorse.id, selectedHorse.name);
       setSuccess(`${selectedHorse.name} wurde erfolgreich auf die Warteliste gesetzt.`);
       setIsWaitlistModalOpen(false);
@@ -326,16 +352,16 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       });
 
       await createNotification({
-        recipientId: booking.userId,
+        id: '', // Firestore generiert die ID automatisch
+        createdAt: new Date(),
+        recipientId: booking.userId, // Muss definiert sein
         priority: 'high',
-        metadata: {
-          type: 'BOOKING_CONFIRMED',
-          bookingId: booking.id,
-          facilityName: facility.name,
-          horseName: booking.horseName,
-          startTime: booking.startTime
-        }
-      });
+        type: 'BOOKING_CONFIRMED',
+        bookingId: booking.id,
+        facilityName: facility.name,
+        horseName: booking.horseName,
+        startTime: booking.startTime
+      } as BookingNotification);
     } catch (error: any) {
       console.error('Error confirming booking:', error);
       setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
@@ -364,16 +390,16 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       await deleteDoc(doc(db, 'bookings', booking.id));
 
       await createNotification({
-        recipientId: booking.userId,
+        id: '', // Firestore generiert die ID automatisch
+        createdAt: new Date(),
+        recipientId: booking.userId, // Muss definiert sein
         priority: 'high',
-        metadata: {
-          type: 'BOOKING_CANCELLED',
-          bookingId: booking.id,
-          facilityName: facility.name,
-          horseName: booking.horseName,
-          startTime: booking.startTime
-        }
-      });
+        type: 'BOOKING_CANCELLED',
+        bookingId: booking.id,
+        facilityName: facility.name,
+        horseName: booking.horseName,
+        startTime: booking.startTime
+      } as BookingNotification);
     } catch (error: any) {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Die Buchung konnte storniert werden.');
