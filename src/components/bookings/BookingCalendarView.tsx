@@ -1,7 +1,19 @@
-// components/BookingCalendarView.tsx
+// src/components/bookings/BookingCalendarView.tsx
 
 import React, { useState, useEffect } from 'react';
-import { collection, query, onSnapshot, addDoc, deleteDoc, doc, getDoc, updateDoc, Timestamp, setDoc } from 'firebase/firestore';
+import { 
+  collection, 
+  query, 
+  onSnapshot, 
+  addDoc, 
+  deleteDoc, 
+  doc, 
+  getDoc, 
+  updateDoc, 
+  Timestamp, 
+  setDoc, 
+  where 
+} from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
