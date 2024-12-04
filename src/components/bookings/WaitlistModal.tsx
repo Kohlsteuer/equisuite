@@ -3,7 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, getDocs, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
-import { X, CheckCircle } from 'lucide-react';
+import { X } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 
 interface WaitlistModalProps {
   isOpen: boolean;
@@ -69,7 +70,8 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
   useEffect(() => {
     if (searchTerm) {
       const filtered = horses.filter(horse =>
-        horse.name.toLowerCase().includes(searchTerm.toLowerCase())
+        horse.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        horse.owner.email.toLowerCase().includes(searchTerm.toLowerCase())
       );
       setFilteredHorses(filtered);
     } else {
@@ -82,7 +84,7 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
     if (!selectedHorse) return;
 
     try {
-      await onAddToWaitlist(selectedHorse.id, selectedHorse.name);
+      await onAddToWaitlist(selectedHorse.id, selectedHorse.name); // Beide Parameter übergeben
       setSuccess(`${selectedHorse.name} wurde erfolgreich auf die Warteliste gesetzt.`);
       setSelectedHorse(null);
     } catch (error: any) {
@@ -128,7 +130,7 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="block w-full pl-3 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-900 dark:text-white bg-white dark:bg-gray-700 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                placeholder="Pferd suchen..."
+                placeholder="Pferd oder Besitzer suchen..."
               />
             </div>
 
@@ -213,5 +215,5 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
         onAddToWaitlist={handleAddToWaitlist}
       />
     </div>
-  );
-};
+  </div>
+);
