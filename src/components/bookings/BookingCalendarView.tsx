@@ -1,4 +1,5 @@
 // src/components/bookings/BookingCalendarView.tsx
+
 import React, { useState, useEffect } from 'react';
 import { 
   collection, 
@@ -39,7 +40,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ start: Date; end: Date } | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
-  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false); // Definiert
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [bookings, setBookings] = useState<any[]>([]);
@@ -47,14 +47,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [selectedSlotBookings, setSelectedSlotBookings] = useState<any[]>([]);
-  const [selectedHorse, setSelectedHorse] = useState<any>(null); // Hinzugefügt
-  const [searchTerm, setSearchTerm] = useState<string>(''); // Hinzugefügt
 
   useEffect(() => {
     const handleResize = () => {
-      const width = window.innerWidth;
-      setIsMobile(width < 768);
-      setWindowWidth(width);
+      setIsMobile(window.innerWidth < 768);
+      setWindowWidth(window.innerWidth);
     };
 
     window.addEventListener('resize', handleResize);
@@ -283,75 +280,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-  const handleJoinWaitlist = async (horseId: string, horseName: string) => {
-    if (!selectedTimeSlot || !facility || !user) {
-      setError('Notwendige Daten für die Warteliste fehlen.');
-      return;
-    }
-
-    if (!facility.ownerId) {
-      console.error('Error: Facility ownerId ist undefiniert:', facility);
-      setError('Die Besitzerinformationen der Anlage sind nicht verfügbar.');
-      return;
-    }
-
-    try {
-      console.log('Füge hinzu zur Warteliste:', horseId, horseName);
-      console.log('Facility data:', facility);
-
-      // Erstellen eines Wartelisten-Eintrags in Firestore
-      await addDoc(collection(db, 'waitlist'), {
-        facilityId,
-        horseId,
-        horseName,
-        userId: user.uid,
-        startTime: Timestamp.fromDate(selectedTimeSlot.start),
-        endTime: Timestamp.fromDate(selectedTimeSlot.end),
-        createdAt: Timestamp.now(),
-        status: 'pending'
-      });
-
-      // Benachrichtigung an den Facility-Besitzer
-      await createNotification({
-        createdAt: new Date(),
-        recipientId: facility.ownerId, // Muss definiert sein
-        priority: 'medium',
-        type: 'WAITLIST_ENTRY',
-        facilityName: facility.name,
-        horseName: horseName,
-        startTime: selectedTimeSlot.start
-      } as WaitlistNotification);
-
-      setSuccess(`Sie wurden erfolgreich auf die Warteliste für ${horseName} gesetzt.`);
-      setSelectedTimeSlot(null);
-      setIsBookingModalOpen(false);
-    } catch (error: any) {
-      console.error('Error joining waitlist:', error);
-      setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
-      setIsWaitlistModalOpen(false);
-    }
-  };
-
-  const handleAddToWaitlist = async () => {
-    if (!selectedHorse || !handleJoinWaitlist) { // Angepasst, da onJoinWaitlist nicht definiert war
-      setError('Warteliste-Funktion ist nicht verfügbar oder kein Pferd ausgewählt.');
-      return;
-    }
-
-    try {
-      console.log('Füge hinzu zur Warteliste:', selectedHorse.id, selectedHorse.name);
-      await handleJoinWaitlist(selectedHorse.id, selectedHorse.name);
-      setSuccess(`${selectedHorse.name} wurde erfolgreich auf die Warteliste gesetzt.`);
-      setIsWaitlistModalOpen(false);
-      setSelectedHorse(null);
-      setSearchTerm('');
-    } catch (error: any) {
-      console.error('Fehler beim Hinzufügen zur Warteliste:', error);
-      setError('Das Hinzufügen zur Warteliste ist fehlgeschlagen.');
-      setIsWaitlistModalOpen(false);
-    }
-  };
-
   const handleConfirmBooking = async (booking: any) => {
     if (!isManager) return;
 
@@ -427,12 +355,75 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
                booking.startTime.toDateString() === slot.start.toDateString();
       });
       setSelectedSlotBookings(slotBookings);
-      // Always open modal, even for full slots
       setIsBookingModalOpen(true);
     }
   };
 
-  if (!facility) return null;
+  // Pferd zur Warteliste hinzufügen
+  const handleAddToWaitlist = async () => {
+    if (!selectedHorse) {
+      setError('Warteliste-Funktion ist nicht verfügbar oder kein Pferd ausgewählt.');
+      return;
+    }
+
+    try {
+      await joinWaitlist(selectedHorse.id, selectedHorse.name);
+      setSuccess(`${selectedHorse.name} wurde erfolgreich auf die Warteliste gesetzt.`);
+      setIsWaitlistModalOpen(false);
+      setSelectedHorse(null);
+      setSearchTerm('');
+    } catch (error: any) {
+      console.error('Fehler beim Hinzufügen zur Warteliste:', error);
+      setError('Das Hinzufügen zur Warteliste ist fehlgeschlagen.');
+      setIsWaitlistModalOpen(false);
+    }
+  };
+
+  // Interne Funktion zur Wartelisten-Verarbeitung
+  const joinWaitlist = async (horseId: string, horseName: string) => {
+    if (!selectedSlot || !user) {
+      setError('Notwendige Daten für die Warteliste fehlen.');
+      return;
+    }
+
+    try {
+      console.log('Füge hinzu zur Warteliste:', horseId, horseName);
+      console.log('Selected Time Slot:', selectedSlot);
+
+      // Erstellen eines Wartelisten-Eintrags in Firestore
+      await addDoc(collection(db, 'waitlist'), {
+        horseId,
+        horseName,
+        userId: user.uid,
+        startTime: Timestamp.fromDate(selectedSlot.start),
+        endTime: Timestamp.fromDate(selectedSlot.end),
+        createdAt: Timestamp.now(),
+        status: 'pending'
+      });
+
+      // Benachrichtigung an den Pferdebesitzer
+      if (selectedHorse?.owner?.id) {
+        await createNotification({
+          createdAt: new Date(),
+          recipientId: selectedHorse.owner.id,
+          priority: 'medium',
+          type: 'WAITLIST_ENTRY',
+          horseName: selectedHorse.name,
+          startTime: selectedSlot.start
+        } as BookingNotification);
+      } else {
+        console.warn('Selected horse has no owner id:', selectedHorse);
+      }
+
+      setSuccess(`Sie wurden erfolgreich auf die Warteliste für ${horseName} gesetzt.`);
+      setSelectedTimeSlot(null);
+      onClose(); // Schließt das Buchungs-Modal
+    } catch (error: any) {
+      console.error('Error joining waitlist:', error);
+      setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
+      setIsWaitlistModalOpen(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -519,17 +510,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         onBook={handleBooking}
         onConfirmBooking={handleConfirmBooking}
         onCancelBooking={handleCancelBooking}
-        onJoinWaitlist={handleJoinWaitlist} // Passende Funktion übergeben
         selectedSlot={selectedTimeSlot}
         existingBookings={selectedSlotBookings}
         isManager={isManager}
         facility={facility}
         canCancelBooking={canCancelBooking}
-        selectedHorse={selectedHorse} // Hinzugefügt
-        setSelectedHorse={setSelectedHorse} // Hinzugefügt
-        searchTerm={searchTerm} // Hinzugefügt
-        setSearchTerm={setSearchTerm} // Hinzugefügt
-        setIsWaitlistModalOpen={setIsWaitlistModalOpen} // Hinzugefügt
       />
 
       <ErrorModal
