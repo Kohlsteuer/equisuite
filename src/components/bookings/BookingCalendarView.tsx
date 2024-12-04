@@ -1,5 +1,20 @@
+// src/components/BookingCalendarView.tsx
+
 import React, { useState, useEffect } from 'react';
-import { collection, query, onSnapshot, addDoc, deleteDoc, doc, getDoc, updateDoc, Timestamp } from 'firebase/firestore';
+import {
+  collection,
+  query,
+  onSnapshot,
+  addDoc,
+  deleteDoc,
+  doc,
+  getDoc,
+  updateDoc,
+  Timestamp,
+  orderBy,
+  where,
+  limit,
+} from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
@@ -15,6 +30,16 @@ import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
 interface BookingCalendarViewProps {
   facilityId: string;
   onBack: () => void;
+}
+
+interface WaitlistEntry {
+  id: string;
+  bookingSlotId: string;
+  userId: string;
+  createdAt: Timestamp;
+  status: 'pending' | 'notified' | 'confirmed' | 'cancelled';
+  notificationSentAt?: Timestamp;
+  confirmationDeadline?: Timestamp;
 }
 
 export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
@@ -36,6 +61,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [selectedSlotBookings, setSelectedSlotBookings] = useState<any[]>([]);
+  
+  // Neue States für Wartelisten
+  const [waitlistEntries, setWaitlistEntries] = useState<WaitlistEntry[]>([]);
+  const [userWaitlistPositions, setUserWaitlistPositions] = useState<{ [bookingSlotId: string]: number }>({});
 
   useEffect(() => {
     const handleResize = () => {
@@ -54,10 +83,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     if (windowWidth < 768 && view === 'week') {
       setView('day');
     }
-  }, [windowWidth]);
+  }, [windowWidth, view]);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(
+    const unsubscribeBookings = onSnapshot(
       query(collection(db, 'bookings')),
       async (snapshot) => {
         const bookingsData = await Promise.all(
@@ -102,11 +131,45 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       }
     );
 
-    return () => unsubscribe();
-  }, [facilityId, selectedTimeSlot]);
+    const unsubscribeWaitlist = onSnapshot(
+      query(collection(db, 'waitlists'), where('facilityId', '==', facilityId)),
+      (snapshot) => {
+        const waitlistData: WaitlistEntry[] = snapshot.docs.map(docSnapshot => ({
+          id: docSnapshot.id,
+          ...docSnapshot.data(),
+        })) as WaitlistEntry[];
+        setWaitlistEntries(waitlistData);
+
+        // Berechne die Wartelistenpositionen des aktuellen Benutzers
+        if (user) {
+          const userEntries = waitlistData
+            .filter(entry => entry.userId === user.uid)
+            .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis());
+
+          const positions: { [bookingSlotId: string]: number } = {};
+
+          userEntries.forEach(entry => {
+            const sameSlotEntries = waitlistData
+              .filter(e => e.bookingSlotId === entry.bookingSlotId && e.status === 'pending')
+              .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis());
+
+            const position = sameSlotEntries.findIndex(e => e.id === entry.id) + 1;
+            positions[entry.bookingSlotId] = position;
+          });
+
+          setUserWaitlistPositions(positions);
+        }
+      }
+    );
+
+    return () => {
+      unsubscribeBookings();
+      unsubscribeWaitlist();
+    };
+  }, [facilityId, selectedTimeSlot, user]);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(
+    const unsubscribeFacility = onSnapshot(
       doc(db, 'facilities', facilityId),
       (snapshot) => {
         if (snapshot.exists()) {
@@ -125,7 +188,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       }
     );
 
-    return () => unsubscribe();
+    return () => unsubscribeFacility();
   }, [facilityId]);
 
   const canCancelBooking = async (booking: any): Promise<boolean> => {
@@ -255,42 +318,70 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-  const handleJoinWaitlist = async (horseId: string) => {
-    if (!selectedTimeSlot || !facility || !user) return;
-
-    setIsWaitlistModalOpen(false);
+  const handleJoinWaitlist = async (bookingSlotId: string) => {
+    if (!user) {
+      setError('Sie müssen eingeloggt sein, um sich auf die Warteliste zu setzen.');
+      return;
+    }
 
     try {
-      // Create waitlist entry in Firestore
-      await addDoc(collection(db, 'waitlist'), {
+      // Prüfen, ob der Benutzer bereits auf der Warteliste für diesen Slot ist
+      const waitlistRef = collection(db, 'waitlists');
+      const existingEntryQuery = query(
+        waitlistRef,
+        where('bookingSlotId', '==', bookingSlotId),
+        where('userId', '==', user.uid)
+      );
+      const existingEntrySnap = await getDocs(existingEntryQuery);
+      if (!existingEntrySnap.empty) {
+        setError('Sie sind bereits auf der Warteliste für diesen Slot.');
+        return;
+      }
+
+      // Finde die aktuelle Anzahl der Wartelisten-Einträge für diesen Slot
+      const countQuery = query(
+        waitlistRef,
+        where('bookingSlotId', '==', bookingSlotId),
+        orderBy('createdAt'),
+        limit(1)
+      );
+      const countSnap = await getDocs(countQuery);
+      const currentCount = countSnap.size;
+
+      // Erstelle einen neuen Wartelisten-Eintrag
+      const newWaitlistEntryRef = await addDoc(waitlistRef, {
         facilityId,
-        horseId,
+        bookingSlotId,
         userId: user.uid,
-        startTime: Timestamp.fromDate(selectedTimeSlot.start),
-        endTime: Timestamp.fromDate(selectedTimeSlot.end),
+        startTime: Timestamp.fromDate(selectedTimeSlot!.start),
+        endTime: Timestamp.fromDate(selectedTimeSlot!.end),
         createdAt: Timestamp.now(),
         status: 'pending'
       });
 
+      // Aktualisiere die Wartelistenposition
+      setUserWaitlistPositions(prev => ({
+        ...prev,
+        [bookingSlotId]: currentCount + 1,
+      }));
+
       setSuccess('Sie wurden erfolgreich auf die Warteliste gesetzt.');
       setSelectedTimeSlot(null);
       setIsBookingModalOpen(false);
-      setIsWaitlistModalOpen(false);
 
-      // Notify facility owner
+      // Benachrichtigen Sie den Facility-Inhaber
       await createNotification({
-        recipientId: facility.ownerId,
+        recipientId: facility.ownerId, // Stellen Sie sicher, dass facility.ownerId korrekt ist
         priority: 'medium',
         metadata: {
           type: 'WAITLIST_ENTRY',
           facilityName: facility.name,
-          startTime: selectedTimeSlot.start
+          startTime: selectedTimeSlot!.start
         }
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
-      setIsWaitlistModalOpen(false);
     }
   };
 
@@ -372,7 +463,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
                booking.startTime.toDateString() === slot.start.toDateString();
       });
       setSelectedSlotBookings(slotBookings);
-      // Always open modal, even for full slots
+      // Öffne das Modal
       setIsBookingModalOpen(true);
     }
   };
@@ -450,7 +541,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onConfirmBooking={handleConfirmBooking}
             isManager={isManager}
             canCancelBooking={canCancelBooking}
-            onBlockedTimeSelect={() => {}}
+            onJoinWaitlist={handleJoinWaitlist} // Neue Prop
+            userWaitlistEntries={userWaitlistPositions} // Neue Prop
           />
         </div>
       </div>
@@ -461,6 +553,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           setIsBookingModalOpen(false);
           setSelectedTimeSlot(null);
           setSelectedSlotBookings([]);
+          setError(null);
+          setSuccess(null);
         }}
         onBook={handleBooking}
         selectedSlot={selectedTimeSlot}
@@ -470,14 +564,26 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         isManager={isManager}
         facility={facility}
         canCancelBooking={canCancelBooking}
+        onJoinWaitlist={handleJoinWaitlist} // Neue Prop
+        waitlistPosition={selectedTimeSlot ? userWaitlistPositions[generateBookingSlotId(selectedTimeSlot)] || null : null} // Neue Prop
       />
 
       <ErrorModal
-        isOpen={!!error}
-        onClose={() => setError(null)}
+        isOpen={!!error || !!success}
+        onClose={() => {
+          setError(null);
+          setSuccess(null);
+        }}
         title={error ? 'Fehler' : 'Erfolg'}
         message={error || success || 'Ein unerwarteter Fehler ist aufgetreten.'}
       />
     </div>
   );
 };
+
+// Hilfsfunktion zur Generierung einer eindeutigen ID für einen Buchungszeitslot
+const generateBookingSlotId = (slot: { start: Date; end: Date }) => {
+  return `${slot.start.toISOString()}-${slot.end.toISOString()}`;
+};
+
+export default BookingCalendarView;
