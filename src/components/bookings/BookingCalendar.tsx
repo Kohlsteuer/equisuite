@@ -13,6 +13,8 @@ import {
 import { de } from 'date-fns/locale';
 import { X, ChevronLeft, ChevronRight, Clock, CheckCircle } from 'lucide-react';
 import { BlockedTimeModal } from './BlockedTimeModal';
+import DatePicker from 'react-datepicker';
+import 'react-datepicker/dist/react-datepicker.css';
 
 interface BlockedTime {
   start: Date | { toDate: () => Date };
@@ -386,7 +388,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
   };
 
-  // Funktion zum Rendern der Tagesansicht
+  // Funktion zum Rendern der Tagesansicht mit Datumsauswahl
   const renderDayView = () => {
     const times = getOpeningAndClosingTimes(selectedDate);
     if (!times) {
@@ -406,11 +408,19 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
     return (
       <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-700">
-        {/* Header mit Datum und Wochentag */}
-        <div className="p-4 bg-gray-50 dark:bg-gray-800">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+        {/* Header mit Datum, Wochentag und Datumsauswahl */}
+        <div className="p-4 bg-gray-50 dark:bg-gray-800 flex flex-col sm:flex-row items-center justify-between">
+          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-2 sm:mb-0">
             {format(selectedDate, 'EEEE, dd.MM.yyyy', { locale: de })}
           </h2>
+          <DatePicker
+            selected={selectedDate}
+            onChange={(date: Date) => onDateChange(date)}
+            dateFormat="EEEE, dd.MM.yyyy"
+            locale={de}
+            className="mt-2 sm:mt-0 p-2 border rounded-md dark:bg-gray-700 dark:text-white"
+            placeholderText="Datum auswählen"
+          />
         </div>
 
         {/* Zeit-Slots */}
