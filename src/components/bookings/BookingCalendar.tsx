@@ -410,18 +410,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
     return (
       <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-700">
-        {/* Header mit Datum, Wochentag und Datumsauswahl */}
-        <div className="p-4 bg-gray-50 dark:bg-gray-800 flex flex-col sm:flex-row items-center justify-between">
-          <DatePicker
-            selected={selectedDate}
-            onChange={(date: Date) => onDateChange(date)}
-            dateFormat="EEEE, dd.MM.yyyy"
-            locale={de}
-            className="mt-2 sm:mt-0 p-2 border rounded-md dark:bg-gray-700 dark:text-white"
-            placeholderText="Datum auswählen"
-          />
-        </div>
-
         {/* Zeit-Slots */}
         {timeSlots.map(({ hour, minute }) => (
           <div
@@ -538,15 +526,19 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             <ChevronRight className="h-6 w-6" />
           </button>
         </div>
-        {/* DatePicker bleibt unverändert */}
-        <DatePicker
-          selected={selectedDate}
-          onChange={(date: Date) => onDateChange(date)}
-          dateFormat="EEEE, dd.MM.yyyy"
-          locale={de}
-          className="mt-2 sm:mt-0 p-2 border rounded-md dark:bg-gray-700 dark:text-white"
-          placeholderText="Datum auswählen"
-        />
+        {/* Behalte nur eine DatePicker-Instanz im Hauptkopfbereich */}
+        <div className="flex-1 flex justify-center">
+          <DatePicker
+            selected={selectedDate}
+            onChange={(date: Date) => onDateChange(date)}
+            dateFormat="EEEE, dd.MM.yyyy"
+            locale={de}
+            className="w-full sm:w-auto p-2 border rounded-md dark:bg-gray-700 dark:text-white"
+            placeholderText="Datum auswählen"
+            // Optional: Stelle sicher, dass der DatePicker nicht die Position ändert
+            // indem du ihn in einem festen Container platzierst
+          />
+        </div>
       </div>
 
       {/* Kalenderansicht mit animierten Übergängen */}
