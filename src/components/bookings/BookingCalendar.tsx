@@ -406,6 +406,14 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
     return (
       <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-700">
+        {/* Header mit Datum und Wochentag */}
+        <div className="p-4 bg-gray-50 dark:bg-gray-800">
+          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+            {format(selectedDate, 'EEEE, dd.MM.yyyy', { locale: de })}
+          </h2>
+        </div>
+
+        {/* Zeit-Slots */}
         {timeSlots.map(({ hour, minute }) => (
           <div
             key={`slot-${hour}-${minute}`}
