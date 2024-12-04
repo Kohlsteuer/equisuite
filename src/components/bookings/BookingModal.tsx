@@ -178,7 +178,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   if (!isOpen || !selectedSlot) return null;
 
   return (
-    <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-50 overflow-hidden">
+    <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
       <div
         className={`
           min-h-full
@@ -194,6 +194,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             bg-white dark:bg-gray-800
             ${isMobile ? 'rounded-none' : 'rounded-lg shadow-xl'}
             flex flex-col
+            relative
           `}
         >
           {/* Header - Fixed */}
@@ -341,8 +342,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
           </div>
 
-          {/* Footer - Fixed */}
-          <div className="flex-shrink-0 p-4 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600">
+          {/* Footer - Sticky */}
+          <div className="sticky bottom-0 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600 p-4">
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
               <button
                 type="button"
