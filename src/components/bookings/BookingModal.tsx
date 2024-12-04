@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
-import { X } from 'lucide-react';
+import { X, CheckCircle } from 'lucide-react';
+import { WaitlistModal } from './WaitlistModal';
 
 interface Horse {
   id: string;
@@ -50,7 +51,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [cancelPermissions, setCancelPermissions] = useState<{[key: string]: boolean}>({});
   const [isMobile, setIsMobile] = useState(window.innerWidth < 640);
+  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false);
+  const [success, setSuccess] = useState<string | null>(null);
 
+  // Bildschirmgröße überwachen für responsives Design
   useEffect(() => {
     const handleResize = () => {
       setIsMobile(window.innerWidth < 640);
@@ -60,6 +64,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Body-Scroll bei geöffnetem Modal deaktivieren
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
@@ -71,14 +76,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     };
   }, [isOpen]);
 
+  // Zustände beim Öffnen des Modals zurücksetzen
   useEffect(() => {
     if (isOpen) {
       setSelectedHorse(null);
       setSearchTerm('');
       setError(null);
+      setSuccess(null);
     }
   }, [isOpen]);
 
+  // Pferde aus Firestore laden
   useEffect(() => {
     const loadHorses = async () => {
       if (!user || !isOpen) return;
@@ -103,7 +111,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               ? booking.startTime 
               : booking.startTime.toDate()
           };
-          bookingsMap.set(booking.horseId, processedBooking);
+          bookingsMap.set(booking.horseId, booking);
         });
 
         const availableAndBookedHorses = horsesData
@@ -151,6 +159,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     loadHorses();
   }, [user, isManager, isOpen, existingBookings, canCancelBooking]);
 
+  // Suchfunktion für Pferde
   useEffect(() => {
     if (searchTerm) {
       const filtered = horses.filter(horse =>
@@ -163,6 +172,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [searchTerm, horses]);
 
+  // Buchung bestätigen
   const handleSubmit = async () => {
     if (!selectedHorse) return;
 
@@ -172,6 +182,34 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     } catch (error: any) {
       console.error('Error creating booking:', error);
       setError(error.message || 'Die Buchung konnte nicht erstellt werden');
+    }
+  };
+
+  // Warteliste Modal öffnen
+  const handleOpenWaitlistModal = () => {
+    if (!selectedHorse) {
+      setError('Bitte wählen Sie ein Pferd aus, um sich auf die Warteliste zu setzen.');
+      return;
+    }
+    setIsWaitlistModalOpen(true);
+  };
+
+  // Pferd zur Warteliste hinzufügen
+  const handleAddToWaitlist = async (horseId: string, horseName: string) => {
+    if (!onJoinWaitlist) {
+      setError('Warteliste-Funktion ist nicht verfügbar.');
+      return;
+    }
+
+    try {
+      await onJoinWaitlist(horseId);
+      setSuccess(`${horseName} wurde erfolgreich auf die Warteliste gesetzt.`);
+      setIsWaitlistModalOpen(false);
+      setSelectedHorse(null);
+    } catch (error: any) {
+      console.error('Fehler beim Hinzufügen zur Warteliste:', error);
+      setError('Das Hinzufügen zur Warteliste ist fehlgeschlagen.');
+      setIsWaitlistModalOpen(false);
     }
   };
 
@@ -205,6 +243,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
           {/* Content - Scrollable */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {/* Buchungsdetails */}
             <div className="bg-blue-50 dark:bg-blue-900/50 rounded-md p-4">
               <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
                 {selectedSlot.start.toLocaleDateString('de-DE', {
@@ -225,6 +264,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </p>
             </div>
 
+            {/* Suchfeld */}
             <div>
               <div className="relative">
                 <input
@@ -236,6 +276,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 />
               </div>
 
+              {/* Pferdeliste */}
               <div className="mt-4 space-y-2">
                 {loading ? (
                   <div className="text-center py-4">
@@ -316,7 +357,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     Dieser Zeitslot ist bereits ausgebucht. Sie können sich auf die Warteliste setzen lassen.
                   </p>
                   <button
-                    onClick={() => selectedHorse && onJoinWaitlist(selectedHorse.id)}
+                    onClick={handleOpenWaitlistModal}
                     disabled={!selectedHorse}
                     className={`w-full px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                       ${selectedHorse
@@ -329,40 +370,55 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
               )}
 
+              {/* Fehlermeldungen */}
               {error && (
                 <div className="mt-4 p-4 bg-red-50 dark:bg-red-900/50 rounded-md">
                   <p className="text-sm text-red-700 dark:text-red-200">{error}</p>
                 </div>
               )}
-            </div>
-          </div>
 
-          {/* Footer - Fixed */}
-          <div className="flex-shrink-0 p-4 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600">
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-              >
-                Abbrechen
-              </button>
-              {!selectedHorse?.booking && horses.some(h => !h.booking) && (
-                <button
-                  onClick={handleSubmit}
-                  disabled={!selectedHorse}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                    ${selectedHorse
-                      ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
-                      : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
-                    }`}
-                >
-                  Buchung bestätigen
-                </button>
+              {/* Erfolgsmeldungen */}
+              {success && (
+                <div className="mt-4 p-4 bg-green-50 dark:bg-green-900/50 rounded-md">
+                  <p className="text-sm text-green-700 dark:text-green-200">{success}</p>
+                </div>
               )}
+            </div>
+
+            {/* Footer - Fixed */}
+            <div className="flex-shrink-0 p-4 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600">
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                >
+                  Abbrechen
+                </button>
+                {!selectedHorse?.booking && horses.some(h => !h.booking) && (
+                  <button
+                    onClick={handleSubmit}
+                    disabled={!selectedHorse}
+                    className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                      ${selectedHorse
+                        ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
+                        : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
+                      }`}
+                  >
+                    Buchung bestätigen
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
+
+        {/* WaitlistModal */}
+        <WaitlistModal
+          isOpen={isWaitlistModalOpen}
+          onClose={() => setIsWaitlistModalOpen(false)}
+          onAddToWaitlist={handleAddToWaitlist}
+        />
       </div>
     </div>
   );
