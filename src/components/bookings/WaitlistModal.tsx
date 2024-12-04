@@ -3,8 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, getDocs, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
-import { X } from 'lucide-react';
-import { CheckCircle } from 'lucide-react';
+import { X, CheckCircle } from 'lucide-react';
 
 interface WaitlistModalProps {
   isOpen: boolean;
@@ -84,9 +83,10 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
     if (!selectedHorse) return;
 
     try {
-      await onAddToWaitlist(selectedHorse.id, selectedHorse.name); // Beide Parameter übergeben
+      await onAddToWaitlist(selectedHorse.id, selectedHorse.name);
       setSuccess(`${selectedHorse.name} wurde erfolgreich auf die Warteliste gesetzt.`);
       setSelectedHorse(null);
+      setSearchTerm('');
     } catch (error: any) {
       console.error('Fehler beim Hinzufügen zur Warteliste:', error);
       setError('Das Hinzufügen zur Warteliste ist fehlgeschlagen.');
@@ -159,7 +159,15 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
                       <span className="font-medium text-gray-900 dark:text-white">
                         {horse.name}
                       </span>
+                      {horse.booking && (
+                        <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
+                          (Gebucht von {horse.booking.userDisplayName})
+                        </span>
+                      )}
                     </div>
+                    <span className="text-sm text-gray-500 dark:text-gray-400">
+                      {horse.owner.email}
+                    </span>
                   </button>
                 ))
               )}
@@ -190,30 +198,21 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
               >
                 Abbrechen
               </button>
-              {!selectedHorse?.booking && horses.some(h => !h.booking) && (
-                <button
-                  onClick={handleSubmit}
-                  disabled={!selectedHorse}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                    ${selectedHorse
-                      ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
-                      : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
-                    }`}
-                >
-                  Buchung bestätigen
-                </button>
-              )}
+              <button
+                onClick={handleSubmit}
+                disabled={!selectedHorse}
+                className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                  ${selectedHorse
+                    ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
+                    : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
+                  }`}
+              >
+                Auf Warteliste setzen
+              </button>
             </div>
           </div>
         </div>
       </div>
-
-      {/* WaitlistModal */}
-      <WaitlistModal
-        isOpen={isWaitlistModalOpen}
-        onClose={() => setIsWaitlistModalOpen(false)}
-        onAddToWaitlist={handleAddToWaitlist}
-      />
     </div>
-  </div>
-);
+  );
+};
