@@ -39,6 +39,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ start: Date; end: Date } | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false); // Definiert
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [bookings, setBookings] = useState<any[]>([]);
@@ -46,7 +47,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [selectedSlotBookings, setSelectedSlotBookings] = useState<any[]>([]);
-  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false); // Definiert
+  const [selectedHorse, setSelectedHorse] = useState<any>(null); // Hinzugefügt
+  const [searchTerm, setSearchTerm] = useState<string>(''); // Hinzugefügt
 
   useEffect(() => {
     const handleResize = () => {
@@ -144,7 +146,12 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           });
         } else {
           console.log('Facility not found:', facilityId);
+          setError('Facility-Daten konnten nicht geladen werden.');
         }
+      },
+      (error) => {
+        console.error('Fehler beim Abrufen des Facility-Dokuments:', error);
+        setError('Facility-Daten konnten nicht geladen werden.');
       }
     );
 
@@ -241,7 +248,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       if (horseData?.owner?.id !== user.uid) {
         await createNotification({
-          id: '', // Firestore generiert die ID automatisch
           createdAt: new Date(),
           recipientId: horseData.owner.id, // Sicherstellen, dass owner.id definiert ist
           priority: 'high',
@@ -259,7 +265,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             .filter(([_, coRider]: [string, any]) => coRider.status === 'approved')
             .map(([coRiderId]) => 
               createNotification({
-                id: '', // Firestore generiert die ID automatisch
                 createdAt: new Date(),
                 recipientId: coRiderId, // Sicherstellen, dass coRiderId definiert ist
                 priority: 'medium',
@@ -279,15 +284,20 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   };
 
   const handleJoinWaitlist = async (horseId: string, horseName: string) => {
-    if (!selectedTimeSlot || !facility || !user) return;
+    if (!selectedTimeSlot || !facility || !user) {
+      setError('Notwendige Daten für die Warteliste fehlen.');
+      return;
+    }
+
+    if (!facility.ownerId) {
+      console.error('Error: Facility ownerId ist undefiniert:', facility);
+      setError('Die Besitzerinformationen der Anlage sind nicht verfügbar.');
+      return;
+    }
 
     try {
       console.log('Füge hinzu zur Warteliste:', horseId, horseName);
       console.log('Facility data:', facility);
-
-      if (!facility.ownerId) {
-        throw new Error('Facility ownerId ist undefiniert');
-      }
 
       // Erstellen eines Wartelisten-Eintrags in Firestore
       await addDoc(collection(db, 'waitlist'), {
@@ -303,7 +313,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       // Benachrichtigung an den Facility-Besitzer
       await createNotification({
-        id: '', // Firestore generiert die ID automatisch
         createdAt: new Date(),
         recipientId: facility.ownerId, // Muss definiert sein
         priority: 'medium',
@@ -324,14 +333,14 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   };
 
   const handleAddToWaitlist = async () => {
-    if (!selectedHorse || !onJoinWaitlist) {
+    if (!selectedHorse || !handleJoinWaitlist) { // Angepasst, da onJoinWaitlist nicht definiert war
       setError('Warteliste-Funktion ist nicht verfügbar oder kein Pferd ausgewählt.');
       return;
     }
 
     try {
       console.log('Füge hinzu zur Warteliste:', selectedHorse.id, selectedHorse.name);
-      await onJoinWaitlist(selectedHorse.id, selectedHorse.name);
+      await handleJoinWaitlist(selectedHorse.id, selectedHorse.name);
       setSuccess(`${selectedHorse.name} wurde erfolgreich auf die Warteliste gesetzt.`);
       setIsWaitlistModalOpen(false);
       setSelectedHorse(null);
@@ -352,7 +361,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       });
 
       await createNotification({
-        id: '', // Firestore generiert die ID automatisch
         createdAt: new Date(),
         recipientId: booking.userId, // Muss definiert sein
         priority: 'high',
@@ -390,7 +398,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       await deleteDoc(doc(db, 'bookings', booking.id));
 
       await createNotification({
-        id: '', // Firestore generiert die ID automatisch
         createdAt: new Date(),
         recipientId: booking.userId, // Muss definiert sein
         priority: 'high',
@@ -409,7 +416,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const handleTimeSlotSelect = (slot: { start: Date; end: Date } | null) => {
     setSelectedTimeSlot(slot);
     if (slot) {
-      // Get bookings for the selected slot
       const slotBookings = bookings.filter(booking => {
         const bookingHour = booking.startTime.getHours();
         const bookingMinute = booking.startTime.getMinutes();
@@ -513,12 +519,17 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         onBook={handleBooking}
         onConfirmBooking={handleConfirmBooking}
         onCancelBooking={handleCancelBooking}
-        onJoinWaitlist={handleJoinWaitlist} // Wichtig: Passende Funktion übergeben
+        onJoinWaitlist={handleJoinWaitlist} // Passende Funktion übergeben
         selectedSlot={selectedTimeSlot}
         existingBookings={selectedSlotBookings}
         isManager={isManager}
         facility={facility}
         canCancelBooking={canCancelBooking}
+        selectedHorse={selectedHorse} // Hinzugefügt
+        setSelectedHorse={setSelectedHorse} // Hinzugefügt
+        searchTerm={searchTerm} // Hinzugefügt
+        setSearchTerm={setSearchTerm} // Hinzugefügt
+        setIsWaitlistModalOpen={setIsWaitlistModalOpen} // Hinzugefügt
       />
 
       <ErrorModal
