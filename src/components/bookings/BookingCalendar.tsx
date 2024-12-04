@@ -410,9 +410,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-700">
         {/* Header mit Datum, Wochentag und Datumsauswahl */}
         <div className="p-4 bg-gray-50 dark:bg-gray-800 flex flex-col sm:flex-row items-center justify-between">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-2 sm:mb-0">
-            {format(selectedDate, 'EEEE, dd.MM.yyyy', { locale: de })}
-          </h2>
+          
           <DatePicker
             selected={selectedDate}
             onChange={(date: Date) => onDateChange(date)}
