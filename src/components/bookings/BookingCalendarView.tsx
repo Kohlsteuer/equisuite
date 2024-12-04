@@ -1,17 +1,5 @@
-// src/components/bookings/BookingCalendarView.tsx
-
 import React, { useState, useEffect } from 'react';
-import { 
-  collection, 
-  query, 
-  onSnapshot, 
-  addDoc, 
-  deleteDoc, 
-  doc, 
-  getDoc, 
-  updateDoc, 
-  Timestamp 
-} from 'firebase/firestore';
+import { collection, query, onSnapshot, addDoc, deleteDoc, doc, getDoc, updateDoc, Timestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
@@ -41,6 +29,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ start: Date; end: Date } | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [bookings, setBookings] = useState<any[]>([]);
   const [view, setView] = useState<'day' | 'week'>('day');
@@ -50,8 +39,9 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
-      setWindowWidth(window.innerWidth);
+      const width = window.innerWidth;
+      setIsMobile(width < 768);
+      setWindowWidth(width);
     };
 
     window.addEventListener('resize', handleResize);
@@ -83,12 +73,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
               return {
                 id: docSnapshot.id,
                 ...bookingData,
-                startTime: bookingData.startTime instanceof Date
-                  ? bookingData.startTime
-                  : bookingData.startTime.toDate(),
-                endTime: bookingData.endTime instanceof Date
-                  ? bookingData.endTime
-                  : bookingData.endTime.toDate(),
+                startTime: bookingData.startTime.toDate(),
+                endTime: bookingData.endTime.toDate(),
                 horseName: horseData?.name || 'Unbekanntes Pferd',
                 userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer',
                 horseId: bookingData.horseId,
@@ -125,15 +111,9 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       (snapshot) => {
         if (snapshot.exists()) {
           const facilityData = snapshot.data();
-          console.log('Facility data:', facilityData); // Debugging-Log
-
-          const ownerId = facilityData.ownerId || facilityData.owner?.id;
-          console.log('Extracted ownerId:', ownerId); // Debugging-Log
-
           setFacility({
             id: facilityId,
             ...facilityData,
-            ownerId: ownerId, // Sicherstellen, dass ownerId korrekt gesetzt ist
             blockedTimes: facilityData.blockedTimes?.map((block: any) => ({
               ...block,
               start: block.start.toDate(),
@@ -141,14 +121,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
               recurrenceEnd: block.recurrenceEnd?.toDate()
             })) || []
           });
-        } else {
-          console.log('Facility not found:', facilityId);
-          setError('Facility-Daten konnten nicht geladen werden.');
         }
-      },
-      (error) => {
-        console.error('Fehler beim Abrufen des Facility-Dokuments:', error);
-        setError('Facility-Daten konnten nicht geladen werden.');
       }
     );
 
@@ -245,15 +218,16 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       if (horseData?.owner?.id !== user.uid) {
         await createNotification({
-          createdAt: new Date(),
-          recipientId: horseData.owner.id, // Sicherstellen, dass owner.id definiert ist
+          recipientId: horseData?.owner?.id,
           priority: 'high',
-          type: 'BOOKING_CREATED',
-          bookingId: bookingRef.id,
-          facilityName: facility.name,
-          horseName: horseData.name,
-          startTime: selectedTimeSlot.start
-        } as BookingNotification);
+          metadata: {
+            type: 'BOOKING_CREATED',
+            bookingId: bookingRef.id,
+            facilityName: facility.name,
+            horseName: horseData?.name,
+            startTime: selectedTimeSlot.start
+          }
+        });
       }
 
       if (horseData?.coRiders) {
@@ -262,21 +236,61 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             .filter(([_, coRider]: [string, any]) => coRider.status === 'approved')
             .map(([coRiderId]) => 
               createNotification({
-                createdAt: new Date(),
-                recipientId: coRiderId, // Sicherstellen, dass coRiderId definiert ist
+                recipientId: coRiderId,
                 priority: 'medium',
-                type: 'BOOKING_CREATED',
-                bookingId: bookingRef.id,
-                facilityName: facility.name,
-                horseName: horseData.name,
-                startTime: selectedTimeSlot.start
-              } as BookingNotification)
+                metadata: {
+                  type: 'BOOKING_CREATED',
+                  bookingId: bookingRef.id,
+                  facilityName: facility.name,
+                  horseName: horseData?.name,
+                  startTime: selectedTimeSlot.start
+                }
+              })
             )
         );
       }
     } catch (error: any) {
       console.error('Error creating booking:', error);
       setError(error.message || 'Die Buchung konnte nicht erstellt werden.');
+    }
+  };
+
+  const handleJoinWaitlist = async (horseId: string) => {
+    if (!selectedTimeSlot || !facility || !user) return;
+
+    setIsWaitlistModalOpen(false);
+
+    try {
+      // Create waitlist entry in Firestore
+      await addDoc(collection(db, 'waitlist'), {
+        facilityId,
+        horseId,
+        userId: user.uid,
+        startTime: Timestamp.fromDate(selectedTimeSlot.start),
+        endTime: Timestamp.fromDate(selectedTimeSlot.end),
+        createdAt: Timestamp.now(),
+        status: 'pending'
+      });
+
+      setSuccess('Sie wurden erfolgreich auf die Warteliste gesetzt.');
+      setSelectedTimeSlot(null);
+      setIsBookingModalOpen(false);
+      setIsWaitlistModalOpen(false);
+
+      // Notify facility owner
+      await createNotification({
+        recipientId: facility.ownerId,
+        priority: 'medium',
+        metadata: {
+          type: 'WAITLIST_ENTRY',
+          facilityName: facility.name,
+          startTime: selectedTimeSlot.start
+        }
+      });
+    } catch (error) {
+      console.error('Error joining waitlist:', error);
+      setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
+      setIsWaitlistModalOpen(false);
     }
   };
 
@@ -289,15 +303,16 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       });
 
       await createNotification({
-        createdAt: new Date(),
-        recipientId: booking.userId, // Muss definiert sein
+        recipientId: booking.userId,
         priority: 'high',
-        type: 'BOOKING_CONFIRMED',
-        bookingId: booking.id,
-        facilityName: facility.name,
-        horseName: booking.horseName,
-        startTime: booking.startTime
-      } as BookingNotification);
+        metadata: {
+          type: 'BOOKING_CONFIRMED',
+          bookingId: booking.id,
+          facilityName: facility.name,
+          horseName: booking.horseName,
+          startTime: booking.startTime
+        }
+      });
     } catch (error: any) {
       console.error('Error confirming booking:', error);
       setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
@@ -326,24 +341,26 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       await deleteDoc(doc(db, 'bookings', booking.id));
 
       await createNotification({
-        createdAt: new Date(),
-        recipientId: booking.userId, // Muss definiert sein
+        recipientId: booking.userId,
         priority: 'high',
-        type: 'BOOKING_CANCELLED',
-        bookingId: booking.id,
-        facilityName: facility.name,
-        horseName: booking.horseName,
-        startTime: booking.startTime
-      } as BookingNotification);
+        metadata: {
+          type: 'BOOKING_CANCELLED',
+          bookingId: booking.id,
+          facilityName: facility.name,
+          horseName: booking.horseName,
+          startTime: booking.startTime
+        }
+      });
     } catch (error: any) {
       console.error('Error canceling booking:', error);
-      setError(error.message || 'Die Buchung konnte storniert werden.');
+      setError(error.message || 'Die Buchung konnte nicht storniert werden.');
     }
   };
 
   const handleTimeSlotSelect = (slot: { start: Date; end: Date } | null) => {
     setSelectedTimeSlot(slot);
     if (slot) {
+      // Get bookings for the selected slot
       const slotBookings = bookings.filter(booking => {
         const bookingHour = booking.startTime.getHours();
         const bookingMinute = booking.startTime.getMinutes();
@@ -355,75 +372,12 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
                booking.startTime.toDateString() === slot.start.toDateString();
       });
       setSelectedSlotBookings(slotBookings);
+      // Always open modal, even for full slots
       setIsBookingModalOpen(true);
     }
   };
 
-  // Pferd zur Warteliste hinzufügen
-  const handleAddToWaitlist = async () => {
-    if (!selectedHorse) {
-      setError('Warteliste-Funktion ist nicht verfügbar oder kein Pferd ausgewählt.');
-      return;
-    }
-
-    try {
-      await joinWaitlist(selectedHorse.id, selectedHorse.name);
-      setSuccess(`${selectedHorse.name} wurde erfolgreich auf die Warteliste gesetzt.`);
-      setIsWaitlistModalOpen(false);
-      setSelectedHorse(null);
-      setSearchTerm('');
-    } catch (error: any) {
-      console.error('Fehler beim Hinzufügen zur Warteliste:', error);
-      setError('Das Hinzufügen zur Warteliste ist fehlgeschlagen.');
-      setIsWaitlistModalOpen(false);
-    }
-  };
-
-  // Interne Funktion zur Wartelisten-Verarbeitung
-  const joinWaitlist = async (horseId: string, horseName: string) => {
-    if (!selectedSlot || !user) {
-      setError('Notwendige Daten für die Warteliste fehlen.');
-      return;
-    }
-
-    try {
-      console.log('Füge hinzu zur Warteliste:', horseId, horseName);
-      console.log('Selected Time Slot:', selectedSlot);
-
-      // Erstellen eines Wartelisten-Eintrags in Firestore
-      await addDoc(collection(db, 'waitlist'), {
-        horseId,
-        horseName,
-        userId: user.uid,
-        startTime: Timestamp.fromDate(selectedSlot.start),
-        endTime: Timestamp.fromDate(selectedSlot.end),
-        createdAt: Timestamp.now(),
-        status: 'pending'
-      });
-
-      // Benachrichtigung an den Pferdebesitzer
-      if (selectedHorse?.owner?.id) {
-        await createNotification({
-          createdAt: new Date(),
-          recipientId: selectedHorse.owner.id,
-          priority: 'medium',
-          type: 'WAITLIST_ENTRY',
-          horseName: selectedHorse.name,
-          startTime: selectedSlot.start
-        } as BookingNotification);
-      } else {
-        console.warn('Selected horse has no owner id:', selectedHorse);
-      }
-
-      setSuccess(`Sie wurden erfolgreich auf die Warteliste für ${horseName} gesetzt.`);
-      setSelectedTimeSlot(null);
-      onClose(); // Schließt das Buchungs-Modal
-    } catch (error: any) {
-      console.error('Error joining waitlist:', error);
-      setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
-      setIsWaitlistModalOpen(false);
-    }
-  };
+  if (!facility) return null;
 
   return (
     <div className="space-y-4">
@@ -496,6 +450,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onConfirmBooking={handleConfirmBooking}
             isManager={isManager}
             canCancelBooking={canCancelBooking}
+            onBlockedTimeSelect={() => {}}
           />
         </div>
       </div>
@@ -508,10 +463,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           setSelectedSlotBookings([]);
         }}
         onBook={handleBooking}
-        onConfirmBooking={handleConfirmBooking}
-        onCancelBooking={handleCancelBooking}
         selectedSlot={selectedTimeSlot}
         existingBookings={selectedSlotBookings}
+        onCancelBooking={handleCancelBooking}
+        onConfirmBooking={handleConfirmBooking}
         isManager={isManager}
         facility={facility}
         canCancelBooking={canCancelBooking}
