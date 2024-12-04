@@ -275,6 +275,85 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
+  const handleConfirmBooking = async (booking: any) => {
+    if (!isManager) return;
+
+    try {
+      await updateDoc(doc(db, 'bookings', booking.id), {
+        status: 'confirmed'
+      });
+
+      await createNotification({
+        createdAt: new Date(),
+        recipientId: booking.userId, // Muss definiert sein
+        priority: 'high',
+        type: 'BOOKING_CONFIRMED',
+        bookingId: booking.id,
+        facilityName: facility.name,
+        horseName: booking.horseName,
+        startTime: booking.startTime
+      } as BookingNotification);
+    } catch (error: any) {
+      console.error('Error confirming booking:', error);
+      setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
+    }
+  };
+
+  const handleCancelBooking = async (booking: any) => {
+    try {
+      console.log('Attempting to cancel booking:', {
+        bookingId: booking.id,
+        horseId: booking.horseId,
+        userId: user?.uid,
+        horseOwnerId: booking.horseOwnerId,
+        isManager,
+        booking: booking
+      });
+
+      const hasPermission = await canCancelBooking(booking);
+      console.log('Cancel permission check result:', hasPermission);
+
+      if (!hasPermission) {
+        setError('Sie haben keine Berechtigung, diese Buchung zu stornieren.');
+        return;
+      }
+
+      await deleteDoc(doc(db, 'bookings', booking.id));
+
+      await createNotification({
+        createdAt: new Date(),
+        recipientId: booking.userId, // Muss definiert sein
+        priority: 'high',
+        type: 'BOOKING_CANCELLED',
+        bookingId: booking.id,
+        facilityName: facility.name,
+        horseName: booking.horseName,
+        startTime: booking.startTime
+      } as BookingNotification);
+    } catch (error: any) {
+      console.error('Error canceling booking:', error);
+      setError(error.message || 'Die Buchung konnte storniert werden.');
+    }
+  };
+
+  const handleTimeSlotSelect = (slot: { start: Date; end: Date } | null) => {
+    setSelectedTimeSlot(slot);
+    if (slot) {
+      const slotBookings = bookings.filter(booking => {
+        const bookingHour = booking.startTime.getHours();
+        const bookingMinute = booking.startTime.getMinutes();
+        const slotHour = slot.start.getHours();
+        const slotMinute = slot.start.getMinutes();
+        
+        return bookingHour === slotHour && 
+               bookingMinute === slotMinute && 
+               booking.startTime.toDateString() === slot.start.toDateString();
+      });
+      setSelectedSlotBookings(slotBookings);
+      setIsBookingModalOpen(true);
+    }
+  };
+
   if (!isOpen || !selectedSlot) return null;
 
   return (
