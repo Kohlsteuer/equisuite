@@ -45,3 +45,6 @@ export const ErrorModal: React.FC<ErrorModalProps> = ({
     </div>
   );
 };
+
+export default ErrorModal;
+
