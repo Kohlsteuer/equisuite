@@ -1,8 +1,6 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Hilfsfunktionen
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -63,7 +61,7 @@ service cloud.firestore {
 
     // Waitlist Collection Rules
     match /waitlist/{waitlistId} {
-      // Allow users to read waitlist entries they created or have access to the horse
+      // Allow users to read waitlist entries they created
       allow read: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || 
         hasHorseAccess(resource.data.horseId) ||
@@ -74,24 +72,15 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         hasHorseAccess(request.resource.data.horseId) ||
         isManager()
-      )
-      && request.resource.data.status == 'waitlist' // Sicherstellen, dass der Status korrekt gesetzt ist
-      && request.resource.data.userId == request.auth.uid // Benutzer kann nur seinen eigenen userId setzen
-      && request.resource.data.userDisplayName is string
-      && request.resource.data.horseId is string
-      && request.resource.data.slotStart is timestamp
-      && request.resource.data.slotEnd is timestamp
-      && request.resource.data.createdAt == request.time; // Automatische Setzung von createdAt
-
+      );
+      
       // Allow updating own waitlist entries
       allow update: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
         hasHorseAccess(resource.data.horseId) ||
         isManager()
-      )
-      && request.resource.data.status == 'waitlist' // Status darf nicht verändert werden
-      && request.resource.data.userId == resource.data.userId; // Benutzer kann nur seinen eigenen userId nicht ändern
-
+      );
+      
       // Allow deleting own waitlist entries
       allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
@@ -100,7 +89,7 @@ service cloud.firestore {
       );
     }
 
-    // Settings Collection Rules
+
     match /settings/features {
       allow read: if true;  // Alle dürfen Features lesen
       allow write: if isManager();  // Nur Manager dürfen Features schreiben
@@ -111,13 +100,11 @@ service cloud.firestore {
       allow write: if isManager();
     }
 
-    // News Collection Rules
     match /news/{newsId} {
       allow read: if isAuthenticated();
       allow create, update, delete: if isManager();
     }
 
-    // Users Collection Rules
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create: if true;
@@ -125,49 +112,28 @@ service cloud.firestore {
       allow delete: if isManager();
     }
 
-    // Facilities Collection Rules
     match /facilities/{facilityId} {
       allow read: if isAuthenticated();
       allow write: if isManager();
     }
-
-    // Bookings Collection Rules
+    
     match /bookings/{bookingId} {
       allow read: if isAuthenticated();
-      
       allow create: if isAuthenticated() && 
         (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
-        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId))
-        && request.resource.data.status == 'confirmed' // Sicherstellen, dass der Status korrekt gesetzt ist
-        && request.resource.data.horseId is string
-        && request.resource.data.userId == request.auth.uid // Benutzer kann nur seinen eigenen userId setzen
-        && request.resource.data.userDisplayName is string
-        && request.resource.data.slotStart is timestamp
-        && request.resource.data.slotEnd is timestamp
-        && request.resource.data.createdAt == request.time; // Automatische Setzung von createdAt
-
+        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
       allow update, delete: if isAuthenticated() && (
         (
-          (resource.data.userId == request.auth.uid ||
-          hasHorseAccess(resource.data.horseId))
-          && !isBookingStarted(resource.data)
-        ) ||
+          resource.data.userId == request.auth.uid ||
+          hasHorseAccess(resource.data.horseId)
+        ) && !isBookingStarted(resource.data) ||
         isManager()
-      )
-      // Zusätzlich könntest du hier noch weitere Validierungen hinzufügen, wenn notwendig
-      ;
+      );
     }
-
-    // Horses Collection Rules
+    
     match /horses/{horseId} {
       allow read: if isAuthenticated();
-      
-      allow create: if isApproved()
-        && request.resource.data.name is string
-        && request.resource.data.breed is string
-        && request.resource.data.owner.id == request.auth.uid
-        && request.resource.data.owner.email is string;
-      
+      allow create: if isApproved();
       allow update: if isAuthenticated() && (
         resource.data.owner.id == request.auth.uid ||
         isManager() ||
@@ -181,16 +147,11 @@ service cloud.firestore {
             )
           )
         )
-      )
-      // Zusätzlich könntest du hier noch weitere Validierungen hinzufügen, wenn notwendig
-      ;
-
+      );
       allow delete: if isApproved() && (
         resource.data.owner.id == request.auth.uid || 
         isManager()
       );
     }
-
-    // Weitere Sammlungen und Regeln können hier folgen
   }
 }
