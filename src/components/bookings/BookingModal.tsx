@@ -180,14 +180,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
       <div
-        className={
+        className={`
           min-h-full
           ${isMobile ? 'h-full' : 'py-6'}
           flex items-center justify-center
-        }
+        `}
       >
         <div
-          className={
+          className={`
             w-full
             ${isMobile ? 'h-full' : 'max-h-[calc(100vh-3rem)]'}
             ${isMobile ? '' : 'max-w-lg'}
@@ -195,7 +195,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             ${isMobile ? 'rounded-none' : 'rounded-lg shadow-xl'}
             flex flex-col
             relative
-          }
+          `}
         >
           {/* Header - Fixed */}
           <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-gray-200 dark:border-gray-700">
@@ -254,11 +254,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   filteredHorses.map(horse => (
                     <div
                       key={horse.id}
-                      className={w-full px-4 py-3 rounded-md transition-colors ${
+                      className={`w-full px-4 py-3 rounded-md transition-colors ${
                         selectedHorse?.id === horse.id
                           ? 'bg-indigo-50 dark:bg-indigo-900/50 border-2 border-indigo-500 dark:border-indigo-400'
                           : 'border border-gray-300 dark:border-gray-600'
-                      } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}}
+                      } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
                     >
                       <div className="flex justify-between items-center">
                         <div className="flex-1">
@@ -323,11 +323,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <button
                     onClick={() => selectedHorse && onJoinWaitlist(selectedHorse.id)}
                     disabled={!selectedHorse}
-                    className={w-full px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                    className={`w-full px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                       ${selectedHorse
                         ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
                         : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
-                      }}
+                      }`}
                   >
                     Auf Warteliste setzen
                   </button>
@@ -356,11 +356,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <button
                   onClick={handleSubmit}
                   disabled={!selectedHorse}
-                  className={w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                     ${selectedHorse
                       ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
-                    }}
+                    }`}
                 >
                   Buchung bestätigen
                 </button>
