@@ -256,43 +256,70 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   };
 
   const handleJoinWaitlist = async (horseId: string) => {
-    if (!selectedTimeSlot || !facility || !user) return;
+  if (!selectedTimeSlot || !facility || !user) {
+    console.log('Fehlende Daten:', { selectedTimeSlot, facility, user });
+    return;
+  }
 
+  try {
+    // Erstelle Wartelisten-Eintrag in Firestore
+    const waitlistEntry = {
+      facilityId,
+      horseId,
+      userId: user.uid,
+      startTime: Timestamp.fromDate(selectedTimeSlot.start),
+      endTime: Timestamp.fromDate(selectedTimeSlot.end),
+      createdAt: Timestamp.now(),
+      status: 'pending'
+    };
+
+    console.log('Erstelle Wartelisten-Eintrag:', waitlistEntry);
+
+    await addDoc(collection(db, 'waitlist'), waitlistEntry);
+
+    setSuccess('Sie wurden erfolgreich auf die Warteliste gesetzt.');
+    setSelectedTimeSlot(null);
+    setIsBookingModalOpen(false);
     setIsWaitlistModalOpen(false);
 
-    try {
-      // Create waitlist entry in Firestore
-      await addDoc(collection(db, 'waitlist'), {
-        facilityId,
-        horseId,
-        userId: user.uid,
-        startTime: Timestamp.fromDate(selectedTimeSlot.start),
-        endTime: Timestamp.fromDate(selectedTimeSlot.end),
-        createdAt: Timestamp.now(),
-        status: 'pending'
-      });
-
-      setSuccess('Sie wurden erfolgreich auf die Warteliste gesetzt.');
-      setSelectedTimeSlot(null);
-      setIsBookingModalOpen(false);
-      setIsWaitlistModalOpen(false);
-
-      // Notify facility owner
-      await createNotification({
-        recipientId: ownerId,
-        priority: 'medium',
-        metadata: {
-          type: 'WAITLIST_ENTRY',
-          facilityName: facility.name,
-          startTime: selectedTimeSlot.start
-        }
-      });
-    } catch (error) {
-      console.error('Error joining waitlist:', error);
-      setError('Sie konnten nicht auf die Warteliste gesetzt werden.');
-      setIsWaitlistModalOpen(false);
+    // Lade die Horse-Daten, um den Besitzer zu erhalten
+    const horseDoc = await getDoc(doc(db, 'horses', horseId));
+    if (!horseDoc.exists()) {
+      throw new Error('Horse-Dokument nicht gefunden.');
     }
-  };
+    const horseData = horseDoc.data();
+    console.log('Horse data:', horseData);
+
+    const ownerId = horseData.owner?.id;
+    console.log('Recipient ID:', ownerId);
+
+    if (!ownerId) {
+      throw new Error('recipientId ist erforderlich, aber nicht definiert.');
+    }
+
+    // Optional: Hole den Pferdenamen, falls benötigt
+    const horseName = horseData.name || 'Unbekanntes Pferd';
+
+    // Benachrichtige den Besitzer des Pferdes
+    await createNotification({
+      recipientId: ownerId,
+      priority: 'medium',
+      metadata: {
+        type: 'WAITLIST_ENTRY',
+        facilityName: facility.name,
+        horseName: horseName,
+        startTime: selectedTimeSlot.start
+      }
+    });
+
+    console.log('Benachrichtigung erfolgreich erstellt.');
+  } catch (error: any) {
+    console.error('Error joining waitlist:', error);
+    setError(error.message || 'Sie konnten nicht auf die Warteliste gesetzt werden.');
+    setIsWaitlistModalOpen(false);
+  }
+};
+
 
   const handleConfirmBooking = async (booking: any) => {
     if (!isManager) return;
