@@ -279,7 +279,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       // Notify facility owner
       await createNotification({
-        recipientId: horseData?.owner?.id,
+        recipientId: userId,
         priority: 'medium',
         metadata: {
           type: 'WAITLIST_ENTRY',
