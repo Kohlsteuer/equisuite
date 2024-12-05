@@ -455,22 +455,24 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         </div>
       </div>
 
-      <BookingModal
-        isOpen={isBookingModalOpen}
-        onClose={() => {
-          setIsBookingModalOpen(false);
-          setSelectedTimeSlot(null);
-          setSelectedSlotBookings([]);
-        }}
-        onBook={handleBooking}
-        selectedSlot={selectedTimeSlot}
-        existingBookings={selectedSlotBookings}
-        onCancelBooking={handleCancelBooking}
-        onConfirmBooking={handleConfirmBooking}
-        isManager={isManager}
-        facility={facility}
-        canCancelBooking={canCancelBooking}
-      />
+<BookingModal
+  isOpen={isBookingModalOpen}
+  onClose={() => {
+    setIsBookingModalOpen(false);
+    setSelectedTimeSlot(null);
+    setSelectedSlotBookings([]);
+  }}
+  onBook={handleBooking}
+  selectedSlot={selectedTimeSlot}
+  existingBookings={selectedSlotBookings}
+  onCancelBooking={handleCancelBooking}
+  onConfirmBooking={handleConfirmBooking}
+  onJoinWaitlist={handleJoinWaitlist} // Hinzugefügt
+  isManager={isManager}
+  facility={facility}
+  canCancelBooking={canCancelBooking}
+/>
+
 
       <ErrorModal
         isOpen={!!error}
