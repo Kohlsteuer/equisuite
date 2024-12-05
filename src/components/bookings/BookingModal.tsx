@@ -182,10 +182,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleSubmit = async () => {
     if (!selectedHorse || !selectedSlot || !user) return;
 
+    console.log('Buchung erstellen mit folgenden Daten:');
+    console.log('horseId:', selectedHorse.id);
+    console.log('userId:', user.uid);
+    console.log('userDisplayName:', user.displayName);
+    console.log('status:', 'confirmed');
+    console.log('slotStart:', selectedSlot.start);
+    console.log('slotEnd:', selectedSlot.end);
+    console.log('facilityId:', facility.id);
+
     try {
-      // Create a new booking in Firestore
       const bookingsRef = collection(db, 'bookings');
-      await addDoc(bookingsRef, {
+      const docRef = await addDoc(bookingsRef, {
         horseId: selectedHorse.id,
         userId: user.uid,
         userDisplayName: user.displayName || 'Unbekannter Benutzer',
@@ -193,22 +201,24 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         slotStart: Timestamp.fromDate(selectedSlot.start),
         slotEnd: Timestamp.fromDate(selectedSlot.end),
         createdAt: Timestamp.now(),
+        facilityId: facility.id, // Stelle sicher, dass facility.id korrekt ist
       });
 
-      // Update state
+      const newBooking: Booking = {
+        id: docRef.id,
+        horseId: selectedHorse.id,
+        userId: user.uid,
+        userDisplayName: user.displayName || 'Unbekannter Benutzer',
+        status: 'confirmed',
+        slotStart: selectedSlot.start,
+        slotEnd: selectedSlot.end,
+        createdAt: new Date(),
+      };
+
       setHorses(prevHorses =>
         prevHorses.map(horse =>
           horse.id === selectedHorse.id
-            ? { ...horse, booking: {
-                id: 'new-booking-id', // Du solltest die tatsächliche ID des neuen Dokuments setzen
-                horseId: horse.id,
-                userId: user.uid,
-                userDisplayName: user.displayName || 'Unbekannter Benutzer',
-                status: 'confirmed',
-                slotStart: selectedSlot.start,
-                slotEnd: selectedSlot.end,
-                createdAt: new Date(),
-              } }
+            ? { ...horse, booking: newBooking }
             : horse
         )
       );
@@ -230,31 +240,32 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     try {
-      // Add to waitlist in Firestore
-      const waitlistsRef = collection(db, 'waitlists');
-      await addDoc(waitlistsRef, {
+      const waitlistsRef = collection(db, 'waitlist');
+      const docRef = await addDoc(waitlistsRef, {
         horseId: selectedHorse.id,
         userId: user.uid,
         userDisplayName: user.displayName || 'Unbekannter Benutzer',
+        status: 'waitlist',
         slotStart: Timestamp.fromDate(selectedSlot.start),
         slotEnd: Timestamp.fromDate(selectedSlot.end),
         createdAt: Timestamp.now(),
       });
 
-      // Update state
+      const newWaitlistEntry: Booking = {
+        id: docRef.id,
+        horseId: selectedHorse.id,
+        userId: user.uid,
+        userDisplayName: user.displayName || 'Unbekannter Benutzer',
+        status: 'waitlist',
+        slotStart: selectedSlot.start,
+        slotEnd: selectedSlot.end,
+        createdAt: new Date(),
+      };
+
       setHorses(prevHorses =>
         prevHorses.map(horse =>
           horse.id === selectedHorse.id
-            ? { ...horse, waitlist: [...horse.waitlist, {
-                id: 'new-waitlist-id', // Du solltest die tatsächliche ID des neuen Dokuments setzen
-                horseId: horse.id,
-                userId: user.uid,
-                userDisplayName: user.displayName || 'Unbekannter Benutzer',
-                status: 'waitlist',
-                slotStart: selectedSlot.start,
-                slotEnd: selectedSlot.end,
-                createdAt: new Date(),
-              }] }
+            ? { ...horse, waitlist: [...horse.waitlist, newWaitlistEntry] }
             : horse
         )
       );
@@ -276,7 +287,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
       // Prüfe die Warteliste und promote den ersten Eintrag, falls vorhanden
       const waitlistQuery = query(
-        collection(db, 'waitlists'),
+        collection(db, 'waitlist'),
         where('horseId', '==', booking.horseId),
         orderBy('createdAt', 'asc'),
         limit(1)
@@ -289,7 +300,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         // Erstelle eine neue Buchung aus dem Wartelisten-Eintrag
         const bookingsRef = collection(db, 'bookings');
-        await addDoc(bookingsRef, {
+        const newBookingRef = await addDoc(bookingsRef, {
           horseId: waitlistData.horseId,
           userId: waitlistData.userId,
           userDisplayName: waitlistData.userDisplayName,
@@ -297,10 +308,31 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           slotStart: waitlistData.slotStart,
           slotEnd: waitlistData.slotEnd,
           createdAt: Timestamp.now(),
+          facilityId: booking.facilityId, // Stelle sicher, dass facilityId korrekt ist
         });
+
+        const newBooking: Booking = {
+          id: newBookingRef.id,
+          horseId: waitlistData.horseId,
+          userId: waitlistData.userId,
+          userDisplayName: waitlistData.userDisplayName,
+          status: 'confirmed',
+          slotStart: waitlistData.slotStart.toDate(),
+          slotEnd: waitlistData.slotEnd.toDate(),
+          createdAt: new Date(),
+        };
 
         // Lösche den Wartelisten-Eintrag
         await deleteDoc(firstWaitlistEntry.ref);
+
+        // Aktualisiere den Zustand
+        setHorses(prevHorses =>
+          prevHorses.map(horse =>
+            horse.id === booking.horseId
+              ? { ...horse, booking: newBooking, waitlist: horse.waitlist.slice(1) }
+              : horse
+          )
+        );
 
         // Optional: Sende eine Benachrichtigung an den Benutzer
         // z.B., via E-Mail oder In-App-Benachrichtigung
@@ -330,7 +362,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleCancelWaitlistEntry = async (waitlistId: string) => {
     try {
       // Lösche den Wartelisten-Eintrag aus Firestore
-      await deleteDoc(doc(db, 'waitlists', waitlistId));
+      await deleteDoc(doc(db, 'waitlist', waitlistId));
 
       // Aktualisiere den Zustand
       setHorses(prevHorses =>
@@ -351,7 +383,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleCancelAllWaitlist = async (horseId: string) => {
     try {
       const waitlistQuery = query(
-        collection(db, 'waitlists'),
+        collection(db, 'waitlist'),
         where('horseId', '==', horseId),
         where('userId', '==', user?.uid)
       );
