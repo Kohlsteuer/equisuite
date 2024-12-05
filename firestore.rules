@@ -27,16 +27,20 @@ service cloud.firestore {
     }
 
     function isBookingStarted(booking) {
-      return request.time > booking.startTime;
+      return request.time > booking.slotStart;
     }
 
+    // Anpassung der hasHorseAccess-Funktion
+    // Optional: Passe diese Funktion an deine Anforderungen an
+    // Beispiel: Erlaube allen authentifizierten Benutzern, Buchungen vorzunehmen
     function hasHorseAccess(horseId) {
       let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
       let isOwner = horseData.owner.id == request.auth.uid;
       let isApprovedCoRider = horseData.coRiders != null && 
                              horseData.coRiders[request.auth.uid] != null && 
                              horseData.coRiders[request.auth.uid].status == 'approved';
-      return isOwner || isApprovedCoRider || isManager();
+      // Optional: Erlaube auch anderen authentifizierten Benutzern
+      return isOwner || isApprovedCoRider || isManager() || isAuthenticated();
     }
 
     // Notifications Collection Rules
@@ -81,8 +85,8 @@ service cloud.firestore {
       && request.resource.data.horseId is string
       && request.resource.data.slotStart is timestamp
       && request.resource.data.slotEnd is timestamp
-      && request.resource.data.createdAt == request.time; // Automatische Setzung von createdAt
-
+      && request.resource.data.createdAt is timestamp; // Entfernt die strikte Gleichheit zu request.time
+    
       // Allow updating own waitlist entries
       allow update: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
@@ -91,7 +95,7 @@ service cloud.firestore {
       )
       && request.resource.data.status == 'waitlist' // Status darf nicht verändert werden
       && request.resource.data.userId == resource.data.userId; // Benutzer kann nur seinen eigenen userId nicht ändern
-
+    
       // Allow deleting own waitlist entries
       allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
@@ -144,7 +148,7 @@ service cloud.firestore {
         && request.resource.data.userDisplayName is string
         && request.resource.data.slotStart is timestamp
         && request.resource.data.slotEnd is timestamp
-        && request.resource.data.createdAt == request.time; // Automatische Setzung von createdAt
+        && request.resource.data.createdAt is timestamp; // Entfernt die strikte Gleichheit zu request.time
 
       allow update, delete: if isAuthenticated() && (
         (
