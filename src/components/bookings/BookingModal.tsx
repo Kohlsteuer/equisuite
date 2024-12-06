@@ -1,3 +1,4 @@
+// src/components/BookingModal.tsx
 import React, { useState, useEffect } from 'react';
 import { collection, query, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -37,6 +38,7 @@ interface BookingModalProps {
   onCancelWaitlistEntry?: (waitlistId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
   existingBookings?: Booking[];
+  waitlistEntries?: Booking[]; // Neu hinzugefügt
   isManager: boolean;
   facility: any;
   canCancelBooking: (booking: Booking) => Promise<boolean>;
@@ -53,6 +55,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onCancelWaitlistEntry,
   selectedSlot,
   existingBookings = [],
+  waitlistEntries = [], // Standardwert gesetzt
   isManager,
   facility,
   canCancelBooking
@@ -133,14 +136,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           waitlistMap.get(booking.horseId).push(booking);
         });
 
-        const availableHorses = horsesData.filter(horse => {
+        const availableHorses = horsesData.filter((horse: any) => {
           const isOwner = horse.owner.id === user.uid;
           const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
           const isBooked = bookingsMap.has(horse.id);
           return isBooked || isManager || isOwner || isApprovedCoRider;
         });
 
-        const horsesWithBookings: Horse[] = availableHorses.map(horse => ({
+        const horsesWithBookings: Horse[] = availableHorses.map((horse: any) => ({
           ...horse,
           booking: bookingsMap.get(horse.id) || null,
           waitlist: waitlistMap.get(horse.id) || []
@@ -157,7 +160,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           horsesWithBookings
             .filter(horse => horse.booking)
             .map(async horse => {
-              permissions[horse.id] = await canCancelBooking(horse.booking);
+              permissions[horse.id] = await canCancelBooking(horse.booking!);
             })
         );
 
@@ -218,15 +221,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setHorses(prevHorses =>
         prevHorses.map(horse => {
           if (horse.id === booking.horseId) {
-            // Entferne die reguläre Buchung
             const updatedHorse: Horse = { ...horse, booking: null };
-            // Prüfe, ob eine Warteliste existiert
             if (horse.waitlist.length > 0) {
               const nextInLine = horse.waitlist[0];
               updatedHorse.booking = { ...nextInLine, status: 'confirmed' };
               updatedHorse.waitlist = horse.waitlist.slice(1);
-              // Eventuell eine Funktion aufrufen, um die Buchung im Backend zu aktualisieren
-              // z.B., confirmWaitlistBooking(nextInLine.id)
             }
             return updatedHorse;
           }
@@ -244,7 +243,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     try {
       await onCancelWaitlist(horseId, 'waitlist');
-      // Aktualisiere den Zustand nach der Stornierung
       setHorses(prevHorses =>
         prevHorses.map(horse =>
           horse.id === horseId
@@ -263,7 +261,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     try {
       await onCancelWaitlistEntry(waitlistId);
-      // Aktualisiere den Zustand nach der Stornierung
       setHorses(prevHorses =>
         prevHorses.map(horse => ({
           ...horse,
@@ -416,43 +413,28 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </div>
 
               {/* Warteliste Anzeige */}
-              {existingBookings.length >= facility.capacity && (
+              {waitlistEntries.length > 0 && (
                 <div className="mt-6">
-                  <h4 className="text-md font-medium text-gray-900 dark:text-white">Warteliste</h4>
-                  {horses
-                    .filter(horse => horse.waitlist.length > 0)
-                    .map(horse => (
-                      <div key={horse.id} className="mt-2 p-3 bg-gray-100 dark:bg-gray-800 rounded-md">
-                        <div className="flex justify-between items-center">
-                          <div>
-                            <span className="font-semibold text-gray-900 dark:text-white">{horse.name}</span>
-                            <span className="text-sm text-gray-500 dark:text-gray-400"> (Warteliste: {horse.waitlist.length})</span>
-                          </div>
-                          <button
-                            onClick={() => handleCancelWaitlist(horse.id)}
-                            className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
-                            title="Wartelistenplatz stornieren"
-                          >
-                            <X className="h-5 w-5" />
-                          </button>
+                  <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
+                  <ul className="mt-2 space-y-2 max-h-40 overflow-y-auto">
+                    {waitlistEntries.map(entry => (
+                      <li key={entry.id} className="flex justify-between items-center p-3 bg-yellow-100 dark:bg-yellow-800 rounded-md">
+                        <div>
+                          <span className="font-semibold text-gray-900 dark:text-white">{entry.userDisplayName}</span>
+                          <span className="text-sm text-gray-500 dark:text-gray-400 block">
+                            (Zeit: {entry.startTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr)
+                          </span>
                         </div>
-                        <ul className="mt-2">
-                          {horse.waitlist.map(waitlistEntry => (
-                            <li key={waitlistEntry.id} className="flex justify-between items-center">
-                              <span className="text-sm text-gray-700 dark:text-gray-300">{waitlistEntry.userDisplayName}</span>
-                              <button
-                                onClick={() => handleCancelWaitlistEntry(waitlistEntry.id)}
-                                className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
-                                title="Wartelistenplatz stornieren"
-                              >
-                                Stornieren
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))
-                  }
+                        <button
+                          onClick={() => handleCancelWaitlistEntry(entry.id)}
+                          className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
+                          title="Wartelistenplatz stornieren"
+                        >
+                          Stornieren
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
@@ -474,7 +456,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               >
                 Abbrechen
               </button>
-              {existingBookings.length < facility.capacity ? (
+              {existingBookings.length < facility.bookingSettings.capacity ? (
                 <button
                   onClick={handleSubmit}
                   disabled={!selectedHorse}
