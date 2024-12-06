@@ -261,12 +261,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   // Filtere die existingBookings erneut, wie im BookingCalendar, um sicherzugehen, dass wir nur die Buchungen
   // für den gewählten Slot berücksichtigen.
-  const slotBookings = existingBookings.filter((booking) => {
-    const bookingStart = booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate();
-    return isSameDay(bookingStart, selectedSlot.start) &&
-      bookingStart.getHours() === selectedSlot.start.getHours() &&
-      bookingStart.getMinutes() === selectedSlot.start.getMinutes();
-  });
+const slotBookings = existingBookings.filter((booking) => {
+  const bookingStart = booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate();
+  return isSameDay(bookingStart, selectedSlot.start) &&
+    Math.abs(bookingStart.getTime() - selectedSlot.start.getTime()) < 1000; // 1 Sek. Toleranz
+});
+
 
   // Nur bestätigte Buchungen für die Kapazität zählen
   const confirmedCount = slotBookings.filter((b) => b.status === 'confirmed').length;
