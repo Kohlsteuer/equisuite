@@ -38,7 +38,7 @@ interface BookingModalProps {
   onCancelWaitlistEntry?: (waitlistId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
   existingBookings?: Booking[];
-  waitlistEntries?: Booking[]; // Neu hinzugefügt
+  waitlistEntries?: Booking[]; // Wartelisten-Einträge ergänzen
   isManager: boolean;
   facility: any;
   canCancelBooking: (booking: Booking) => Promise<boolean>;
@@ -55,7 +55,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onCancelWaitlistEntry,
   selectedSlot,
   existingBookings = [],
-  waitlistEntries = [], // Standardwert gesetzt
+  waitlistEntries = [], // Standardwert
   isManager,
   facility,
   canCancelBooking
@@ -70,11 +70,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
 
+  // Lokaler Zustand für die angezeigten Wartelisten-Einträge
+  const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>(waitlistEntries);
+
+  // Aktualisiere localWaitlistEntries, wenn sich waitlistEntries-Prop ändert
+  useEffect(() => {
+    setLocalWaitlistEntries(waitlistEntries);
+  }, [waitlistEntries]);
+
   useEffect(() => {
     const handleResize = () => {
       setIsMobile(window.innerWidth < 640);
     };
-
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
@@ -202,7 +209,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
-  const handleJoinWaitlist = async () => {
+  const handleJoinWaitlistInternal = async () => {
     if (!selectedHorse || !onJoinWaitlist) return;
 
     try {
@@ -214,10 +221,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
-  const handleCancelBooking = async (booking: Booking) => {
+  const handleCancelBookingInternal = async (booking: Booking) => {
     try {
       await onCancelBooking(booking);
-      // Aktualisiere den Zustand nach der Stornierung
       setHorses(prevHorses =>
         prevHorses.map(horse => {
           if (horse.id === booking.horseId) {
@@ -238,34 +244,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
-  const handleCancelWaitlist = async (horseId: string) => {
-    if (!onCancelWaitlist) return;
-
-    try {
-      await onCancelWaitlist(horseId, 'waitlist');
-      setHorses(prevHorses =>
-        prevHorses.map(horse =>
-          horse.id === horseId
-            ? { ...horse, waitlist: horse.waitlist.filter(w => w.userId !== user.uid) }
-            : horse
-        )
-      );
-    } catch (error: any) {
-      console.error('Error canceling waitlist:', error);
-      setError(error.message || 'Wartelistenplatz konnte nicht storniert werden');
-    }
-  };
-
-  const handleCancelWaitlistEntry = async (waitlistId: string) => {
+  const handleCancelWaitlistEntryInternal = async (waitlistId: string) => {
     if (!onCancelWaitlistEntry) return;
 
     try {
       await onCancelWaitlistEntry(waitlistId);
-      setHorses(prevHorses =>
-        prevHorses.map(horse => ({
-          ...horse,
-          waitlist: horse.waitlist.filter(w => w.id !== waitlistId)
-        }))
+      setLocalWaitlistEntries(prev =>
+        prev.filter(entry => entry.id !== waitlistId)
       );
     } catch (error: any) {
       console.error('Error canceling waitlist entry:', error);
@@ -394,9 +379,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                                   <CheckCircle className="h-4 w-4" />
                                 </button>
                               )}
-                              {cancelPermissions[horse.id] && (
+                              {cancelPermissions[horse.id] && horse.booking && (
                                 <button
-                                  onClick={() => handleCancelBooking(horse.booking!)}
+                                  onClick={() => handleCancelBookingInternal(horse.booking!)}
                                   className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
                                   title="Buchung stornieren"
                                 >
@@ -413,11 +398,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </div>
 
               {/* Warteliste Anzeige */}
-              {waitlistEntries.length > 0 && (
+              {localWaitlistEntries.length > 0 && (
                 <div className="mt-6">
                   <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
                   <ul className="mt-2 space-y-2 max-h-40 overflow-y-auto">
-                    {waitlistEntries.map(entry => (
+                    {localWaitlistEntries.map(entry => (
                       <li key={entry.id} className="flex justify-between items-center p-3 bg-yellow-100 dark:bg-yellow-800 rounded-md">
                         <div>
                           <span className="font-semibold text-gray-900 dark:text-white">{entry.userDisplayName}</span>
@@ -426,7 +411,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           </span>
                         </div>
                         <button
-                          onClick={() => handleCancelWaitlistEntry(entry.id)}
+                          onClick={async () => {
+                            if (!onCancelWaitlistEntry) return;
+                            try {
+                              await onCancelWaitlistEntry(entry.id);
+                              setLocalWaitlistEntries(prev => prev.filter(w => w.id !== entry.id));
+                            } catch (error: any) {
+                              console.error('Error canceling waitlist entry:', error);
+                              setError(error.message || 'Wartelistenplatz konnte nicht storniert werden');
+                            }
+                          }}
                           className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
                           title="Wartelistenplatz stornieren"
                         >
@@ -470,7 +464,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </button>
               ) : (
                 <button
-                  onClick={handleJoinWaitlist}
+                  onClick={handleJoinWaitlistInternal}
                   disabled={!selectedHorse}
                   className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                     ${selectedHorse
