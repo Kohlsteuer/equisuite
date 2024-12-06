@@ -1,3 +1,4 @@
+// src/components/BookingModal.tsx
 import React, { useState, useEffect } from 'react';
 import { collection, query, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -11,6 +12,7 @@ interface Booking {
   userDisplayName: string;
   status: 'confirmed' | 'pending' | 'waitlist';
   startTime: Date;
+  // Weitere relevante Felder
 }
 
 interface Horse {
@@ -32,6 +34,7 @@ interface BookingModalProps {
   onConfirmBooking: (booking: Booking) => Promise<void>;
   onCancelBooking: (booking: Booking) => Promise<void>;
   onJoinWaitlist?: (horseId: string) => Promise<void>;
+  onCancelWaitlist?: (horseId: string, type: 'waitlist') => Promise<void>;
   onCancelWaitlistEntry?: (waitlistId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
   existingBookings?: Booking[];
@@ -48,6 +51,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onConfirmBooking,
   onCancelBooking,
   onJoinWaitlist,
+  onCancelWaitlist,
   onCancelWaitlistEntry,
   selectedSlot,
   existingBookings = [],
@@ -66,7 +70,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
 
-  // Wartelisten-Einträge lokal halten, falls du sie anzeigen möchtest
+  // Lokaler Zustand für die angezeigten Wartelisten-Einträge
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>(waitlistEntries);
 
   useEffect(() => {
@@ -142,6 +146,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           const isOwner = horse.owner.id === user.uid;
           const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
           const isBooked = bookingsMap.has(horse.id);
+          // Zeige Pferde nur an, wenn:
+          // - User Manager ist, oder
+          // - User Besitzer ist, oder
+          // - User approvter Mitreiter ist, oder
+          // - Das Pferd bereits gebucht ist (vermutlich um es stornieren zu können)
           return isBooked || isManager || isOwner || isApprovedCoRider;
         });
 
@@ -255,13 +264,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   if (!isOpen || !selectedSlot) return null;
 
-  // Nur bestätigte Buchungen zählen für die Kapazität
+  // Nur bestätigte Buchungen für Kapazität zählen
   const confirmedCount = existingBookings.filter((b) => b.status === 'confirmed').length;
   const capacity = facility?.bookingSettings?.capacity ?? 0;
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
-      <div className={`min-h-full ${isMobile ? 'h-full' : 'py-6'} flex items-center justify-center`}>
+      <div
+        className={`
+          min-h-full
+          ${isMobile ? 'h-full' : 'py-6'}
+          flex items-center justify-center
+        `}
+      >
         <div
           className={`
             w-full
@@ -300,7 +315,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   hour: '2-digit',
                   minute: '2-digit'
                 })} Uhr
-                <span className="ml-2 text-xs">({facility.bookingSettings.defaultDuration} Minuten)</span>
+                <span className="ml-2 text-xs">
+                  ({facility.bookingSettings.defaultDuration} Minuten)
+                </span>
               </p>
             </div>
 
@@ -337,14 +354,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       <div className="flex justify-between items-center">
                         <div className="flex-1">
                           <div className="flex items-center justify-between">
-                            <span className="font-medium text-gray-900 dark:text-white">{horse.name}</span>
+                            <span className="font-medium text-gray-900 dark:text-white">
+                              {horse.name}
+                            </span>
                             {horse.booking && (
                               <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
                                 (Gebucht von {horse.booking.userDisplayName})
                               </span>
                             )}
                           </div>
-                          <span className="text-sm text-gray-500 dark:text-gray-400">{horse.owner.email}</span>
+                          <span className="text-sm text-gray-500 dark:text-gray-400">
+                            {horse.owner.email}
+                          </span>
                         </div>
                         <div className="ml-4 flex items-center">
                           {!horse.booking && (
@@ -384,7 +405,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 )}
               </div>
 
-              {/* Hier könntest du ggf. Wartelisteneinträge anzeigen, falls benötigt */}
+              {/* Warteliste Anzeige */}
               {localWaitlistEntries.length > 0 && (
                 <div className="mt-6">
                   <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
@@ -441,7 +462,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <button
                   onClick={handleSubmitBooking}
                   disabled={!selectedHorse}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white
                     ${selectedHorse
                       ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
@@ -453,7 +474,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <button
                   onClick={handleJoinWaitlistInternal}
                   disabled={!selectedHorse}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white
                     ${selectedHorse
                       ? 'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-500 dark:hover:bg-yellow-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
