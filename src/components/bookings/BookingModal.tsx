@@ -1,10 +1,10 @@
 // src/components/BookingModal.tsx
 import React, { useState, useEffect } from 'react';
-import { collection, query, getDocs } from 'firebase/firestore';
+import { collection, query, getDocs, where, doc, getDoc, Timestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
-import { isSameDay } from 'date-fns';
+import { isSameDay, startOfDay, endOfDay } from 'date-fns';
 
 interface Booking {
   id: string;
@@ -13,7 +13,6 @@ interface Booking {
   userDisplayName: string;
   status: 'confirmed' | 'pending' | 'waitlist';
   startTime: Date;
-  // Weitere relevante Felder
 }
 
 interface Horse {
@@ -41,7 +40,7 @@ interface BookingModalProps {
   existingBookings?: Booking[];
   waitlistEntries?: Booking[];
   isManager: boolean;
-  facility: any;
+  facility: any; // muss facilityId enthalten, z.B. facility.id
   canCancelBooking: (booking: Booking) => Promise<boolean>;
 }
 
@@ -70,8 +69,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
-
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>(waitlistEntries);
+
+  // Zustand, um anzuzeigen, ob der Slot ausgebucht ist (nach validateBooking-Logik)
+  const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
 
   useEffect(() => {
     setLocalWaitlistEntries(waitlistEntries);
@@ -113,8 +114,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         setError(null);
 
         const horsesRef = collection(db, 'horses');
-        const horsesQueryInstance = query(horsesRef);
-        const horsesSnap = await getDocs(horsesQueryInstance);
+        const qHorses = query(horsesRef);
+        const horsesSnap = await getDocs(qHorses);
         const horsesData = horsesSnap.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -164,9 +165,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         const permissions: { [key: string]: boolean } = {};
         await Promise.all(
           horsesWithBookings
-            .filter(horse => horse.booking)
-            .map(async horse => {
-              permissions[horse.id] = await canCancelBooking(horse.booking!);
+            .filter(h => h.booking)
+            .map(async h => {
+              permissions[h.id] = await canCancelBooking(h.booking!);
             })
         );
 
@@ -196,6 +197,54 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [searchTerm, horses]);
 
+  // Hier wird nun die Kapazitäts-Prüfung wie in validateBooking durchgeführt
+  useEffect(() => {
+    const checkCapacity = async () => {
+      if (!selectedSlot || !facility || !facility.id || !isOpen) return;
+
+      try {
+        const facilityDoc = await getDoc(doc(db, 'facilities', facility.id));
+        if (!facilityDoc.exists()) {
+          // Anlage nicht gefunden
+          setIsSlotFull(false);
+          return;
+        }
+
+        const facilityData = facilityDoc.data();
+        const capacity = facilityData.capacity || 1;
+
+        // Lade alle Buchungen des Tages der selectedSlot-Startzeit
+        const bookingsRef = collection(db, 'bookings');
+        const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
+        const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
+
+        const q = query(
+          bookingsRef,
+          where('facilityId', '==', facility.id),
+          where('startTime', '>=', dayStart),
+          where('startTime', '<=', dayEnd)
+        );
+
+        const bookingsSnap = await getDocs(q);
+        const overlappingBookings = bookingsSnap.docs.filter(docSnap => {
+          const bookingData = docSnap.data();
+          const bookingStart = bookingData.startTime.toDate();
+          return isSameDay(bookingStart, selectedSlot.start) &&
+                 bookingStart.getHours() === selectedSlot.start.getHours() &&
+                 bookingStart.getMinutes() === selectedSlot.start.getMinutes() &&
+                 bookingData.status === 'confirmed';
+        });
+
+        setIsSlotFull(overlappingBookings.length >= capacity);
+      } catch (err: any) {
+        console.error("Fehler bei Kapazitätsprüfung:", err);
+        setIsSlotFull(false);
+      }
+    };
+
+    checkCapacity();
+  }, [selectedSlot, facility, isOpen]);
+
   const handleSubmit = async () => {
     if (!selectedHorse) return;
 
@@ -210,7 +259,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   const handleJoinWaitlist = async () => {
     if (!selectedHorse || !onJoinWaitlist) return;
-
     try {
       await onJoinWaitlist(selectedHorse.id);
       onClose();
@@ -259,21 +307,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   if (!isOpen || !selectedSlot) return null;
 
-  // Filtere die existingBookings erneut, wie im BookingCalendar, um sicherzugehen, dass wir nur die Buchungen
-  // für den gewählten Slot berücksichtigen.
-const slotBookings = existingBookings.filter((booking) => {
-  const bookingStart = booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate();
-  return isSameDay(bookingStart, selectedSlot.start) &&
-    Math.abs(bookingStart.getTime() - selectedSlot.start.getTime()) < 1000; // 1 Sek. Toleranz
-});
-
-
-  // Nur bestätigte Buchungen für die Kapazität zählen
-  const confirmedCount = slotBookings.filter((b) => b.status === 'confirmed').length;
-  const capacity = facility?.capacity ?? 0;
-
-  console.log("confirmedCount:", confirmedCount);
-  console.log("capacity:", capacity);
+  console.log("Slot aus validateBooking-Logik im Modal ausgebucht:", isSlotFull);
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
@@ -465,7 +499,7 @@ const slotBookings = existingBookings.filter((booking) => {
               >
                 Abbrechen
               </button>
-              {confirmedCount < capacity ? (
+              {!isSlotFull ? (
                 <button
                   onClick={handleSubmit}
                   disabled={!selectedHorse}
