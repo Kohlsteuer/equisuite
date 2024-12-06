@@ -22,7 +22,7 @@ import { BookingCalendar } from './BookingCalendar';
 import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
 import { BlockedTimeModal } from './BlockedTimeModal';
-import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
+import { ChevronLeft, Calendar, CalendarDays, X, CheckCircle } from 'lucide-react';
 
 interface BookingCalendarViewProps {
   facilityId: string;
@@ -70,11 +70,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [success, setSuccess] = useState<string | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [waitlistEntries, setWaitlistEntries] = useState<WaitlistEntry[]>([]);
-  
-  // State für gefilterte Buchungen und Wartelisten-Einträge des ausgewählten Slots
   const [selectedSlotBookings, setSelectedSlotBookings] = useState<Booking[]>([]);
   const [selectedSlotWaitlistEntries, setSelectedSlotWaitlistEntries] = useState<WaitlistEntry[]>([]);
-  
   const [view, setView] = useState<'day' | 'week'>('day');
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
@@ -126,11 +123,18 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             })
         );
         setBookings(bookingsData);
+
+        if (selectedTimeSlot) {
+          const slotBookings = bookingsData.filter(booking => {
+            return booking.startTime.getTime() === selectedTimeSlot.start.getTime();
+          });
+          setSelectedSlotBookings(slotBookings);
+        }
       }
     );
 
     return () => unsubscribe();
-  }, [facilityId]);
+  }, [facilityId, selectedTimeSlot]);
 
   // Fetch facility data
   useEffect(() => {
@@ -324,6 +328,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
 
     try {
+      // Erstelle Wartelisten-Eintrag in Firestore
       const waitlistEntry = {
         facilityId,
         horseId,
@@ -343,6 +348,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       setIsBookingModalOpen(false);
       setIsWaitlistModalOpen(false);
 
+      // Lade die Horse-Daten, um den Besitzer zu erhalten
       const horseDoc = await getDoc(doc(db, 'horses', horseId));
       if (!horseDoc.exists()) {
         throw new Error('Horse-Dokument nicht gefunden.');
@@ -357,8 +363,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         throw new Error('recipientId ist erforderlich, aber nicht definiert.');
       }
 
+      // Optional: Hole den Pferdenamen, falls benötigt
       const horseName = horseData.name || 'Unbekanntes Pferd';
 
+      // Benachrichtige den Besitzer des Pferdes
       await createNotification({
         recipientId: ownerId,
         priority: 'medium',
@@ -444,6 +452,18 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const handleTimeSlotSelect = (slot: { start: Date; end: Date } | null) => {
     setSelectedTimeSlot(slot);
     if (slot) {
+      // Filtere reguläre Buchungen für das ausgewählte Zeitfenster
+      const slotBookings = bookings.filter(booking => {
+        return booking.startTime.getTime() === slot.start.getTime();
+      });
+
+      // Filtere Wartelisten-Einträge für das ausgewählte Zeitfenster
+      const slotWaitlist = waitlistEntries.filter(entry => {
+        return entry.startTime.getTime() === slot.start.getTime();
+      });
+
+      setSelectedSlotBookings(slotBookings);
+      setSelectedSlotWaitlistEntries(slotWaitlist);
       setIsBookingModalOpen(true);
     }
   };
@@ -458,33 +478,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-  // Erst rendern, wenn facility und capacity geladen sind
-  console.log('facility', facility);
-console.log('facility?.bookingSettings', facility?.bookingSettings);
-console.log('facility?.bookingSettings?.capacity', facility?.bookingSettings?.capacity);
-
-  if (!facility || !facility.bookingSettings || typeof facility.bookingSettings.capacity === 'undefined') {
-    return <div>Lade Daten...</div>;
-  }
-
-  // Effekt zum Filtern der bestehenden und der Wartelisten-Buchungen für den ausgewählten Slot
-  useEffect(() => {
-    if (selectedTimeSlot) {
-      const slotBookings = bookings.filter(booking => {
-        return booking.startTime.getTime() === selectedTimeSlot.start.getTime();
-      });
-
-      const slotWaitlist = waitlistEntries.filter(entry => {
-        return entry.startTime.getTime() === selectedTimeSlot.start.getTime();
-      });
-
-      setSelectedSlotBookings(slotBookings);
-      setSelectedSlotWaitlistEntries(slotWaitlist);
-    } else {
-      setSelectedSlotBookings([]);
-      setSelectedSlotWaitlistEntries([]);
-    }
-  }, [selectedTimeSlot, bookings, waitlistEntries]);
+  if (!facility) return null;
 
   return (
     <div className="space-y-4">
@@ -562,7 +556,6 @@ console.log('facility?.bookingSettings?.capacity', facility?.bookingSettings?.ca
         </div>
       </div>
 
-      {/* BookingModal erst zeigen, wenn facility + capacity geladen sind (oben abgesichert) */}
       <BookingModal
         isOpen={isBookingModalOpen}
         onClose={() => {
@@ -574,7 +567,7 @@ console.log('facility?.bookingSettings?.capacity', facility?.bookingSettings?.ca
         onBook={handleBooking}
         selectedSlot={selectedTimeSlot}
         existingBookings={selectedSlotBookings}
-        waitlistEntries={selectedSlotWaitlistEntries} // Gefilterte Einträge
+        waitlistEntries={selectedSlotWaitlistEntries} // Hinzugefügt
         onCancelBooking={handleCancelBooking}
         onConfirmBooking={handleConfirmBooking}
         onJoinWaitlist={handleJoinWaitlist}
