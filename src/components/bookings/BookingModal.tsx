@@ -68,6 +68,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>([]);
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
+  const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
 
   useEffect(() => {
     const handleResize = () => {
@@ -106,6 +107,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       await loadSlotBookings();
       await loadWaitlistForSlot();
       await checkCapacity();
+      await computeCancelPermissions();
     } catch (err: any) {
       console.error("Fehler beim Laden der Daten:", err);
       setError(err.message || 'Daten konnten nicht geladen werden');
@@ -313,6 +315,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setIsSlotFull(overlappingBookings.length >= capacity);
   };
 
+  const computeCancelPermissions = async () => {
+    const permissions: { [key: string]: boolean } = {};
+    for (const horse of horses) {
+      if (horse.booking) {
+        permissions[horse.id] = await canCancelBooking(horse.booking);
+      } else {
+        permissions[horse.id] = false;
+      }
+    }
+    setCancelPermissions(permissions);
+  };
+
   const handleSubmit = async () => {
     if (!selectedHorse) return;
     try {
@@ -331,6 +345,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       await loadWaitlistForSlot();
       await loadSlotBookings();
       await checkCapacity();
+      await computeCancelPermissions();
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden');
@@ -347,9 +362,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
       if (localWaitlistEntries.length > 0) {
         const nextInLine = localWaitlistEntries[0];
-        const now = new Date();
-        const noticeMinutes = facility.bookingSettings.minBookingNotice;
-        const confirmationDeadline = new Date(now.getTime() + noticeMinutes * 60 * 1000);
+        const minBookingNotice = facility.bookingSettings.minBookingNotice; // in minutes
+
+        // Berechne die confirmationDeadline als slot.start - minBookingNotice
+        const confirmationDeadline = new Date(selectedSlot.start.getTime() - minBookingNotice * 60 * 1000);
+
+        // Prüfe, ob die Deadline noch nicht abgelaufen ist
+        if (new Date() > confirmationDeadline) {
+          setError('Die Frist zur Bestätigung ist bereits abgelaufen.');
+          return;
+        }
 
         const newBookingData = {
           facilityId: facility.id,
@@ -370,6 +392,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         await loadWaitlistForSlot();
         await loadSlotBookings();
         await checkCapacity();
+        await computeCancelPermissions();
       }
 
     } catch (error: any) {
@@ -400,6 +423,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       await deleteDoc(doc(db, 'bookings', booking.id));
       await loadSlotBookings();
       await checkCapacity();
+      await computeCancelPermissions();
       return;
     }
 
@@ -407,6 +431,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     await updateDoc(doc(db, 'bookings', booking.id), { status: 'confirmed' });
     await loadSlotBookings();
     await checkCapacity();
+    await computeCancelPermissions();
     setError(null);
   };
 
@@ -508,7 +533,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       // pending-confirmation
                       if (booking.status === 'pending-confirmation') {
                         if (booking.confirmationDeadline && new Date() <= booking.confirmationDeadline) {
-                          statusText = `(Nachrückend, bitte bis ${booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} übernehmen)`;
+                          const deadlineFormatted = booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+                          statusText = `(Nachrückend, bitte bis ${deadlineFormatted} übernehmen)`;
+                          // Nur der betreffende Nutzer darf übernehmen
                           if (user?.uid === booking.userId) {
                             actionButton = (
                               <button
