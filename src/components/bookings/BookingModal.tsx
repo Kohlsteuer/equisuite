@@ -1,7 +1,7 @@
 // src/components/BookingModal.tsx
 
 import React, { useState, useEffect } from 'react';
-import { collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc } from 'firebase/firestore';
+import { collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
@@ -16,6 +16,7 @@ interface Booking {
   startTime: Date;
   endTime: Date;
   horseName?: string;
+  createdAt?: Date;
 }
 
 interface Horse {
@@ -67,7 +68,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
 
-  // Lokaler Zustand für die angezeigten Wartelisten-Einträge
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>([]);
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
 
@@ -98,7 +98,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [isOpen]);
 
-  // Lade Pferde
+  // Pferde laden
   useEffect(() => {
     const loadHorses = async () => {
       if (!user || !isOpen) return;
@@ -195,7 +195,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [searchTerm, horses]);
 
-  // Lade Wartelisten-Einträge direkt aus der DB für den gewählten Slot, inkl. Horse Name und User Displayname
   const loadWaitlistForSlot = async () => {
     if (!selectedSlot || !facility || !facility.id || !isOpen) {
       setLocalWaitlistEntries([]);
@@ -228,13 +227,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             id: docSnap.id,
             ...data,
             startTime: wStart,
-            endTime: wEnd
+            endTime: wEnd,
+            createdAt: data.createdAt?.toDate() || new Date() // Sicherstellen, dass createdAt da ist
           } as Booking;
         }
         return null;
       }).filter(entry => entry !== null) as Booking[];
 
-      // Lade userDisplayName aus der users-Collection
+      // Sortiere nach createdAt, damit der erste Eintrag wirklich der zuerst Erstellte ist
+      slotWaitlist.sort((a, b) => (a.createdAt!.getTime() - b.createdAt!.getTime()));
+
+      // Benutzername laden
       for (let i = 0; i < slotWaitlist.length; i++) {
         const entry = slotWaitlist[i];
         const userDocRef = doc(db, 'users', entry.userId);
@@ -247,7 +250,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         entry.userDisplayName = displayName;
       }
 
-      // Lade horseName aus der horses-Collection
+      // Pferdenamen laden
       for (let i = 0; i < slotWaitlist.length; i++) {
         const entry = slotWaitlist[i];
         const horseRef = doc(db, 'horses', entry.horseId);
@@ -270,7 +273,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     loadWaitlistForSlot();
   }, [selectedSlot, facility, isOpen]);
 
-  // Kapazitätsprüfung wie in validateBooking
   const checkCapacity = async () => {
     if (!selectedSlot || !facility || !facility.id || !isOpen) return;
 
@@ -332,9 +334,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if (!selectedHorse || !onJoinWaitlist) return;
     try {
       await onJoinWaitlist(selectedHorse.id);
-      // Modal soll offen bleiben, also NICHT onClose() aufrufen
-      // Stattdessen neu laden, um aktualisierte Warteliste anzuzeigen
+      // Modal offen lassen, Warteliste neu laden
       await loadWaitlistForSlot();
+      await checkCapacity();
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden');
@@ -344,20 +346,33 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleCancelBookingInternal = async (booking: Booking) => {
     try {
       await onCancelBooking(booking);
-      setHorses(prevHorses =>
-        prevHorses.map(horse => {
-          if (horse.id === booking.horseId) {
-            const updatedHorse: Horse = { ...horse, booking: null };
-            if (horse.waitlist.length > 0) {
-              const nextInLine = horse.waitlist[0];
-              updatedHorse.booking = { ...nextInLine, status: 'confirmed' };
-              updatedHorse.waitlist = horse.waitlist.slice(1);
-            }
-            return updatedHorse;
-          }
-          return horse;
-        })
-      );
+
+      // Nach der Stornierung prüfen, ob ein Wartelistenplatz nachrücken kann
+      await loadWaitlistForSlot();
+      if (localWaitlistEntries.length > 0) {
+        const nextInLine = localWaitlistEntries[0]; // Erster Eintrag, da sortiert
+        // Erstelle eine neue Buchung für nextInLine
+        const newBookingData = {
+          facilityId: facility.id,
+          horseId: nextInLine.horseId,
+          userId: nextInLine.userId,
+          startTime: Timestamp.fromDate(nextInLine.startTime),
+          endTime: Timestamp.fromDate(nextInLine.endTime),
+          createdAt: Timestamp.now(),
+          status: 'confirmed'
+        };
+
+        const bookingRef = await addDoc(collection(db, 'bookings'), newBookingData);
+        console.log('Neuer bestätigter Buchungseintrag:', bookingRef.id);
+
+        // Wartelisten-Eintrag löschen
+        await deleteDoc(doc(db, 'waitlist', nextInLine.id));
+
+        // Warteliste neu laden, um aktualisierte Einträge anzuzeigen
+        await loadWaitlistForSlot();
+        await checkCapacity();
+      }
+
     } catch (error: any) {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Buchung konnte nicht storniert werden');
@@ -513,7 +528,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 )}
               </div>
 
-              {/* Warteliste Anzeige mit Pferdename und Displayname */}
               {localWaitlistEntries.length > 0 && (
                 <div className="mt-6">
                   <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
