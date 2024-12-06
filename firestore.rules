@@ -27,7 +27,7 @@ service cloud.firestore {
     function isOwner() {
       return isAuthenticated() && 
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUser().role == 'owner' &&
+        getUser().role == 'rider' &&
         getUser().approved == true &&
         getUser().termsAccepted == true;
     }
@@ -35,7 +35,7 @@ service cloud.firestore {
     function isCoRider() {
       return isAuthenticated() && 
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUser().role == 'corider &&
+        getUser().role == 'co-rider &&
         getUser().approved == true &&
         getUser().termsAccepted == true;
     }
