@@ -13,6 +13,7 @@ interface Booking {
   userDisplayName: string;
   status: 'confirmed' | 'pending' | 'waitlist';
   startTime: Date;
+  endTime?: Date;
 }
 
 interface Horse {
@@ -40,7 +41,7 @@ interface BookingModalProps {
   existingBookings?: Booking[];
   waitlistEntries?: Booking[];
   isManager: boolean;
-  facility: any; // muss facilityId enthalten, z.B. facility.id
+  facility: any;
   canCancelBooking: (booking: Booking) => Promise<boolean>;
 }
 
@@ -69,14 +70,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
-  const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>(waitlistEntries);
+  
+  // Zustand für lokale Warteliste, wird jetzt direkt aus Firestore geladen
+  const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>([]);
 
-  // Zustand, um anzuzeigen, ob der Slot ausgebucht ist (nach validateBooking-Logik)
+  // Zustand, um anzuzeigen, ob der Slot ausgebucht ist
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
-
-  useEffect(() => {
-    setLocalWaitlistEntries(waitlistEntries);
-  }, [waitlistEntries]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -105,6 +104,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [isOpen]);
 
+  // Lade die Pferde wie zuvor
   useEffect(() => {
     const loadHorses = async () => {
       if (!user || !isOpen) return;
@@ -197,7 +197,57 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [searchTerm, horses]);
 
-  // Hier wird nun die Kapazitäts-Prüfung wie in validateBooking durchgeführt
+  // Lade Wartelisten-Einträge direkt aus der DB für den gewählten Slot
+  useEffect(() => {
+    const loadWaitlistForSlot = async () => {
+      if (!selectedSlot || !facility || !facility.id || !isOpen) {
+        setLocalWaitlistEntries([]);
+        return;
+      }
+
+      try {
+        const waitlistRef = collection(db, 'waitlist');
+        const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
+        const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
+
+        const qWaitlist = query(
+          waitlistRef,
+          where('facilityId', '==', facility.id),
+          where('startTime', '>=', dayStart),
+          where('startTime', '<=', dayEnd)
+        );
+
+        const waitlistSnap = await getDocs(qWaitlist);
+        const slotWaitlist = waitlistSnap.docs.map(docSnap => {
+          const data = docSnap.data();
+          const wStart = data.startTime.toDate();
+          const wEnd = data.endTime.toDate();
+          if (
+            isSameDay(wStart, selectedSlot.start) &&
+            wStart.getHours() === selectedSlot.start.getHours() &&
+            wStart.getMinutes() === selectedSlot.start.getMinutes()
+          ) {
+            return {
+              id: docSnap.id,
+              ...data,
+              startTime: wStart,
+              endTime: wEnd
+            } as Booking;
+          }
+          return null;
+        }).filter(entry => entry !== null) as Booking[];
+
+        setLocalWaitlistEntries(slotWaitlist);
+      } catch (err: any) {
+        console.error("Fehler beim Laden der Wartelisten-Einträge:", err);
+        // Falls nötig, Fehlerbehandlung
+      }
+    };
+
+    loadWaitlistForSlot();
+  }, [selectedSlot, facility, isOpen]);
+
+  // Kapazitätsprüfung wie in validateBooking
   useEffect(() => {
     const checkCapacity = async () => {
       if (!selectedSlot || !facility || !facility.id || !isOpen) return;
@@ -205,7 +255,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       try {
         const facilityDoc = await getDoc(doc(db, 'facilities', facility.id));
         if (!facilityDoc.exists()) {
-          // Anlage nicht gefunden
           setIsSlotFull(false);
           return;
         }
@@ -213,7 +262,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         const facilityData = facilityDoc.data();
         const capacity = facilityData.capacity || 1;
 
-        // Lade alle Buchungen des Tages der selectedSlot-Startzeit
         const bookingsRef = collection(db, 'bookings');
         const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
         const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
@@ -308,6 +356,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   if (!isOpen || !selectedSlot) return null;
 
   console.log("Slot aus validateBooking-Logik im Modal ausgebucht:", isSlotFull);
+  console.log("Aktuelle Warteliste für den Slot:", localWaitlistEntries);
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
@@ -446,7 +495,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 )}
               </div>
 
-              {/* Warteliste Anzeige */}
+              {/* Warteliste Anzeige - jetzt aus localWaitlistEntries, die direkt aus der DB geladen wurden */}
               {localWaitlistEntries.length > 0 && (
                 <div className="mt-6">
                   <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
