@@ -146,11 +146,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           const isOwner = horse.owner.id === user.uid;
           const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
           const isBooked = bookingsMap.has(horse.id);
-          // Zeige Pferde nur an, wenn:
-          // - User Manager ist, oder
-          // - User Besitzer ist, oder
-          // - User approvter Mitreiter ist, oder
-          // - Das Pferd bereits gebucht ist (vermutlich um es stornieren zu können)
           return isBooked || isManager || isOwner || isApprovedCoRider;
         });
 
@@ -201,7 +196,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [searchTerm, horses]);
 
-  const handleSubmitBooking = async () => {
+  const handleSubmit = async () => {
     if (!selectedHorse) return;
 
     try {
@@ -213,7 +208,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
-  const handleJoinWaitlistInternal = async () => {
+  const handleJoinWaitlist = async () => {
     if (!selectedHorse || !onJoinWaitlist) return;
 
     try {
@@ -460,9 +455,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </button>
               {confirmedCount < capacity ? (
                 <button
-                  onClick={handleSubmitBooking}
+                  onClick={handleSubmit}
                   disabled={!selectedHorse}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white
+                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                     ${selectedHorse
                       ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
@@ -472,9 +467,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </button>
               ) : (
                 <button
-                  onClick={handleJoinWaitlistInternal}
+                  onClick={handleJoinWaitlist}
                   disabled={!selectedHorse}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white
+                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                     ${selectedHorse
                       ? 'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-500 dark:hover:bg-yellow-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
