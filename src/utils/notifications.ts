@@ -89,7 +89,9 @@ export const createNotification = async (notification: NotificationType): Promis
     console.log('Erstelle Benachrichtigung:', notification);
 
     await addDoc(collection(db, 'notifications'), {
-      ...notification,
+      metadata: { // Einbetten der Benachrichtigungsdaten in das metadata-Feld
+        ...notification,
+      },
       createdAt: notification.createdAt || new Date(), // Sicherstellen, dass createdAt gesetzt ist
     });
 
