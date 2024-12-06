@@ -1,4 +1,5 @@
 // src/components/BookingModal.tsx
+
 import React, { useState, useEffect } from 'react';
 import { 
   collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit 
@@ -7,6 +8,7 @@ import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
 import { isSameDay, startOfDay, endOfDay, subMinutes } from 'date-fns';
+import { createNotification, BookingPendingConfirmationNotification } from '../../utils/notifications';
 
 interface Booking {
   id: string;
@@ -42,7 +44,14 @@ interface BookingModalProps {
   onJoinWaitlist?: (horseId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
   isManager: boolean;
-  facility: any;
+  facility: {
+    id: string;
+    name: string;
+    bookingSettings: {
+      minBookingNotice: number; // in Minuten
+      defaultDuration: number; // in Minuten
+    };
+  };
   canCancelBooking: (booking: Booking) => Promise<boolean>;
 }
 
@@ -100,6 +109,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setError(null);
       loadAllData();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, selectedSlot, facility]);
 
   // Funktion zum Laden aller notwendigen Daten
@@ -259,10 +269,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     const waitlistRef = collection(db, 'waitlist');
-    const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
-    const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
-
-    // Verwende limit(1), um nur einen Wartelisten-Eintrag zuzulassen
     const qWaitlist = query(
       waitlistRef,
       where('facilityId', '==', facility.id),
@@ -466,7 +472,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           return;
         }
 
-        const newBookingData = {
+        // Erstelle die neue Buchung als pending-confirmation
+        const newBookingRef = await addDoc(collection(db, 'bookings'), {
           facilityId: facility.id,
           horseId: nextInLine.horseId,
           userId: nextInLine.userId,
@@ -475,11 +482,25 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           createdAt: Timestamp.now(),
           status: 'pending-confirmation',
           confirmationDeadline: Timestamp.fromDate(confirmationDeadline)
+        });
+
+        console.log('Buchung als pending-confirmation erstellt:', newBookingRef.id);
+
+        // Erstelle eine Benachrichtigung für den Benutzer, der nachrückt
+        const notification: BookingPendingConfirmationNotification = {
+          type: 'BOOKING_PENDING_CONFIRMATION',
+          bookingId: newBookingRef.id,
+          facilityName: facility.name, // Stelle sicher, dass facility einen Namen hat
+          horseName: nextInLine.horseName,
+          startTime: nextInLine.startTime,
+          createdAt: new Date(),
+          recipientId: nextInLine.userId,
+          priority: 'high'
         };
 
-        await addDoc(collection(db, 'bookings'), newBookingData);
-        console.log('Buchung als pending-confirmation erstellt:', newBookingData);
+        await createNotification(notification);
 
+        // Entferne den Wartelisten-Eintrag
         await deleteDoc(doc(db, 'waitlist', nextInLine.id));
 
         await loadWaitlistForSlot(); // Aktualisiere die Warteliste
