@@ -259,8 +259,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   if (!isOpen || !selectedSlot) return null;
 
-  // Änderung: bestätigte Buchungen zählen
   const confirmedCount = existingBookings.filter((b) => b.status === 'confirmed').length;
+
+  // Debug-Ausgabe in der Konsole
+  console.log('confirmedCount:', confirmedCount);
+  console.log('facility.bookingSettings.capacity:', facility?.bookingSettings?.capacity);
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
@@ -452,7 +455,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               >
                 Abbrechen
               </button>
-              {confirmedCount < facility.bookingSettings.capacity ? (
+              {confirmedCount < (facility.bookingSettings.capacity ?? 0) ? (
                 <button
                   onClick={handleSubmit}
                   disabled={!selectedHorse}
