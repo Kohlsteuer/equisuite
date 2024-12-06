@@ -262,6 +262,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Nur bestätigte Buchungen für Kapazität zählen
   const confirmedCount = existingBookings.filter((b) => b.status === 'confirmed').length;
   const capacity = facility?.bookingSettings?.capacity ?? 0;
+  console.log("confirmedCount:", confirmedCount);
+  console.log("capacity:", capacity);
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
