@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { 
-  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit, or, arrayUnion 
+  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit, in as firestoreIn 
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -133,143 +133,158 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   // Lade alle Pferde aus Firestore
   const loadHorses = async () => {
-    const horsesSnap = await getDocs(collection(db, 'horses'));
-    const horsesData = horsesSnap.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    })) as any[];
+    try {
+      const horsesSnap = await getDocs(collection(db, 'horses'));
+      const horsesData = horsesSnap.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      })) as any[];
 
-    const horsesList: Horse[] = await Promise.all(
-      horsesData.map(async (h) => {
-        // Bestimme, ob der Benutzer der Eigentümer ist
-        const isOwner = h.owner.id === user?.uid;
+      const horsesList: Horse[] = await Promise.all(
+        horsesData.map(async (h) => {
+          // Bestimme, ob der Benutzer der Eigentümer ist
+          const isOwner = h.owner.id === user?.uid;
 
-        // Bestimme, ob der Benutzer ein genehmigter Co-Rider ist
-        const isApprovedCoRider = h.coRiders?.[user?.uid]?.status === 'approved';
+          // Bestimme, ob der Benutzer ein genehmigter Co-Rider ist
+          const isApprovedCoRider = h.coRiders?.[user?.uid]?.status === 'approved';
 
-        return {
-          ...h,
-          booking: null,
-          waitlist: [],
-          userHasAccess: isOwner || isApprovedCoRider || isManager
-        };
-      })
-    );
+          return {
+            ...h,
+            booking: null,
+            waitlist: [],
+            userHasAccess: isOwner || isApprovedCoRider || isManager
+          };
+        })
+      );
 
-    setHorses(horsesList);
-    setFilteredHorses(horsesList);
+      setHorses(horsesList);
+      setFilteredHorses(horsesList);
+    } catch (err: any) {
+      console.error("Fehler beim Laden der Pferde:", err);
+      throw err; // Weiterwerfen, damit loadAllData den Fehler auffängt
+    }
   };
 
   // Lade alle Buchungen für den ausgewählten Slot
   const loadSlotBookings = async () => {
     if (!selectedSlot || !facility?.id) return;
 
-    const bookingsRef = collection(db, 'bookings');
-    const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
-    const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
+    try {
+      const bookingsRef = collection(db, 'bookings');
+      const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
+      const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
 
-    const q = query(
-      bookingsRef,
-      where('facilityId', '==', facility.id),
-      where('startTime', '>=', dayStart),
-      where('startTime', '<=', dayEnd)
-    );
+      const q = query(
+        bookingsRef,
+        where('facilityId', '==', facility.id),
+        where('startTime', '>=', dayStart),
+        where('startTime', '<=', dayEnd)
+      );
 
-    const bookingsSnap = await getDocs(q);
-    const slotBookings: Booking[] = [];
-    let hasPendingConfirmation = false; // Flag für pending-confirmation Buchungen
+      const bookingsSnap = await getDocs(q);
+      const slotBookings: Booking[] = [];
+      let hasPendingConfirmation = false; // Flag für pending-confirmation Buchungen
 
-    for (const docSnap of bookingsSnap.docs) {
-      const data = docSnap.data();
-      const bookingStart = data.startTime.toDate();
-      if (
-        isSameDay(bookingStart, selectedSlot.start) &&
-        bookingStart.getHours() === selectedSlot.start.getHours() &&
-        bookingStart.getMinutes() === selectedSlot.start.getMinutes()
-      ) {
-        let b: Booking = {
-          id: docSnap.id,
-          horseId: data.horseId,
-          userId: data.userId,
-          userDisplayName: data.userId,
-          status: data.status,
-          startTime: bookingStart,
-          endTime: data.endTime.toDate()
-        };
+      for (const docSnap of bookingsSnap.docs) {
+        const data = docSnap.data();
+        const bookingStart = data.startTime.toDate();
+        if (
+          isSameDay(bookingStart, selectedSlot.start) &&
+          bookingStart.getHours() === selectedSlot.start.getHours() &&
+          bookingStart.getMinutes() === selectedSlot.start.getMinutes()
+        ) {
+          let b: Booking = {
+            id: docSnap.id,
+            horseId: data.horseId,
+            userId: data.userId,
+            userDisplayName: data.userId,
+            status: data.status,
+            startTime: bookingStart,
+            endTime: data.endTime.toDate()
+          };
 
-        // Benutzer- und Pferdenamen laden
-        const userDoc = await getDoc(doc(db, 'users', b.userId));
-        if (userDoc.exists()) {
-          const uData = userDoc.data();
-          b.userDisplayName = uData.name || uData.email || b.userId;
-        }
+          // Benutzer- und Pferdenamen laden
+          const userDoc = await getDoc(doc(db, 'users', b.userId));
+          if (userDoc.exists()) {
+            const uData = userDoc.data();
+            b.userDisplayName = uData.name || uData.email || b.userId;
+          }
 
-        const horseDoc = await getDoc(doc(db, 'horses', b.horseId));
-        if (horseDoc.exists()) {
-          const hData = horseDoc.data();
-          b.horseName = hData.name || b.horseId;
-        }
+          const horseDoc = await getDoc(doc(db, 'horses', b.horseId));
+          if (horseDoc.exists()) {
+            const hData = horseDoc.data();
+            b.horseName = hData.name || b.horseId;
+          }
 
-        // Berechne und prüfe die confirmationDeadline
-        if (data.confirmationDeadline) {
-          const deadline = data.confirmationDeadline.toDate();
-          if (b.status === 'pending-confirmation' && new Date() > deadline) {
-            // Frist abgelaufen, Buchung löschen
-            await deleteDoc(doc(db, 'bookings', b.id));
-            console.log(`Buchung ${b.id} wurde aufgrund abgelaufener Frist gelöscht.`);
-            continue; 
-          } else {
-            b.confirmationDeadline = deadline;
-            if (b.status === 'pending-confirmation') {
-              hasPendingConfirmation = true;
+          // Berechne und prüfe die confirmationDeadline
+          if (data.confirmationDeadline) {
+            const deadline = data.confirmationDeadline.toDate();
+            if (b.status === 'pending-confirmation' && new Date() > deadline) {
+              // Frist abgelaufen, Buchung löschen
+              await deleteDoc(doc(db, 'bookings', b.id));
+              console.log(`Buchung ${b.id} wurde aufgrund abgelaufener Frist gelöscht.`);
+              continue; 
+            } else {
+              b.confirmationDeadline = deadline;
+              if (b.status === 'pending-confirmation') {
+                hasPendingConfirmation = true;
+              }
             }
           }
+
+          slotBookings.push(b);
         }
-
-        slotBookings.push(b);
       }
+
+      // Weise die Buchungen den Pferden zu
+      setHorses(prevHorses => {
+        return prevHorses.map(horse => {
+          const bookingForHorse = slotBookings.find(b => b.horseId === horse.id);
+          return {
+            ...horse,
+            booking: bookingForHorse || null
+          };
+        });
+      });
+
+      setFilteredHorses(prevFiltered => {
+        return prevFiltered.map(horse => {
+          const bookingForHorse = slotBookings.find(b => b.horseId === horse.id);
+          return {
+            ...horse,
+            booking: bookingForHorse || null
+          };
+        });
+      });
+
+      // Setze hasWaitlistEntry basierend nur auf die Wartelisten-Einträge (nicht auf pending-confirmation)
+      const existingWaitlistEntries = await getWaitlistEntriesCount();
+      setHasWaitlistEntry(existingWaitlistEntries >= 1);
+    } catch (err: any) {
+      console.error("Fehler beim Laden der Buchungen:", err);
+      throw err; // Weiterwerfen, damit loadAllData den Fehler auffängt
     }
-
-    // Weise die Buchungen den Pferden zu
-    setHorses(prevHorses => {
-      return prevHorses.map(horse => {
-        const bookingForHorse = slotBookings.find(b => b.horseId === horse.id);
-        return {
-          ...horse,
-          booking: bookingForHorse || null
-        };
-      });
-    });
-
-    setFilteredHorses(prevFiltered => {
-      return prevFiltered.map(horse => {
-        const bookingForHorse = slotBookings.find(b => b.horseId === horse.id);
-        return {
-          ...horse,
-          booking: bookingForHorse || null
-        };
-      });
-    });
-
-    // Setze hasWaitlistEntry basierend nur auf die Wartelisten-Einträge (nicht auf pending-confirmation)
-    const existingWaitlistEntries = await getWaitlistEntriesCount();
-    setHasWaitlistEntry(existingWaitlistEntries >= 1);
   };
 
   // Funktion zum Zählen der Wartelisten-Einträge für den Slot
   const getWaitlistEntriesCount = async (): Promise<number> => {
     if (!selectedSlot || !facility?.id) return 0;
 
-    const waitlistRef = collection(db, 'waitlist');
-    const qWaitlist = query(
-      waitlistRef,
-      where('facilityId', '==', facility.id),
-      where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
-      limit(1)
-    );
+    try {
+      const waitlistRef = collection(db, 'waitlist');
+      const qWaitlist = query(
+        waitlistRef,
+        where('facilityId', '==', facility.id),
+        where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+        limit(1)
+      );
 
-    const waitlistSnap = await getDocs(qWaitlist);
-    return waitlistSnap.size;
+      const waitlistSnap = await getDocs(qWaitlist);
+      return waitlistSnap.size;
+    } catch (err: any) {
+      console.error("Fehler beim Zählen der Wartelisten-Einträge:", err);
+      throw err;
+    }
   };
 
   // Lade die Warteliste für den ausgewählten Slot
@@ -337,8 +352,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           .filter(horse => horse.userHasAccess)
           .map(horse => horse.id);
 
+        let horseWaitlist: Booking[] = [];
+
         if (accessibleHorseIds.length > 0) {
-          // Firestore 'in' operator supports up to 10 elements
+          // Firestore 'in' operator unterstützt bis zu 10 Elemente
           const chunks = [];
           const chunkSize = 10;
           for (let i = 0; i < accessibleHorseIds.length; i += chunkSize) {
@@ -350,11 +367,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               waitlistRef,
               where('facilityId', '==', facility.id),
               where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
-              where('horseId', 'in', chunk)
+              where('horseId', 'in', chunk as any) // Type assertion, Firestore expects specific types
             );
 
             const horseSnap = await getDocs(qHorse);
-            const horseWaitlist = horseSnap.docs.map(docSnap => {
+            const currentHorseWaitlist = horseSnap.docs.map(docSnap => {
               const data = docSnap.data();
               return {
                 id: docSnap.id,
@@ -368,16 +385,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               };
             });
 
-            waitlistEntries = waitlistEntries.concat(horseWaitlist);
+            horseWaitlist = horseWaitlist.concat(currentHorseWaitlist);
           }
         }
 
-        waitlistEntries = waitlistEntries.concat(userWaitlist);
+        waitlistEntries = waitlistEntries.concat(userWaitlist, horseWaitlist);
       }
+
+      // Entferne doppelte Einträge (falls vorhanden)
+      const uniqueWaitlistEntries = Array.from(new Map(waitlistEntries.map(entry => [entry.id, entry])).values());
 
       // Filtere und bearbeite die Einträge
       const processedWaitlist: Booking[] = await Promise.all(
-        waitlistEntries.map(async (entry) => {
+        uniqueWaitlistEntries.map(async (entry) => {
           // Benutzer- und Pferdenamen laden
           const userDoc = await getDoc(doc(db, 'users', entry.userId));
           if (userDoc.exists()) {
@@ -415,37 +435,42 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const checkCapacity = async () => {
     if (!selectedSlot || !facility?.id || !isOpen) return;
 
-    const facilityDoc = await getDoc(doc(db, 'facilities', facility.id));
-    if (!facilityDoc.exists()) {
-      setIsSlotFull(false);
-      return;
+    try {
+      const facilityDoc = await getDoc(doc(db, 'facilities', facility.id));
+      if (!facilityDoc.exists()) {
+        setIsSlotFull(false);
+        return;
+      }
+
+      const facilityData = facilityDoc.data();
+      const capacity = facilityData.capacity || 1;
+
+      const bookingsRef = collection(db, 'bookings');
+      const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
+      const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
+
+      const q = query(
+        bookingsRef,
+        where('facilityId', '==', facility.id),
+        where('startTime', '>=', dayStart),
+        where('startTime', '<=', dayEnd)
+      );
+
+      const bookingsSnap = await getDocs(q);
+      const overlappingBookings = bookingsSnap.docs.filter(docSnap => {
+        const bookingData = docSnap.data();
+        const bookingStart = bookingData.startTime.toDate();
+        return isSameDay(bookingStart, selectedSlot.start) &&
+               bookingStart.getHours() === selectedSlot.start.getHours() &&
+               bookingStart.getMinutes() === selectedSlot.start.getMinutes() &&
+               (bookingData.status === 'confirmed' || bookingData.status === 'pending-confirmation');
+      });
+
+      setIsSlotFull(overlappingBookings.length >= capacity);
+    } catch (err: any) {
+      console.error("Fehler beim Überprüfen der Kapazität:", err);
+      setError(err.message || 'Kapazität konnte nicht überprüft werden');
     }
-
-    const facilityData = facilityDoc.data();
-    const capacity = facilityData.capacity || 1;
-
-    const bookingsRef = collection(db, 'bookings');
-    const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
-    const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
-
-    const q = query(
-      bookingsRef,
-      where('facilityId', '==', facility.id),
-      where('startTime', '>=', dayStart),
-      where('startTime', '<=', dayEnd)
-    );
-
-    const bookingsSnap = await getDocs(q);
-    const overlappingBookings = bookingsSnap.docs.filter(docSnap => {
-      const bookingData = docSnap.data();
-      const bookingStart = bookingData.startTime.toDate();
-      return isSameDay(bookingStart, selectedSlot.start) &&
-             bookingStart.getHours() === selectedSlot.start.getHours() &&
-             bookingStart.getMinutes() === selectedSlot.start.getMinutes() &&
-             (bookingData.status === 'confirmed' || bookingData.status === 'pending-confirmation');
-    });
-
-    setIsSlotFull(overlappingBookings.length >= capacity);
   };
 
   // Berechne die Berechtigungen zum Stornieren
@@ -630,11 +655,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     // Bestätigen
-    await updateDoc(doc(db, 'bookings', booking.id), { status: 'confirmed' });
-    await loadSlotBookings();
-    await checkCapacity();
-    await computeCancelPermissions();
-    setError(null);
+    try {
+      await updateDoc(doc(db, 'bookings', booking.id), { status: 'confirmed' });
+      await loadSlotBookings();
+      await checkCapacity();
+      await computeCancelPermissions();
+      setError(null);
+    } catch (err: any) {
+      console.error('Error confirming pending booking:', err);
+      setError(err.message || 'Buchung konnte nicht bestätigt werden');
+    }
   };
 
   // Filtere die Pferde basierend auf dem Suchbegriff
