@@ -9,7 +9,8 @@ export type NotificationType =
   | HorseNotification
   | FacilityNotification
   | SystemNotification
-  | WaitlistNotification; // Neuer Typ für Wartelisten-Einträge
+  | WaitlistNotification
+  | BookingPendingConfirmationNotification; // Neuer Typ hinzugefügt
 
 interface BaseNotification {
   id?: string; // ID wird automatisch von Firestore generiert
@@ -20,6 +21,14 @@ interface BaseNotification {
 
 export interface BookingNotification extends BaseNotification {
   type: 'BOOKING_CREATED' | 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'BOOKING_REMINDER';
+  bookingId: string;
+  facilityName: string;
+  horseName: string;
+  startTime: Date;
+}
+
+export interface BookingPendingConfirmationNotification extends BaseNotification { // Neuer Interface
+  type: 'BOOKING_PENDING_CONFIRMATION';
   bookingId: string;
   facilityName: string;
   horseName: string;
