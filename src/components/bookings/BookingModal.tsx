@@ -1,6 +1,7 @@
 // src/components/BookingModal.tsx
+
 import React, { useState, useEffect } from 'react';
-import { collection, query, getDocs, where, doc, getDoc, Timestamp } from 'firebase/firestore';
+import { collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
@@ -13,7 +14,7 @@ interface Booking {
   userDisplayName: string;
   status: 'confirmed' | 'pending' | 'waitlist';
   startTime: Date;
-  endTime?: Date;
+  endTime: Date;
 }
 
 interface Horse {
@@ -35,11 +36,8 @@ interface BookingModalProps {
   onConfirmBooking: (booking: Booking) => Promise<void>;
   onCancelBooking: (booking: Booking) => Promise<void>;
   onJoinWaitlist?: (horseId: string) => Promise<void>;
-  onCancelWaitlist?: (horseId: string, type: 'waitlist') => Promise<void>;
-  onCancelWaitlistEntry?: (waitlistId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
   existingBookings?: Booking[];
-  waitlistEntries?: Booking[];
   isManager: boolean;
   facility: any;
   canCancelBooking: (booking: Booking) => Promise<boolean>;
@@ -52,11 +50,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onConfirmBooking,
   onCancelBooking,
   onJoinWaitlist,
-  onCancelWaitlist,
-  onCancelWaitlistEntry,
   selectedSlot,
   existingBookings = [],
-  waitlistEntries = [],
   isManager,
   facility,
   canCancelBooking
@@ -70,8 +65,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
-  
-  // Zustand für lokale Warteliste, wird jetzt direkt aus Firestore geladen
+
+  // Lokaler Zustand für die angezeigten Wartelisten-Einträge, jetzt direkt aus Firestore geladen
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>([]);
 
   // Zustand, um anzuzeigen, ob der Slot ausgebucht ist
@@ -104,7 +99,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [isOpen]);
 
-  // Lade die Pferde wie zuvor
   useEffect(() => {
     const loadHorses = async () => {
       if (!user || !isOpen) return;
@@ -143,11 +137,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           waitlistMap.get(booking.horseId).push(booking);
         });
 
-        const availableHorses = horsesData.filter((horse: any) => {
+        const isOwnerOrManagerOrCoRider = (horse: any) => {
           const isOwner = horse.owner.id === user.uid;
           const isApprovedCoRider = horse.coRiders?.[user.uid]?.status === 'approved';
+          return isManager || isOwner || isApprovedCoRider;
+        };
+
+        const availableHorses = horsesData.filter((horse: any) => {
           const isBooked = bookingsMap.has(horse.id);
-          return isBooked || isManager || isOwner || isApprovedCoRider;
+          return isBooked || isOwnerOrManagerOrCoRider(horse);
         });
 
         const horsesWithBookings: Horse[] = availableHorses.map((horse: any) => ({
@@ -218,7 +216,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         );
 
         const waitlistSnap = await getDocs(qWaitlist);
-        const slotWaitlist = waitlistSnap.docs.map(docSnap => {
+        let slotWaitlist = waitlistSnap.docs.map(docSnap => {
           const data = docSnap.data();
           const wStart = data.startTime.toDate();
           const wEnd = data.endTime.toDate();
@@ -237,10 +235,22 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           return null;
         }).filter(entry => entry !== null) as Booking[];
 
+        // Lade nun den userDisplayName aus der users-Collection
+        for (let i = 0; i < slotWaitlist.length; i++) {
+          const entry = slotWaitlist[i];
+          const userDocRef = doc(db, 'users', entry.userId);
+          const userDocSnap = await getDoc(userDocRef);
+          let displayName = entry.userId;
+          if (userDocSnap.exists()) {
+            const userData = userDocSnap.data();
+            displayName = userData.name || userData.email || entry.userId;
+          }
+          entry.userDisplayName = displayName;
+        }
+
         setLocalWaitlistEntries(slotWaitlist);
       } catch (err: any) {
         console.error("Fehler beim Laden der Wartelisten-Einträge:", err);
-        // Falls nötig, Fehlerbehandlung
       }
     };
 
@@ -340,10 +350,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   const handleCancelWaitlistEntryInternal = async (waitlistId: string) => {
-    if (!onCancelWaitlistEntry) return;
-
+    // Autarke Löschung aus Firestore
     try {
-      await onCancelWaitlistEntry(waitlistId);
+      await deleteDoc(doc(db, 'waitlist', waitlistId));
       setLocalWaitlistEntries(prev =>
         prev.filter(entry => entry.id !== waitlistId)
       );
@@ -495,7 +504,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 )}
               </div>
 
-              {/* Warteliste Anzeige - jetzt aus localWaitlistEntries, die direkt aus der DB geladen wurden */}
+              {/* Warteliste Anzeige aus localWaitlistEntries */}
               {localWaitlistEntries.length > 0 && (
                 <div className="mt-6">
                   <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
@@ -509,16 +518,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           </span>
                         </div>
                         <button
-                          onClick={async () => {
-                            if (!onCancelWaitlistEntry) return;
-                            try {
-                              await onCancelWaitlistEntry(entry.id);
-                              setLocalWaitlistEntries(prev => prev.filter(w => w.id !== entry.id));
-                            } catch (error: any) {
-                              console.error('Error canceling waitlist entry:', error);
-                              setError(error.message || 'Wartelistenplatz konnte nicht storniert werden');
-                            }
-                          }}
+                          onClick={() => handleCancelWaitlistEntryInternal(entry.id)}
                           className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
                           title="Wartelistenplatz stornieren"
                         >
@@ -550,7 +550,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </button>
               {!isSlotFull ? (
                 <button
-                  onClick={handleSubmit}
+                  onClick={async () => {
+                    if (!selectedHorse) return;
+                    try {
+                      await onBook(selectedHorse.id);
+                      onClose();
+                    } catch (error: any) {
+                      console.error('Error creating booking:', error);
+                      setError(error.message || 'Die Buchung konnte nicht erstellt werden');
+                    }
+                  }}
                   disabled={!selectedHorse}
                   className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                     ${selectedHorse
@@ -562,7 +571,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </button>
               ) : (
                 <button
-                  onClick={handleJoinWaitlist}
+                  onClick={async () => {
+                    if (!selectedHorse || !onJoinWaitlist) return;
+                    try {
+                      await onJoinWaitlist(selectedHorse.id);
+                      onClose();
+                    } catch (error: any) {
+                      console.error('Error joining waitlist:', error);
+                      setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden');
+                    }
+                  }}
                   disabled={!selectedHorse}
                   className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                     ${selectedHorse
