@@ -4,6 +4,7 @@ import { collection, query, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
+import { isSameDay } from 'date-fns';
 
 interface Booking {
   id: string;
@@ -70,7 +71,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
 
-  // Lokaler Zustand für die angezeigten Wartelisten-Einträge
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>(waitlistEntries);
 
   useEffect(() => {
@@ -259,9 +259,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   if (!isOpen || !selectedSlot) return null;
 
-  // Nur bestätigte Buchungen für Kapazität zählen
-  const confirmedCount = existingBookings.filter((b) => b.status === 'confirmed').length;
+  // Filtere die existingBookings erneut, wie im BookingCalendar, um sicherzugehen, dass wir nur die Buchungen
+  // für den gewählten Slot berücksichtigen.
+  const slotBookings = existingBookings.filter((booking) => {
+    const bookingStart = booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate();
+    return isSameDay(bookingStart, selectedSlot.start) &&
+      bookingStart.getHours() === selectedSlot.start.getHours() &&
+      bookingStart.getMinutes() === selectedSlot.start.getMinutes();
+  });
+
+  // Nur bestätigte Buchungen für die Kapazität zählen
+  const confirmedCount = slotBookings.filter((b) => b.status === 'confirmed').length;
   const capacity = facility?.capacity ?? 0;
+
   console.log("confirmedCount:", confirmedCount);
   console.log("capacity:", capacity);
 
