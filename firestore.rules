@@ -24,6 +24,23 @@ service cloud.firestore {
         getUser().termsAccepted == true;
     }
 
+    function isOwner() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUser().role == 'owner' &&
+        getUser().approved == true &&
+        getUser().termsAccepted == true;
+    }
+
+    function isCoRider() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUser().role == 'corider &&
+        getUser().approved == true &&
+        getUser().termsAccepted == true;
+    }
+
+
     function isBookingStarted(booking) {
       return request.time > booking.startTime;
     }
