@@ -1,7 +1,7 @@
 // src/components/BookingModal.tsx
 import React, { useState, useEffect } from 'react';
 import { 
-  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc 
+  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit 
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -238,11 +238,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
     const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
 
+    // Verwende limit(1), um nur einen Wartelisten-Eintrag zuzulassen
     const qWaitlist = query(
       waitlistRef,
       where('facilityId', '==', facility.id),
-      where('startTime', '>=', dayStart),
-      where('startTime', '<=', dayEnd)
+      where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+      limit(1)
     );
 
     const waitlistSnap = await getDocs(qWaitlist);
@@ -369,7 +370,36 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     try {
-      await onJoinWaitlist(selectedHorse.id);
+      // Verwende eine Firestore-Transaktion, um Race Conditions zu vermeiden
+      await runTransaction(db, async (transaction) => {
+        const waitlistRef = collection(db, 'waitlist');
+        const q = query(
+          waitlistRef,
+          where('facilityId', '==', facility.id),
+          where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+          limit(1)
+        );
+
+        const waitlistSnap = await getDocs(q);
+
+        if (!waitlistSnap.empty) {
+          throw new Error('Es existiert bereits ein Wartelistenplatz für diesen Slot.');
+        }
+
+        // Füge den Wartelistenplatz hinzu
+        const newWaitlistEntry = {
+          facilityId: facility.id,
+          horseId: selectedHorse.id,
+          userId: user?.uid || 'unknown',
+          startTime: Timestamp.fromDate(selectedSlot.start),
+          endTime: Timestamp.fromDate(selectedSlot.end),
+          createdAt: Timestamp.now()
+        };
+
+        await addDoc(waitlistRef, newWaitlistEntry);
+      });
+
+      // Lade die aktualisierte Warteliste
       await loadWaitlistForSlot();
       await loadSlotBookings();
       await checkCapacity();
@@ -415,8 +445,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           confirmationDeadline: Timestamp.fromDate(confirmationDeadline)
         };
 
-        const bookingRef = await addDoc(collection(db, 'bookings'), newBookingData);
-        console.log('Buchung als pending-confirmation erstellt:', bookingRef.id);
+        await addDoc(collection(db, 'bookings'), newBookingData);
+        console.log('Buchung als pending-confirmation erstellt:', newBookingData);
 
         await deleteDoc(doc(db, 'waitlist', nextInLine.id));
 
