@@ -394,6 +394,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
+    // **Überprüfung: Pferd darf keine pending-confirmation Buchung haben**
+    if (selectedHorse.booking?.status === 'pending-confirmation') {
+      setError('Dieses Pferd hat bereits eine unbestätigte Buchung und kann nicht erneut auf die Warteliste gesetzt werden.');
+      return;
+    }
+
     try {
       // Verwende eine Firestore-Transaktion, um Race Conditions zu vermeiden
       await runTransaction(db, async (transaction) => {
@@ -621,6 +627,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     let statusText = '';
                     let actionButton = null;
                     let cancelButton = null;
+                    let isSelectable = true; // Neue Variable zur Steuerung der Auswahlfähigkeit
 
                     if (booking) {
                       // pending-confirmation Logik
@@ -642,6 +649,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         } else {
                           statusText = '(Frist abgelaufen)';
                         }
+                        // **Deaktiviere die Auswahl für Pferde mit pending-confirmation**
+                        isSelectable = false;
                       } else if (booking.status === 'pending' && isManager) {
                         actionButton = (
                           <button
@@ -696,13 +705,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             </span>
                           </div>
                           <div className="ml-4 flex items-center space-x-2">
-                            {!horse.booking && (
+                            {!horse.booking && isSelectable && (
                               <button
                                 onClick={() => setSelectedHorse(horse)}
                                 className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
                               >
                                 Auswählen
                               </button>
+                            )}
+                            {!isSelectable && (
+                              <span className="px-3 py-1 text-sm font-medium text-gray-500 dark:text-gray-400">
+                                Nicht verfügbar
+                              </span>
                             )}
                             {actionButton}
                             {cancelButton}
@@ -765,9 +779,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               {isSlotFull ? (
                 <button
                   onClick={handleJoinWaitlist}
-                  disabled={!selectedHorse || hasWaitlistEntry} // Deaktiviere, wenn bereits ein Wartelistenplatz existiert
+                  disabled={!selectedHorse || hasWaitlistEntry || (selectedHorse?.booking?.status === 'pending-confirmation')}
                   className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                    ${selectedHorse && !hasWaitlistEntry
+                    ${selectedHorse && !hasWaitlistEntry && (selectedHorse?.booking?.status !== 'pending-confirmation')
                       ? 'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-500 dark:hover:bg-yellow-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
                     }`}
