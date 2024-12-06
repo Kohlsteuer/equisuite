@@ -70,6 +70,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
 
+  // Überwache die Fenstergröße für responsive Design
   useEffect(() => {
     const handleResize = () => {
       setIsMobile(window.innerWidth < 640);
@@ -78,6 +79,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Verhindere das Scrollen des Hauptdokuments, wenn das Modal geöffnet ist
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
@@ -89,6 +91,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     };
   }, [isOpen]);
 
+  // Lade alle Daten, wenn das Modal geöffnet wird
   useEffect(() => {
     if (isOpen) {
       setSelectedHorse(null);
@@ -98,6 +101,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [isOpen, selectedSlot, facility]);
 
+  // Funktion zum Laden aller notwendigen Daten
   const loadAllData = async () => {
     if (!isOpen || !selectedSlot || !facility?.id) return;
     setLoading(true);
@@ -115,6 +119,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setLoading(false);
   };
 
+  // Lade alle Pferde aus Firestore
   const loadHorses = async () => {
     const horsesSnap = await getDocs(collection(db, 'horses'));
     const horsesData = horsesSnap.docs.map(doc => ({
@@ -132,6 +137,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setFilteredHorses(horsesList);
   };
 
+  // Lade alle Buchungen für den ausgewählten Slot
   const loadSlotBookings = async () => {
     if (!selectedSlot || !facility?.id) return;
 
@@ -167,7 +173,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           endTime: data.endTime.toDate()
         };
 
-        // User- und Pferdenamen laden
+        // Benutzer- und Pferdenamen laden
         const userDoc = await getDoc(doc(db, 'users', b.userId));
         if (userDoc.exists()) {
           const uData = userDoc.data();
@@ -180,11 +186,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           b.horseName = hData.name || b.horseId;
         }
 
+        // Berechne und prüfe die confirmationDeadline
         if (data.confirmationDeadline) {
           const deadline = data.confirmationDeadline.toDate();
           if (b.status === 'pending-confirmation' && new Date() > deadline) {
             // Frist abgelaufen, Buchung löschen
             await deleteDoc(doc(db, 'bookings', b.id));
+            console.log(`Buchung ${b.id} wurde aufgrund abgelaufener Frist gelöscht.`);
             continue; 
           } else {
             b.confirmationDeadline = deadline;
@@ -195,6 +203,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       }
     }
 
+    // Weise die Buchungen den Pferden zu
     setHorses(prevHorses => {
       return prevHorses.map(horse => {
         const bookingForHorse = slotBookings.find(b => b.horseId === horse.id);
@@ -216,6 +225,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     });
   };
 
+  // Lade die Warteliste für den ausgewählten Slot
   const loadWaitlistForSlot = async () => {
     if (!selectedSlot || !facility?.id || !isOpen) {
       setLocalWaitlistEntries([]);
@@ -258,8 +268,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return null;
     }).filter(entry => entry !== null) as Booking[];
 
+    // Sortiere die Warteliste nach Erstellungszeit
     slotWaitlist.sort((a, b) => (a.createdAt!.getTime() - b.createdAt!.getTime()));
 
+    // Lade Benutzer- und Pferdenamen
     for (const entry of slotWaitlist) {
       const userDocRef = doc(db, 'users', entry.userId);
       const userDocSnap = await getDoc(userDocRef);
@@ -279,6 +291,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setLocalWaitlistEntries(slotWaitlist);
   };
 
+  // Überprüfe die Kapazität des Slots
   const checkCapacity = async () => {
     if (!selectedSlot || !facility?.id || !isOpen) return;
 
@@ -315,6 +328,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setIsSlotFull(overlappingBookings.length >= capacity);
   };
 
+  // Berechne die Berechtigungen zum Stornieren
   const computeCancelPermissions = async () => {
     const permissions: { [key: string]: boolean } = {};
     for (const horse of horses) {
@@ -327,6 +341,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setCancelPermissions(permissions);
   };
 
+  // Handle für die Bestätigung einer Buchung
   const handleSubmit = async () => {
     if (!selectedHorse) return;
     try {
@@ -338,6 +353,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
+  // Handle für das Hinzufügen zur Warteliste
   const handleJoinWaitlist = async () => {
     if (!selectedHorse || !onJoinWaitlist) return;
     try {
@@ -352,6 +368,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
+  // Handle für das Stornieren einer Buchung
   const handleCancelBookingInternal = async (booking: Booking) => {
     try {
       await onCancelBooking(booking);
@@ -362,13 +379,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
       if (localWaitlistEntries.length > 0) {
         const nextInLine = localWaitlistEntries[0];
-        const minBookingNotice = facility.bookingSettings.minBookingNotice; // in minutes
+        const minBookingNotice = facility.bookingSettings.minBookingNotice; // in Minuten
 
         // Berechne die confirmationDeadline als slot.start - minBookingNotice
         const confirmationDeadline = new Date(selectedSlot.start.getTime() - minBookingNotice * 60 * 1000);
+        console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
+        console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
 
         // Prüfe, ob die Deadline noch nicht abgelaufen ist
-        if (new Date() > confirmationDeadline) {
+        const now = new Date();
+        if (now > confirmationDeadline) {
           setError('Die Frist zur Bestätigung ist bereits abgelaufen.');
           return;
         }
@@ -393,6 +413,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         await loadSlotBookings();
         await checkCapacity();
         await computeCancelPermissions();
+      } else {
+        await computeCancelPermissions();
       }
 
     } catch (error: any) {
@@ -401,6 +423,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
+  // Handle für das Stornieren eines Wartelisten-Eintrags
   const handleCancelWaitlistEntryInternal = async (waitlistId: string) => {
     try {
       await deleteDoc(doc(db, 'waitlist', waitlistId));
@@ -411,6 +434,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
+  // Handle für das Bestätigen einer pending-confirmation Buchung
   const handleConfirmPendingBooking = async (booking: Booking) => {
     if (!booking.confirmationDeadline) {
       setError('Keine Bestätigungsfrist definiert.');
@@ -435,6 +459,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setError(null);
   };
 
+  // Filtere die Pferde basierend auf dem Suchbegriff
   useEffect(() => {
     if (searchTerm) {
       const filtered = horses.filter(horse =>
@@ -530,7 +555,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     let cancelButton = null;
 
                     if (booking) {
-                      // pending-confirmation
+                      // pending-confirmation Logik
                       if (booking.status === 'pending-confirmation') {
                         if (booking.confirmationDeadline && new Date() <= booking.confirmationDeadline) {
                           const deadlineFormatted = booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -621,6 +646,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 )}
               </div>
 
+              {/* Warteliste */}
               {localWaitlistEntries.length > 0 && (
                 <div className="mt-6">
                   <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
@@ -649,6 +675,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
               )}
 
+              {/* Fehleranzeige */}
               {error && (
                 <div className="mt-4 p-4 bg-red-50 dark:bg-red-900/50 rounded-md">
                   <p className="text-sm text-red-700 dark:text-red-200">{error}</p>
