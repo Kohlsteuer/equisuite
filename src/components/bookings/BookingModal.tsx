@@ -33,6 +33,7 @@ interface Horse {
   };
   booking: Booking | null;
   waitlist: Booking[];
+  userHasAccess: boolean; // Neue Eigenschaft
 }
 
 interface BookingModalProps {
@@ -138,11 +139,22 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       ...doc.data()
     })) as any[];
 
-    const horsesList: Horse[] = horsesData.map(h => ({
-      ...h,
-      booking: null,
-      waitlist: []
-    }));
+    const horsesList: Horse[] = await Promise.all(
+      horsesData.map(async (h) => {
+        // Bestimme, ob der Benutzer der Eigentümer ist
+        const isOwner = h.owner.id === user?.uid;
+
+        // Bestimme, ob der Benutzer ein genehmigter Co-Rider ist
+        const isApprovedCoRider = h.coRiders?.[user?.uid]?.status === 'approved';
+
+        return {
+          ...h,
+          booking: null,
+          waitlist: [],
+          userHasAccess: isOwner || isApprovedCoRider || isManager
+        };
+      })
+    );
 
     setHorses(horsesList);
     setFilteredHorses(horsesList);
@@ -392,7 +404,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   // Handle für das Hinzufügen zur Warteliste
   const handleJoinWaitlist = async () => {
-    if (!selectedHorse || !onJoinWaitlist) return;
+    if (!selectedHorse || !selectedHorse.userHasAccess || !onJoinWaitlist) return;
 
     // Überprüfe, ob bereits ein Wartelistenplatz existiert
     if (hasWaitlistEntry) {
@@ -669,7 +681,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         } else {
                           statusText = '(Frist abgelaufen)';
                         }
-                      } else if (booking.status === 'pending' && isManager) {
+                      } else if (booking.status === 'pending' && (isManager || horse.userHasAccess)) {
                         actionButton = (
                           <button
                             onClick={() => onConfirmBooking(booking)}
@@ -685,16 +697,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         statusText = `(Gebucht von ${booking.userDisplayName})`;
                       }
 
-                      // X Button immer zeigen, wenn eine Buchung existiert
-                      cancelButton = (
-                        <button
-                          onClick={() => handleCancelBookingInternal(booking)}
-                          className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
-                          title="Buchung stornieren"
-                        >
-                          <X className="h-4 w-4 text-red-600 dark:text-red-400" />
-                        </button>
-                      );
+                      // X Button nur anzeigen, wenn der Benutzer die Berechtigung zum Stornieren hat
+                      if (cancelPermissions[horse.id]) {
+                        cancelButton = (
+                          <button
+                            onClick={() => handleCancelBookingInternal(booking)}
+                            className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
+                            title="Buchung stornieren"
+                          >
+                            <X className="h-4 w-4 text-red-600 dark:text-red-400" />
+                          </button>
+                        );
+                      }
                     }
 
                     return (
@@ -723,7 +737,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             </span>
                           </div>
                           <div className="ml-4 flex items-center space-x-2">
-                            {!horse.booking && (
+                            {!horse.booking && horse.userHasAccess && (
                               <button
                                 onClick={() => setSelectedHorse(horse)}
                                 className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
@@ -794,7 +808,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   onClick={handleJoinWaitlist}
                   disabled={!selectedHorse || hasWaitlistEntry || (selectedHorse?.booking?.status === 'pending-confirmation')}
                   className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                    ${selectedHorse && !hasWaitlistEntry && (selectedHorse?.booking?.status !== 'pending-confirmation')
+                    ${selectedHorse && selectedHorse.userHasAccess && !hasWaitlistEntry && (selectedHorse?.booking?.status !== 'pending-confirmation')
                       ? 'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-500 dark:hover:bg-yellow-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
                     }`}
