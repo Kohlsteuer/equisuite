@@ -155,6 +155,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     const bookingsSnap = await getDocs(q);
     const slotBookings: Booking[] = [];
+    let hasPendingConfirmation = false; // Flag für pending-confirmation Buchungen
 
     for (const docSnap of bookingsSnap.docs) {
       const data = docSnap.data();
@@ -197,6 +198,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             continue; 
           } else {
             b.confirmationDeadline = deadline;
+            if (b.status === 'pending-confirmation') {
+              hasPendingConfirmation = true;
+            }
           }
         }
 
@@ -224,6 +228,26 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         };
       });
     });
+
+    // Update hasWaitlistEntry basierend auf vorhandenen waitlist Einträgen und pending-confirmation Buchungen
+    const existingWaitlistEntries = await getWaitlistEntriesCount();
+    setHasWaitlistEntry(existingWaitlistEntries > 0 || hasPendingConfirmation);
+  };
+
+  // Funktion zum Zählen der Wartelisten-Einträge für den Slot
+  const getWaitlistEntriesCount = async (): Promise<number> => {
+    if (!selectedSlot || !facility?.id) return 0;
+
+    const waitlistRef = collection(db, 'waitlist');
+    const qWaitlist = query(
+      waitlistRef,
+      where('facilityId', '==', facility.id),
+      where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+      limit(1)
+    );
+
+    const waitlistSnap = await getDocs(qWaitlist);
+    return waitlistSnap.size;
   };
 
   // Lade die Warteliste für den ausgewählten Slot
@@ -293,8 +317,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     setLocalWaitlistEntries(slotWaitlist);
 
-    // Setze hasWaitlistEntry basierend auf der Anzahl der Wartelisten-Einträge
-    setHasWaitlistEntry(slotWaitlist.length >= 1);
+    // Setze hasWaitlistEntry basierend auf der Anzahl der Wartelisten-Einträge und `pending-confirmation` Buchungen
+    const existingWaitlistEntries = slotWaitlist.length;
+    const pendingConfirmations = horses.some(horse => 
+      horse.booking?.status === 'pending-confirmation'
+    );
+    setHasWaitlistEntry(existingWaitlistEntries >= 1 || pendingConfirmations);
   };
 
   // Überprüfe die Kapazität des Slots
@@ -382,8 +410,20 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         const waitlistSnap = await getDocs(q);
 
-        if (!waitlistSnap.empty) {
-          throw new Error('Es existiert bereits ein Wartelistenplatz für diesen Slot.');
+        // Zusätzlich prüfe auf `pending-confirmation` Buchungen
+        const bookingsRef = collection(db, 'bookings');
+        const qPending = query(
+          bookingsRef,
+          where('facilityId', '==', facility.id),
+          where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+          where('status', '==', 'pending-confirmation'),
+          limit(1)
+        );
+
+        const pendingSnap = await getDocs(qPending);
+
+        if (!waitlistSnap.empty || !pendingSnap.empty) {
+          throw new Error('Es existiert bereits ein Wartelistenplatz oder eine pending-confirmation Buchung für diesen Slot.');
         }
 
         // Füge den Wartelistenplatz hinzu
@@ -450,7 +490,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         await deleteDoc(doc(db, 'waitlist', nextInLine.id));
 
-        await loadWaitlistForSlot();
+        await loadWaitlistForSlot(); // Aktualisiere die Warteliste
         await loadSlotBookings();
         await checkCapacity();
         await computeCancelPermissions();
@@ -751,7 +791,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               ) : (
                 <button
                   onClick={handleJoinWaitlist}
-                  disabled={!selectedHorse || hasWaitlistEntry} // Deaktiviere, wenn bereits ein Wartelistenplatz existiert
+                  disabled={!selectedHorse || hasWaitlistEntry} // Deaktiviere, wenn bereits ein Wartelistenplatz existiert oder pending-confirmation Buchung vorhanden ist
                   className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                     ${selectedHorse && !hasWaitlistEntry
                       ? 'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-500 dark:hover:bg-yellow-600'
