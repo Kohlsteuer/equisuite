@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { 
-  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit 
+  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit, or, arrayUnion 
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -281,63 +281,134 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     const waitlistRef = collection(db, 'waitlist');
-    const qWaitlist = query(
-      waitlistRef,
-      where('facilityId', '==', facility.id),
-      where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
-      limit(1)
-    );
 
-    const waitlistSnap = await getDocs(qWaitlist);
-    let slotWaitlist = waitlistSnap.docs.map(docSnap => {
-      const data = docSnap.data();
-      const wStart = data.startTime.toDate();
-      const wEnd = data.endTime.toDate();
-      if (
-        isSameDay(wStart, selectedSlot.start) &&
-        wStart.getHours() === selectedSlot.start.getHours() &&
-        wStart.getMinutes() === selectedSlot.start.getMinutes()
-      ) {
-        const entry: Booking = {
-          id: docSnap.id,
-          horseId: data.horseId,
-          userId: data.userId,
-          userDisplayName: data.userId,
-          status: 'waitlist',
-          startTime: wStart,
-          endTime: wEnd,
-          createdAt: data.createdAt?.toDate() || new Date()
-        };
-        return entry;
+    let waitlistEntries: Booking[] = [];
+
+    try {
+      if (isManager) {
+        // Manager können alle Waitlist-Einträge für den Slot sehen
+        const qManager = query(
+          waitlistRef,
+          where('facilityId', '==', facility.id),
+          where('startTime', '==', Timestamp.fromDate(selectedSlot.start))
+        );
+
+        const managerSnap = await getDocs(qManager);
+        waitlistEntries = managerSnap.docs.map(docSnap => {
+          const data = docSnap.data();
+          return {
+            id: docSnap.id,
+            horseId: data.horseId,
+            userId: data.userId,
+            userDisplayName: data.userId,
+            status: 'waitlist',
+            startTime: data.startTime.toDate(),
+            endTime: data.endTime.toDate(),
+            createdAt: data.createdAt?.toDate() || new Date()
+          };
+        });
+      } else {
+        // Benutzer können nur ihre eigenen Waitlist-Einträge und die Waitlist-Einträge von Pferden, auf die sie Zugriff haben, sehen
+        // 1. Fetch user-specific waitlist entries
+        const qUser = query(
+          waitlistRef,
+          where('facilityId', '==', facility.id),
+          where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+          where('userId', '==', user?.uid)
+        );
+
+        const userSnap = await getDocs(qUser);
+        const userWaitlist = userSnap.docs.map(docSnap => {
+          const data = docSnap.data();
+          return {
+            id: docSnap.id,
+            horseId: data.horseId,
+            userId: data.userId,
+            userDisplayName: data.userId,
+            status: 'waitlist',
+            startTime: data.startTime.toDate(),
+            endTime: data.endTime.toDate(),
+            createdAt: data.createdAt?.toDate() || new Date()
+          };
+        });
+
+        // 2. Fetch waitlist entries for horses the user has access to
+        const accessibleHorseIds = horses
+          .filter(horse => horse.userHasAccess)
+          .map(horse => horse.id);
+
+        if (accessibleHorseIds.length > 0) {
+          // Firestore 'in' operator supports up to 10 elements
+          const chunks = [];
+          const chunkSize = 10;
+          for (let i = 0; i < accessibleHorseIds.length; i += chunkSize) {
+            chunks.push(accessibleHorseIds.slice(i, i + chunkSize));
+          }
+
+          for (const chunk of chunks) {
+            const qHorse = query(
+              waitlistRef,
+              where('facilityId', '==', facility.id),
+              where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+              where('horseId', 'in', chunk)
+            );
+
+            const horseSnap = await getDocs(qHorse);
+            const horseWaitlist = horseSnap.docs.map(docSnap => {
+              const data = docSnap.data();
+              return {
+                id: docSnap.id,
+                horseId: data.horseId,
+                userId: data.userId,
+                userDisplayName: data.userId,
+                status: 'waitlist',
+                startTime: data.startTime.toDate(),
+                endTime: data.endTime.toDate(),
+                createdAt: data.createdAt?.toDate() || new Date()
+              };
+            });
+
+            waitlistEntries = waitlistEntries.concat(horseWaitlist);
+          }
+        }
+
+        waitlistEntries = waitlistEntries.concat(userWaitlist);
       }
-      return null;
-    }).filter(entry => entry !== null) as Booking[];
 
-    // Sortiere die Warteliste nach Erstellungszeit
-    slotWaitlist.sort((a, b) => (a.createdAt!.getTime() - b.createdAt!.getTime()));
+      // Filtere und bearbeite die Einträge
+      const processedWaitlist: Booking[] = await Promise.all(
+        waitlistEntries.map(async (entry) => {
+          // Benutzer- und Pferdenamen laden
+          const userDoc = await getDoc(doc(db, 'users', entry.userId));
+          if (userDoc.exists()) {
+            const uData = userDoc.data();
+            entry.userDisplayName = uData.name || uData.email || entry.userId;
+          }
 
-    // Lade Benutzer- und Pferdenamen
-    for (const entry of slotWaitlist) {
-      const userDocRef = doc(db, 'users', entry.userId);
-      const userDocSnap = await getDoc(userDocRef);
-      if (userDocSnap.exists()) {
-        const userData = userDocSnap.data();
-        entry.userDisplayName = userData.name || userData.email || entry.userId;
-      }
+          const horseDoc = await getDoc(doc(db, 'horses', entry.horseId));
+          if (horseDoc.exists()) {
+            const hData = horseDoc.data();
+            entry.horseName = hData.name || entry.horseId;
+          }
 
-      const horseRef = doc(db, 'horses', entry.horseId);
-      const horseSnap = await getDoc(horseRef);
-      if (horseSnap.exists()) {
-        const horseData = horseSnap.data();
-        entry.horseName = horseData.name || entry.horseId;
-      }
+          return entry;
+        })
+      );
+
+      // Sortiere die Warteliste nach Erstellungszeit
+      processedWaitlist.sort((a, b) => (a.createdAt!.getTime() - b.createdAt!.getTime()));
+
+      setLocalWaitlistEntries(processedWaitlist);
+
+      // Setze hasWaitlistEntry basierend nur auf die Wartelisten-Einträge
+      const existingWaitlistEntries = processedWaitlist.length;
+      setHasWaitlistEntry(existingWaitlistEntries >= 1);
+    } catch (err: any) {
+      console.error("Fehler beim Laden der Warteliste:", err);
+      setError(err.message || 'Wartelisten-Einträge konnten nicht geladen werden');
+      setLocalWaitlistEntries([]);
+      setHasWaitlistEntry(false);
     }
-
-    setLocalWaitlistEntries(slotWaitlist);
-
-    // Setze hasWaitlistEntry basierend nur auf die Wartelisten-Einträge
-    const existingWaitlistEntries = slotWaitlist.length;
-    setHasWaitlistEntry(existingWaitlistEntries >= 1);
   };
 
   // Überprüfe die Kapazität des Slots
