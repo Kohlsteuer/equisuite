@@ -73,7 +73,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>([]);
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
-  const [pendingBooking, setPendingBooking] = useState<Booking | null>(null);
 
   useEffect(() => {
     const handleResize = () => {
@@ -273,81 +272,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
-  const loadPendingBooking = async () => {
-    if (!selectedSlot || !facility || !facility.id || !isOpen) {
-      setPendingBooking(null);
-      return;
-    }
-
-    try {
-      const bookingsRef = collection(db, 'bookings');
-      const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
-      const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
-
-      const q = query(
-        bookingsRef,
-        where('facilityId', '==', facility.id),
-        where('startTime', '>=', dayStart),
-        where('startTime', '<=', dayEnd)
-      );
-
-      const bookingsSnap = await getDocs(q);
-      let slotPendingBooking: Booking | null = null;
-
-      for (const docSnap of bookingsSnap.docs) {
-        const data = docSnap.data();
-        const bookingStart = data.startTime.toDate();
-        if (
-          isSameDay(bookingStart, selectedSlot.start) &&
-          bookingStart.getHours() === selectedSlot.start.getHours() &&
-          bookingStart.getMinutes() === selectedSlot.start.getMinutes() &&
-          data.status === 'pending-confirmation'
-        ) {
-          slotPendingBooking = {
-            id: docSnap.id,
-            ...data,
-            startTime: bookingStart,
-            endTime: data.endTime.toDate(),
-            confirmationDeadline: data.confirmationDeadline?.toDate()
-          } as Booking;
-          break;
-        }
-      }
-
-      // Prüfe Frist
-      if (slotPendingBooking && slotPendingBooking.confirmationDeadline) {
-        if (new Date() > slotPendingBooking.confirmationDeadline) {
-          // Frist abgelaufen
-          await deleteDoc(doc(db, 'bookings', slotPendingBooking.id));
-          slotPendingBooking = null;
-        }
-      }
-
-      // Falls wir den Pferdenamen laden wollen:
-      if (slotPendingBooking) {
-        const horseRef = doc(db, 'horses', slotPendingBooking.horseId);
-        const horseSnap = await getDoc(horseRef);
-        if (horseSnap.exists()) {
-          const horseData = horseSnap.data();
-          slotPendingBooking.horseName = horseData.name || slotPendingBooking.horseId;
-        }
-
-        // Benutzername laden
-        const userRef = doc(db, 'users', slotPendingBooking.userId);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          slotPendingBooking.userDisplayName = userData.name || userData.email || slotPendingBooking.userId;
-        }
-      }
-
-      setPendingBooking(slotPendingBooking);
-    } catch (err: any) {
-      console.error("Fehler beim Laden der pending-confirmation Buchung:", err);
-      setPendingBooking(null);
-    }
-  };
-
   const checkCapacity = async () => {
     if (!selectedSlot || !facility || !facility.id || !isOpen) return;
 
@@ -389,15 +313,97 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
+  const loadPendingBooking = async () => {
+    if (!selectedSlot || !facility || !facility.id || !isOpen) return;
+
+    const bookingsRef = collection(db, 'bookings');
+    const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
+    const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
+
+    const q = query(
+      bookingsRef,
+      where('facilityId', '==', facility.id),
+      where('startTime', '>=', dayStart),
+      where('startTime', '<=', dayEnd)
+    );
+
+    const bookingsSnap = await getDocs(q);
+    for (const docSnap of bookingsSnap.docs) {
+      const data = docSnap.data();
+      const bookingStart = data.startTime.toDate();
+      if (
+        isSameDay(bookingStart, selectedSlot.start) &&
+        bookingStart.getHours() === selectedSlot.start.getHours() &&
+        bookingStart.getMinutes() === selectedSlot.start.getMinutes() &&
+        data.status === 'pending-confirmation'
+      ) {
+        // Prüfe Frist
+        const deadline = data.confirmationDeadline?.toDate();
+        if (deadline && new Date() > deadline) {
+          // Frist abgelaufen
+          await deleteDoc(doc(db, 'bookings', docSnap.id));
+          // Kein pendingBooking mehr
+          break;
+        } else {
+          // Noch gültig
+          const pendingBooking: Booking = {
+            id: docSnap.id,
+            ...data,
+            startTime: bookingStart,
+            endTime: data.endTime.toDate(),
+            confirmationDeadline: deadline
+          };
+          // Pferdename laden
+          const horseRef = doc(db, 'horses', pendingBooking.horseId);
+          const horseSnap = await getDoc(horseRef);
+          if (horseSnap.exists()) {
+            const horseData = horseSnap.data();
+            pendingBooking.horseName = horseData.name || pendingBooking.horseId;
+          }
+          // Benutzername laden
+          const userRef = doc(db, 'users', pendingBooking.userId);
+          const userSnap = await getDoc(userRef);
+          if (userSnap.exists()) {
+            const userData = userSnap.data();
+            pendingBooking.userDisplayName = userData.name || userData.email || pendingBooking.userId;
+          }
+
+          // Pending Booking in horses array updaten
+          setHorses(prev => {
+            return prev.map(h => {
+              if (h.booking && h.booking.id === pendingBooking.id) {
+                return { ...h, booking: pendingBooking };
+              }
+              return h;
+            });
+          });
+
+          // Auch in filteredHorses updaten
+          setFilteredHorses(prev => {
+            return prev.map(h => {
+              if (h.booking && h.booking.id === pendingBooking.id) {
+                return { ...h, booking: pendingBooking };
+              }
+              return h;
+            });
+          });
+
+          return; // Found one pending booking
+        }
+      }
+    }
+  };
+
   useEffect(() => {
-    checkCapacity();
-    loadWaitlistForSlot();
-    loadPendingBooking();
+    if (isOpen) {
+      checkCapacity();
+      loadWaitlistForSlot();
+      loadPendingBooking();
+    }
   }, [selectedSlot, facility, isOpen]);
 
   const handleSubmit = async () => {
     if (!selectedHorse) return;
-
     try {
       await onBook(selectedHorse.id);
       onClose();
@@ -411,7 +417,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if (!selectedHorse || !onJoinWaitlist) return;
     try {
       await onJoinWaitlist(selectedHorse.id);
-      // Modal offen lassen, neu laden
       await loadWaitlistForSlot();
       await checkCapacity();
       await loadPendingBooking();
@@ -424,13 +429,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleCancelBookingInternal = async (booking: Booking) => {
     try {
       await onCancelBooking(booking);
-
-      // Nach Stornierung Warteliste laden
       await loadWaitlistForSlot();
 
       if (localWaitlistEntries.length > 0) {
-        const nextInLine = localWaitlistEntries[0]; 
-        // pending-confirmation Buchung erstellen
+        const nextInLine = localWaitlistEntries[0];
         const now = new Date();
         const noticeMinutes = facility.bookingSettings.minBookingNotice;
         const confirmationDeadline = new Date(now.getTime() + noticeMinutes * 60 * 1000);
@@ -449,15 +451,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         const bookingRef = await addDoc(collection(db, 'bookings'), newBookingData);
         console.log('Buchung als pending-confirmation erstellt:', bookingRef.id);
 
-        // Wartelisten-Eintrag löschen
         await deleteDoc(doc(db, 'waitlist', nextInLine.id));
 
-        // Neu laden
         await loadWaitlistForSlot();
         await checkCapacity();
         await loadPendingBooking();
       } else {
-        // Keine Warteliste, einfach neu laden
         await checkCapacity();
         await loadPendingBooking();
       }
@@ -478,35 +477,30 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
-  // Handle Übernehmen (Confirm pending-confirmation booking)
-  const handleConfirmPendingBooking = async () => {
-    if (!pendingBooking) return;
-    if (!pendingBooking.confirmationDeadline) {
+  // "Übernehmen" für pending-confirmation Buchung
+  const handleConfirmPendingBooking = async (booking: Booking) => {
+    if (!booking.confirmationDeadline) {
       setError('Keine Bestätigungsfrist definiert.');
       return;
     }
 
     const now = new Date();
-    if (now > pendingBooking.confirmationDeadline) {
-      // Zu spät
+    if (now > booking.confirmationDeadline) {
       setError('Die Frist zur Bestätigung ist abgelaufen.');
-      // Buchung löschen
-      await deleteDoc(doc(db, 'bookings', pendingBooking.id));
+      await deleteDoc(doc(db, 'bookings', booking.id));
       await loadPendingBooking();
       await checkCapacity();
       return;
     }
 
     // Bestätigen
-    await updateDoc(doc(db, 'bookings', pendingBooking.id), { status: 'confirmed' });
+    await updateDoc(doc(db, 'bookings', booking.id), { status: 'confirmed' });
     await loadPendingBooking();
     await checkCapacity();
     setError(null);
   };
 
   if (!isOpen || !selectedSlot) return null;
-
-  const showPendingConfirmationButton = pendingBooking && pendingBooking.confirmationDeadline && new Date() <= pendingBooking.confirmationDeadline;
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
@@ -561,33 +555,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </p>
             </div>
 
-            {/* Pending Confirmation Anzeige */}
-            {pendingBooking && pendingBooking.status === 'pending-confirmation' && (
-              <div className="p-4 bg-yellow-50 dark:bg-yellow-900/50 rounded-md">
-                <p className="text-sm text-yellow-800 dark:text-yellow-100">
-                  Für diesen Slot gibt es eine Buchung, die noch bestätigt werden muss:
-                </p>
-                <p className="text-sm text-yellow-700 dark:text-yellow-200 mt-1">
-                  Benutzer: {pendingBooking.userDisplayName}<br />
-                  Pferd: {pendingBooking.horseName}
-                </p>
-                {pendingBooking.confirmationDeadline && new Date() <= pendingBooking.confirmationDeadline ? (
-                  <div className="mt-2">
-                    <button
-                      onClick={handleConfirmPendingBooking}
-                      className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 dark:hover:bg-green-500 text-sm font-medium"
-                    >
-                      Übernehmen
-                    </button>
-                  </div>
-                ) : (
-                  <p className="text-sm text-red-600 dark:text-red-300 mt-2">
-                    Die Frist zur Bestätigung ist abgelaufen oder nicht gesetzt.
-                  </p>
-                )}
-              </div>
-            )}
-
             <div>
               <div className="relative">
                 <input
@@ -609,66 +576,96 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     Keine Pferde verfügbar
                   </p>
                 ) : (
-                  filteredHorses.map(horse => (
-                    <div
-                      key={horse.id}
-                      className={`w-full px-4 py-3 rounded-md transition-colors ${
-                        selectedHorse?.id === horse.id
-                          ? 'bg-indigo-50 dark:bg-indigo-900/50 border-2 border-indigo-500 dark:border-indigo-400'
-                          : 'border border-gray-300 dark:border-gray-600'
-                      } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
-                    >
-                      <div className="flex justify-between items-center">
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <span className="font-medium text-gray-900 dark:text-white">
-                              {horse.name}
-                            </span>
-                            {horse.booking && (
-                              <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
-                                (Gebucht von {horse.booking.userDisplayName})
+                  filteredHorses.map(horse => {
+                    const booking = horse.booking;
+                    let statusText = '';
+                    let actionButton = null;
+
+                    if (booking) {
+                      if (booking.status === 'pending-confirmation') {
+                        if (booking.confirmationDeadline && new Date() <= booking.confirmationDeadline) {
+                          statusText = `(Nachrückend, bitte bis ${booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} bestätigen)`;
+                          if (booking.userId === user?.uid) {
+                            actionButton = (
+                              <button
+                                onClick={() => handleConfirmPendingBooking(booking)}
+                                className="px-3 py-1 text-sm font-medium text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900 rounded"
+                              >
+                                Übernehmen
+                              </button>
+                            );
+                          } else {
+                            statusText = '(Nachrückend, Bestätigung erforderlich)';
+                          }
+                        } else {
+                          statusText = '(Frist abgelaufen)';
+                        }
+                      } else if (booking.status === 'pending' && isManager) {
+                        actionButton = (
+                          <button
+                            onClick={() => onConfirmBooking(booking)}
+                            className="mr-2 p-1.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
+                            title="Buchung bestätigen"
+                          >
+                            <CheckCircle className="h-4 w-4" />
+                          </button>
+                        );
+                      }
+
+                      if (booking.status === 'confirmed') {
+                        statusText = `(Gebucht von ${booking.userDisplayName})`;
+                      }
+                    }
+
+                    return (
+                      <div
+                        key={horse.id}
+                        className={`w-full px-4 py-3 rounded-md transition-colors ${
+                          selectedHorse?.id === horse.id
+                            ? 'bg-indigo-50 dark:bg-indigo-900/50 border-2 border-indigo-500 dark:border-indigo-400'
+                            : 'border border-gray-300 dark:border-gray-600'
+                        } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
+                      >
+                        <div className="flex justify-between items-center">
+                          <div className="flex-1">
+                            <div className="flex items-center justify-between">
+                              <span className="font-medium text-gray-900 dark:text-white">
+                                {horse.name}
                               </span>
-                            )}
-                          </div>
-                          <span className="text-sm text-gray-500 dark:text-gray-400">
-                            {horse.owner.email}
-                          </span>
-                        </div>
-                        <div className="ml-4 flex items-center">
-                          {!horse.booking && (
-                            <button
-                              onClick={() => setSelectedHorse(horse)}
-                              className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
-                            >
-                              Auswählen
-                            </button>
-                          )}
-                          {horse.booking && (
-                            <div className="flex items-center">
-                              {horse.booking.status === 'pending' && isManager && (
-                                <button
-                                  onClick={() => onConfirmBooking(horse.booking)}
-                                  className="mr-2 p-1.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
-                                  title="Buchung bestätigen"
-                                >
-                                  <CheckCircle className="h-4 w-4" />
-                                </button>
-                              )}
-                              {cancelPermissions[horse.id] && horse.booking && (
-                                <button
-                                  onClick={() => handleCancelBookingInternal(horse.booking!)}
-                                  className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
-                                  title="Buchung stornieren"
-                                >
-                                  <X className="h-4 w-4 text-red-600 dark:text-red-400" />
-                                </button>
+                              {statusText && (
+                                <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
+                                  {statusText}
+                                </span>
                               )}
                             </div>
-                          )}
+                            <span className="text-sm text-gray-500 dark:text-gray-400">
+                              {horse.owner.email}
+                            </span>
+                          </div>
+                          <div className="ml-4 flex items-center">
+                            {!horse.booking && (
+                              <button
+                                onClick={() => setSelectedHorse(horse)}
+                                className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
+                              >
+                                Auswählen
+                              </button>
+                            )}
+                            {horse.booking && horse.booking.status !== 'pending-confirmation' && cancelPermissions[horse.id] && (
+                              <button
+                                onClick={() => handleCancelBookingInternal(horse.booking!)}
+                                className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
+                                title="Buchung stornieren"
+                              >
+                                <X className="h-4 w-4 text-red-600 dark:text-red-400" />
+                              </button>
+                            )}
+                            {actionButton}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
