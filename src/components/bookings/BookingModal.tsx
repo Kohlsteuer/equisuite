@@ -1,7 +1,9 @@
 // src/components/BookingModal.tsx
 
 import React, { useState, useEffect } from 'react';
-import { collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc } from 'firebase/firestore';
+import { 
+  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc 
+} from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
@@ -12,11 +14,12 @@ interface Booking {
   horseId: string;
   userId: string;
   userDisplayName: string;
-  status: 'confirmed' | 'pending' | 'waitlist';
+  status: 'confirmed' | 'pending' | 'waitlist' | 'pending-confirmation';
   startTime: Date;
   endTime: Date;
   horseName?: string;
   createdAt?: Date;
+  confirmationDeadline?: Date;
 }
 
 interface Horse {
@@ -70,6 +73,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>([]);
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
+  const [pendingBooking, setPendingBooking] = useState<Booking | null>(null);
 
   useEffect(() => {
     const handleResize = () => {
@@ -98,7 +102,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [isOpen]);
 
-  // Pferde laden
+  // Lade Pferde
   useEffect(() => {
     const loadHorses = async () => {
       if (!user || !isOpen) return;
@@ -228,13 +232,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             ...data,
             startTime: wStart,
             endTime: wEnd,
-            createdAt: data.createdAt?.toDate() || new Date() // Sicherstellen, dass createdAt da ist
+            createdAt: data.createdAt?.toDate() || new Date()
           } as Booking;
         }
         return null;
       }).filter(entry => entry !== null) as Booking[];
 
-      // Sortiere nach createdAt, damit der erste Eintrag wirklich der zuerst Erstellte ist
+      // Sortiere nach createdAt
       slotWaitlist.sort((a, b) => (a.createdAt!.getTime() - b.createdAt!.getTime()));
 
       // Benutzername laden
@@ -269,9 +273,80 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
-  useEffect(() => {
-    loadWaitlistForSlot();
-  }, [selectedSlot, facility, isOpen]);
+  const loadPendingBooking = async () => {
+    if (!selectedSlot || !facility || !facility.id || !isOpen) {
+      setPendingBooking(null);
+      return;
+    }
+
+    try {
+      const bookingsRef = collection(db, 'bookings');
+      const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
+      const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
+
+      const q = query(
+        bookingsRef,
+        where('facilityId', '==', facility.id),
+        where('startTime', '>=', dayStart),
+        where('startTime', '<=', dayEnd)
+      );
+
+      const bookingsSnap = await getDocs(q);
+      let slotPendingBooking: Booking | null = null;
+
+      for (const docSnap of bookingsSnap.docs) {
+        const data = docSnap.data();
+        const bookingStart = data.startTime.toDate();
+        if (
+          isSameDay(bookingStart, selectedSlot.start) &&
+          bookingStart.getHours() === selectedSlot.start.getHours() &&
+          bookingStart.getMinutes() === selectedSlot.start.getMinutes() &&
+          data.status === 'pending-confirmation'
+        ) {
+          slotPendingBooking = {
+            id: docSnap.id,
+            ...data,
+            startTime: bookingStart,
+            endTime: data.endTime.toDate(),
+            confirmationDeadline: data.confirmationDeadline?.toDate()
+          } as Booking;
+          break;
+        }
+      }
+
+      // Prüfe Frist
+      if (slotPendingBooking && slotPendingBooking.confirmationDeadline) {
+        if (new Date() > slotPendingBooking.confirmationDeadline) {
+          // Frist abgelaufen
+          await deleteDoc(doc(db, 'bookings', slotPendingBooking.id));
+          slotPendingBooking = null;
+        }
+      }
+
+      // Falls wir den Pferdenamen laden wollen:
+      if (slotPendingBooking) {
+        const horseRef = doc(db, 'horses', slotPendingBooking.horseId);
+        const horseSnap = await getDoc(horseRef);
+        if (horseSnap.exists()) {
+          const horseData = horseSnap.data();
+          slotPendingBooking.horseName = horseData.name || slotPendingBooking.horseId;
+        }
+
+        // Benutzername laden
+        const userRef = doc(db, 'users', slotPendingBooking.userId);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          const userData = userSnap.data();
+          slotPendingBooking.userDisplayName = userData.name || userData.email || slotPendingBooking.userId;
+        }
+      }
+
+      setPendingBooking(slotPendingBooking);
+    } catch (err: any) {
+      console.error("Fehler beim Laden der pending-confirmation Buchung:", err);
+      setPendingBooking(null);
+    }
+  };
 
   const checkCapacity = async () => {
     if (!selectedSlot || !facility || !facility.id || !isOpen) return;
@@ -316,6 +391,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   useEffect(() => {
     checkCapacity();
+    loadWaitlistForSlot();
+    loadPendingBooking();
   }, [selectedSlot, facility, isOpen]);
 
   const handleSubmit = async () => {
@@ -334,9 +411,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if (!selectedHorse || !onJoinWaitlist) return;
     try {
       await onJoinWaitlist(selectedHorse.id);
-      // Modal offen lassen, Warteliste neu laden
+      // Modal offen lassen, neu laden
       await loadWaitlistForSlot();
       await checkCapacity();
+      await loadPendingBooking();
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden');
@@ -347,11 +425,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     try {
       await onCancelBooking(booking);
 
-      // Nach der Stornierung prüfen, ob ein Wartelistenplatz nachrücken kann
+      // Nach Stornierung Warteliste laden
       await loadWaitlistForSlot();
+
       if (localWaitlistEntries.length > 0) {
-        const nextInLine = localWaitlistEntries[0]; // Erster Eintrag, da sortiert
-        // Erstelle eine neue Buchung für nextInLine
+        const nextInLine = localWaitlistEntries[0]; 
+        // pending-confirmation Buchung erstellen
+        const now = new Date();
+        const noticeMinutes = facility.bookingSettings.minBookingNotice;
+        const confirmationDeadline = new Date(now.getTime() + noticeMinutes * 60 * 1000);
+
         const newBookingData = {
           facilityId: facility.id,
           horseId: nextInLine.horseId,
@@ -359,18 +442,24 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           startTime: Timestamp.fromDate(nextInLine.startTime),
           endTime: Timestamp.fromDate(nextInLine.endTime),
           createdAt: Timestamp.now(),
-          status: 'confirmed'
+          status: 'pending-confirmation',
+          confirmationDeadline: Timestamp.fromDate(confirmationDeadline)
         };
 
         const bookingRef = await addDoc(collection(db, 'bookings'), newBookingData);
-        console.log('Neuer bestätigter Buchungseintrag:', bookingRef.id);
+        console.log('Buchung als pending-confirmation erstellt:', bookingRef.id);
 
         // Wartelisten-Eintrag löschen
         await deleteDoc(doc(db, 'waitlist', nextInLine.id));
 
-        // Warteliste neu laden, um aktualisierte Einträge anzuzeigen
+        // Neu laden
         await loadWaitlistForSlot();
         await checkCapacity();
+        await loadPendingBooking();
+      } else {
+        // Keine Warteliste, einfach neu laden
+        await checkCapacity();
+        await loadPendingBooking();
       }
 
     } catch (error: any) {
@@ -389,7 +478,35 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
+  // Handle Übernehmen (Confirm pending-confirmation booking)
+  const handleConfirmPendingBooking = async () => {
+    if (!pendingBooking) return;
+    if (!pendingBooking.confirmationDeadline) {
+      setError('Keine Bestätigungsfrist definiert.');
+      return;
+    }
+
+    const now = new Date();
+    if (now > pendingBooking.confirmationDeadline) {
+      // Zu spät
+      setError('Die Frist zur Bestätigung ist abgelaufen.');
+      // Buchung löschen
+      await deleteDoc(doc(db, 'bookings', pendingBooking.id));
+      await loadPendingBooking();
+      await checkCapacity();
+      return;
+    }
+
+    // Bestätigen
+    await updateDoc(doc(db, 'bookings', pendingBooking.id), { status: 'confirmed' });
+    await loadPendingBooking();
+    await checkCapacity();
+    setError(null);
+  };
+
   if (!isOpen || !selectedSlot) return null;
+
+  const showPendingConfirmationButton = pendingBooking && pendingBooking.confirmationDeadline && new Date() <= pendingBooking.confirmationDeadline;
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
@@ -443,6 +560,33 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </span>
               </p>
             </div>
+
+            {/* Pending Confirmation Anzeige */}
+            {pendingBooking && pendingBooking.status === 'pending-confirmation' && (
+              <div className="p-4 bg-yellow-50 dark:bg-yellow-900/50 rounded-md">
+                <p className="text-sm text-yellow-800 dark:text-yellow-100">
+                  Für diesen Slot gibt es eine Buchung, die noch bestätigt werden muss:
+                </p>
+                <p className="text-sm text-yellow-700 dark:text-yellow-200 mt-1">
+                  Benutzer: {pendingBooking.userDisplayName}<br />
+                  Pferd: {pendingBooking.horseName}
+                </p>
+                {pendingBooking.confirmationDeadline && new Date() <= pendingBooking.confirmationDeadline ? (
+                  <div className="mt-2">
+                    <button
+                      onClick={handleConfirmPendingBooking}
+                      className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 dark:hover:bg-green-500 text-sm font-medium"
+                    >
+                      Übernehmen
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-sm text-red-600 dark:text-red-300 mt-2">
+                    Die Frist zur Bestätigung ist abgelaufen oder nicht gesetzt.
+                  </p>
+                )}
+              </div>
+            )}
 
             <div>
               <div className="relative">
