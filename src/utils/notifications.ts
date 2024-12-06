@@ -1,92 +1,101 @@
-// src/utils/notifications.ts
-import { addDoc, collection } from 'firebase/firestore';
+import { collection, addDoc, Timestamp, serverTimestamp, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import type { NotificationType } from '../types/notifications';
 
-export type NotificationPriority = 'urgent' | 'high' | 'medium' | 'low';
-
-export type NotificationType = 
-  | BookingNotification
-  | HorseNotification
-  | FacilityNotification
-  | SystemNotification
-  | WaitlistNotification; // Neuer Typ für Wartelisten-Einträge
-
-interface BaseNotification {
-  id?: string; // ID wird automatisch von Firestore generiert
-  createdAt: Date;
+interface CreateNotificationOptions {
   recipientId: string;
-  priority: NotificationPriority;
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  metadata: NotificationType;
 }
 
-export interface BookingNotification extends BaseNotification {
-  type: 'BOOKING_CREATED' | 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'BOOKING_REMINDER';
-  bookingId: string;
-  facilityName: string;
-  horseName: string;
-  startTime: Date;
-}
-
-export interface HorseNotification extends BaseNotification {
-  type: 'HORSE_CREATED' | 'HORSE_UPDATE' | 'HORSE_DELETED' | 'HORSE_CORIDER_REQUEST' | 'HORSE_CORIDER_UPDATE' | 'HORSE_VET_REMINDER' | 'HORSE_FARRIER_REMINDER';
-  horseId?: string;
-  horseName: string;
-  details?: {
-    requesterId?: string;
-    requesterName?: string;
-    appointmentDate?: Date;
-    status?: 'approved' | 'denied';
-  };
-}
-
-export interface FacilityNotification extends BaseNotification {
-  type: 'FACILITY_MAINTENANCE' | 'FACILITY_AVAILABLE' | 'FACILITY_BLOCKED';
-  facilityId: string;
-  facilityName: string;
-  details?: {
-    startDate?: Date;
-    endDate?: Date;
-    reason?: string;
-  };
-}
-
-export interface SystemNotification extends BaseNotification {
-  type: 'SYSTEM_ANNOUNCEMENT' | 'FEATURE_UPDATE' | 'MAINTENANCE_MODE';
-  title: string;
-  message: string;
-  action?: {
-    label: string;
-    url: string;
-  };
-}
-
-// Neuer Typ für Wartelisten-Einträge
-export interface WaitlistNotification extends BaseNotification {
-  type: 'WAITLIST_ENTRY';
-  facilityName: string;
-  horseName: string;
-  startTime: Date;
-}
-
-/**
- * Funktion zum Erstellen einer Benachrichtigung in Firestore
- * @param notification - Die Benachrichtigungsdaten, die gespeichert werden sollen
- */
-export const createNotification = async (notification: NotificationType): Promise<void> => {
+export async function createNotification({
+  recipientId,
+  priority,
+  metadata
+}: CreateNotificationOptions): Promise<void> {
   try {
-    if (!notification.recipientId) {
-      throw new Error('recipientId ist erforderlich, aber nicht definiert.');
-    }
-
-    console.log('Erstelle Benachrichtigung:', notification);
-
+    // Create notification in database
     await addDoc(collection(db, 'notifications'), {
-      ...notification,
-      createdAt: notification.createdAt || new Date(), // Sicherstellen, dass createdAt gesetzt ist
+      recipientId,
+      priority,
+      metadata,
+      createdAt: serverTimestamp(),
+      readAt: null
     });
 
-    console.log('Benachrichtigung erfolgreich erstellt.');
+    // Get user's FCM token for push notification
+    const userRef = collection(db, 'users');
+    const q = query(userRef, where('id', '==', recipientId));
+    const snapshot = await getDocs(q);
+    
+    if (!snapshot.empty) {
+      const userData = snapshot.docs[0].data();
+      const preferences = userData.notificationPreferences;
+      const fcmToken = userData.fcmToken;
+
+      // Check if notifications are enabled and user has FCM token
+      if (preferences?.enabled && fcmToken) {
+        let shouldNotify = false;
+
+        switch (metadata.type) {
+          // Booking notifications
+          case 'BOOKING_CREATED':
+          case 'BOOKING_CONFIRMED':
+          case 'BOOKING_CANCELLED':
+          case 'BOOKING_REMINDER':
+            shouldNotify = true;
+            break;
+
+          // Horse notifications
+          case 'HORSE_CORIDER_REQUEST':
+          case 'HORSE_CORIDER_UPDATE':
+          case 'HORSE_VET_REMINDER':
+          case 'HORSE_FARRIER_REMINDER':
+            shouldNotify = true;
+            break;
+
+          // Facility notifications
+          case 'FACILITY_MAINTENANCE':
+          case 'FACILITY_AVAILABLE':
+          case 'FACILITY_BLOCKED':
+            shouldNotify = true;
+            break;
+
+          // System notifications
+          case 'SYSTEM_ANNOUNCEMENT':
+          case 'FEATURE_UPDATE':
+          case 'MAINTENANCE_MODE':
+            shouldNotify = true;
+            break;
+        }
+
+        if (shouldNotify) {
+          // Send a simplified push notification
+          await fetch('https://fcm.googleapis.com/fcm/send', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `key=${process.env.FIREBASE_SERVER_KEY}`
+            },
+            body: JSON.stringify({
+              to: fcmToken,
+              notification: {
+                title: 'Neue Benachrichtigung',
+                body: 'Sie haben eine neue Benachrichtigung erhalten',
+                icon: '/icon-192x192.png',
+                badge: '/badge-96x96.png',
+                click_action: `${window.location.origin}/dashboard/notifications`
+              },
+              data: {
+                url: '/dashboard/notifications'
+              }
+            })
+          });
+        }
+      }
+    }
   } catch (error) {
-    console.error('Fehler beim Erstellen der Benachrichtigung:', error);
+    console.error('Error creating notification:', error);
     throw new Error('Fehler beim Erstellen der Benachrichtigung');
   }
-};
+}
