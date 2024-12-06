@@ -459,6 +459,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   };
 
   // Erst rendern, wenn facility und capacity geladen sind
+  console.log('facility', facility);
+console.log('facility?.bookingSettings', facility?.bookingSettings);
+console.log('facility?.bookingSettings?.capacity', facility?.bookingSettings?.capacity);
+
   if (!facility || !facility.bookingSettings || typeof facility.bookingSettings.capacity === 'undefined') {
     return <div>Lade Daten...</div>;
   }
