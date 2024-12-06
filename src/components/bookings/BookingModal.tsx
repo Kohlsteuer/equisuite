@@ -65,7 +65,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>([]);
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
@@ -107,7 +106,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       await loadSlotBookings();
       await loadWaitlistForSlot();
       await checkCapacity();
-      await computeCancelPermissions();
     } catch (err: any) {
       console.error("Fehler beim Laden der Daten:", err);
       setError(err.message || 'Daten konnten nicht geladen werden');
@@ -315,18 +313,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setIsSlotFull(overlappingBookings.length >= capacity);
   };
 
-  const computeCancelPermissions = async () => {
-    const permissions: { [key: string]: boolean } = {};
-    for (const horse of horses) {
-      if (horse.booking) {
-        permissions[horse.id] = await canCancelBooking(horse.booking);
-      } else {
-        permissions[horse.id] = false;
-      }
-    }
-    setCancelPermissions(permissions);
-  };
-
   const handleSubmit = async () => {
     if (!selectedHorse) return;
     try {
@@ -345,7 +331,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       await loadWaitlistForSlot();
       await loadSlotBookings();
       await checkCapacity();
-      await computeCancelPermissions();
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden');
@@ -385,9 +370,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         await loadWaitlistForSlot();
         await loadSlotBookings();
         await checkCapacity();
-        await computeCancelPermissions();
-      } else {
-        await computeCancelPermissions();
       }
 
     } catch (error: any) {
@@ -418,7 +400,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       await deleteDoc(doc(db, 'bookings', booking.id));
       await loadSlotBookings();
       await checkCapacity();
-      await computeCancelPermissions();
       return;
     }
 
@@ -426,7 +407,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     await updateDoc(doc(db, 'bookings', booking.id), { status: 'confirmed' });
     await loadSlotBookings();
     await checkCapacity();
-    await computeCancelPermissions();
     setError(null);
   };
 
@@ -525,7 +505,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     let cancelButton = null;
 
                     if (booking) {
-                      // Pending-Confirmation Logik
+                      // pending-confirmation
                       if (booking.status === 'pending-confirmation') {
                         if (booking.confirmationDeadline && new Date() <= booking.confirmationDeadline) {
                           statusText = `(Nachrückend, bitte bis ${booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} übernehmen)`;
@@ -558,18 +538,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         statusText = `(Gebucht von ${booking.userDisplayName})`;
                       }
 
-                      // Stornieren-Button immer anzeigen, wenn cancelPermissions[horse.id]
-                      if (cancelPermissions[horse.id]) {
-                        cancelButton = (
-                          <button
-                            onClick={() => handleCancelBookingInternal(booking)}
-                            className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
-                            title="Buchung stornieren"
-                          >
-                            <X className="h-4 w-4 text-red-600 dark:text-red-400" />
-                          </button>
-                        );
-                      }
+                      // X Button immer zeigen, wenn eine Buchung existiert
+                      cancelButton = (
+                        <button
+                          onClick={() => handleCancelBookingInternal(booking)}
+                          className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
+                          title="Buchung stornieren"
+                        >
+                          <X className="h-4 w-4 text-red-600 dark:text-red-400" />
+                        </button>
+                      );
                     }
 
                     return (
