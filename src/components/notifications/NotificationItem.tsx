@@ -1,3 +1,5 @@
+// src/components/NotificationItem.tsx
+
 import React from 'react';
 import { format } from 'date-fns';
 import { de } from 'date-fns/locale';
@@ -164,6 +166,15 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
           message: metadata.message
         };
 
+      // Neuer Benachrichtigungstyp für pending-confirmation Buchungen
+      case 'BOOKING_PENDING_CONFIRMATION':
+        const pendingBookingTime = formatDateTime(metadata.startTime);
+        return {
+          icon: Calendar, // Du kannst ein anderes Icon wählen, falls gewünscht
+          title: 'Buchung ausstehend',
+          message: `Ihre Buchung für "${metadata.horseName}" am ${pendingBookingTime.date} um ${pendingBookingTime.time} Uhr in "${metadata.facilityName}" wartet auf Ihre Bestätigung.`
+        };
+
       default:
         return {
           icon: Info,
@@ -178,11 +189,11 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
 
   const getPriorityStyles = (priority: string) => {
     switch (priority) {
-      case 'dringend':
+      case 'urgent':
         return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
-      case 'wichtig':
+      case 'high':
         return 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200';
-      case 'mittel':
+      case 'medium':
         return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
       default:
         return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
