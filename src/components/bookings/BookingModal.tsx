@@ -627,7 +627,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     let statusText = '';
                     let actionButton = null;
                     let cancelButton = null;
-                    let isSelectable = true; // Neue Variable zur Steuerung der Auswahlfähigkeit
 
                     if (booking) {
                       // pending-confirmation Logik
@@ -649,8 +648,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         } else {
                           statusText = '(Frist abgelaufen)';
                         }
-                        // **Deaktiviere die Auswahl für Pferde mit pending-confirmation**
-                        isSelectable = false;
                       } else if (booking.status === 'pending' && isManager) {
                         actionButton = (
                           <button
@@ -705,18 +702,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             </span>
                           </div>
                           <div className="ml-4 flex items-center space-x-2">
-                            {!horse.booking && isSelectable && (
+                            {!horse.booking && (
                               <button
                                 onClick={() => setSelectedHorse(horse)}
                                 className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
                               >
                                 Auswählen
                               </button>
-                            )}
-                            {!isSelectable && (
-                              <span className="px-3 py-1 text-sm font-medium text-gray-500 dark:text-gray-400">
-                                Nicht verfügbar
-                              </span>
                             )}
                             {actionButton}
                             {cancelButton}
