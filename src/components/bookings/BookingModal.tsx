@@ -6,7 +6,7 @@ import {
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
-import { isSameDay, startOfDay, endOfDay } from 'date-fns';
+import { isSameDay, startOfDay, endOfDay, subMinutes } from 'date-fns';
 
 interface Booking {
   id: string;
@@ -382,11 +382,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         const minBookingNotice = facility.bookingSettings.minBookingNotice; // in Minuten
 
         // Berechne die confirmationDeadline als slot.start - minBookingNotice
-        const confirmationDeadline = new Date(selectedSlot.start.getTime() - minBookingNotice * 60 * 1000);
+        const confirmationDeadline = subMinutes(selectedSlot.start, minBookingNotice);
         console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
         console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
 
-        // Prüfe, ob die Deadline noch nicht abgelaufen ist
         const now = new Date();
         if (now > confirmationDeadline) {
           setError('Die Frist zur Bestätigung ist bereits abgelaufen.');
