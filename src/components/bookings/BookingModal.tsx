@@ -38,7 +38,7 @@ interface BookingModalProps {
   onCancelWaitlistEntry?: (waitlistId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
   existingBookings?: Booking[];
-  waitlistEntries?: Booking[]; // Wartelisten-Einträge ergänzen
+  waitlistEntries?: Booking[];
   isManager: boolean;
   facility: any;
   canCancelBooking: (booking: Booking) => Promise<boolean>;
@@ -55,7 +55,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onCancelWaitlistEntry,
   selectedSlot,
   existingBookings = [],
-  waitlistEntries = [], // Standardwert
+  waitlistEntries = [],
   isManager,
   facility,
   canCancelBooking
@@ -73,7 +73,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Lokaler Zustand für die angezeigten Wartelisten-Einträge
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>(waitlistEntries);
 
-  // Aktualisiere localWaitlistEntries, wenn sich waitlistEntries-Prop ändert
   useEffect(() => {
     setLocalWaitlistEntries(waitlistEntries);
   }, [waitlistEntries]);
@@ -259,6 +258,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   if (!isOpen || !selectedSlot) return null;
+
+  // Änderung: bestätigte Buchungen zählen
+  const confirmedCount = existingBookings.filter((b) => b.status === 'confirmed').length;
 
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
@@ -450,7 +452,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               >
                 Abbrechen
               </button>
-              {existingBookings.length < facility.bookingSettings.capacity ? (
+              {confirmedCount < facility.bookingSettings.capacity ? (
                 <button
                   onClick={handleSubmit}
                   disabled={!selectedHorse}
