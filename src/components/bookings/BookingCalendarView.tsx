@@ -39,7 +39,7 @@ interface Booking {
   horseName: string;
   userDisplayName: string;
   horseOwnerId: string;
-  status: 'confirmed' | 'pending' | 'waiting'; // Aktualisiert für Wartelisten
+  status: 'confirmed' | 'pending' | 'waiting'; // Erweiterte Status
 }
 
 interface WaitlistEntry {
@@ -50,7 +50,7 @@ interface WaitlistEntry {
   startTime: Date;
   endTime: Date;
   createdAt: Date;
-  status: 'pending' | 'confirmed'; // Optional für zukünftige Erweiterungen
+  status: 'pending'; // Status für Warteliste
   userDisplayName: string;
 }
 
@@ -120,7 +120,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
                 horseName: horseData?.name || 'Unbekanntes Pferd',
                 userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer',
                 horseOwnerId: horseData?.owner?.id || '',
-                status: bookingData.status || 'pending' // Aktualisiert für Wartelisten
+                status: bookingData.status || 'pending'
               };
             })
         );
@@ -192,7 +192,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           startTime: data.startTime.toDate(),
           endTime: data.endTime.toDate(),
           createdAt: data.createdAt.toDate(),
-          status: data.status || 'pending',
           userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer'
         };
       }));
@@ -330,7 +329,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-  const handleJoinWaitlist = async (horseId: string) => {
+  const handleJoinWaitingList = async (horseId: string) => {
     if (!selectedTimeSlot || !facility || !user) {
       console.log('Fehlende Daten:', { selectedTimeSlot, facility, user });
       return;
@@ -453,35 +452,9 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         }
       });
 
-      // Nach der Stornierung sollten wir den nächsten in der Warteliste automatisch fördern
-      // Dies sollte idealerweise über eine Backend-Funktion (z.B. Cloud Function) erfolgen
-      // Hier ist eine einfache Frontend-Implementierung, die die nächste Wartelisten-Eintragung fördert
-
-      const nextWaitlistEntry = waitlistEntries
-        .filter(entry => entry.horseId === booking.horseId && entry.startTime.getTime() === booking.startTime.getTime())
-        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0];
-
-      if (nextWaitlistEntry) {
-        // Update den Wartelisten-Eintrag auf 'pending'
-        await updateDoc(doc(db, 'waitlist', nextWaitlistEntry.id), {
-          status: 'pending'
-        });
-
-        // Benachrichtige den Benutzer, dass seine Buchung bestätigt werden muss
-        await createNotification({
-          recipientId: nextWaitlistEntry.userId,
-          priority: 'high',
-          metadata: {
-            type: 'WAITLIST_PROMOTION',
-            facilityName: facility.name,
-            horseName: (await getDoc(doc(db, 'horses', nextWaitlistEntry.horseId))).data()?.name || 'Unbekanntes Pferd',
-            startTime: nextWaitlistEntry.startTime
-          }
-        });
-
-        setSuccess(`Ein Platz für ${nextWaitlistEntry.userDisplayName} wurde freigegeben und er muss die Buchung bestätigen.`);
-      }
-
+      // Nach der Stornierung sollte die Warteliste aktualisiert werden
+      // Hier könntest du eine Funktion aufrufen, die die Warteliste prüft und ggf. den ersten Wartelisten-Eintrag bestätigt
+      // Dies hängt jedoch von deiner Backend-Logik ab
     } catch (error: any) {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Die Buchung konnte nicht storniert werden.');
@@ -516,7 +489,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     try {
       await deleteDoc(doc(db, 'waitlist', entryId));
       console.log(`Wartelisten-Eintrag ${entryId} erfolgreich storniert.`);
-      setSuccess('Ihr Wartelisten-Eintrag wurde erfolgreich storniert.');
+      setSuccess('Wartelisten-Eintrag erfolgreich storniert.');
     } catch (error: any) {
       console.error('Fehler beim Stornieren des Wartelisten-Eintrags:', error);
       setError('Der Wartelisten-Eintrag konnte nicht storniert werden.');
@@ -608,16 +581,14 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           setSelectedTimeSlot(null);
           setSelectedSlotBookings([]);
           setSelectedSlotWaitlistEntries([]);
-          setError(null);
-          setSuccess(null);
         }}
         onBook={handleBooking}
-        onConfirmBooking={handleConfirmBooking}
-        onCancelBooking={handleCancelBooking}
-        onJoinWaitingList={handleJoinWaitlist} // Anpassung: korrekt benannt
-        onCancelWaitingList={handleCancelWaitlistEntry} // Hinzugefügt
         selectedSlot={selectedTimeSlot}
-        existingBookings={selectedSlotBookings}
+        existingBookings={[...selectedSlotBookings, ...selectedSlotWaitlistEntries]} // Kombiniere Buchungen und Wartelisten
+        onCancelBooking={handleCancelBooking}
+        onConfirmBooking={handleConfirmBooking}
+        onJoinWaitingList={handleJoinWaitingList} // Korrigierter Prop-Name
+        onCancelWaitingList={handleCancelWaitlistEntry} // Neue Prop
         isManager={isManager}
         facility={facility}
         canCancelBooking={canCancelBooking}
