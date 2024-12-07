@@ -1,4 +1,5 @@
 // src/components/BookingCalendarView.tsx
+
 import React, { useState, useEffect } from 'react';
 import {
   collection,
@@ -192,11 +193,20 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           startTime: data.startTime.toDate(),
           endTime: data.endTime.toDate(),
           createdAt: data.createdAt.toDate(),
+          status: data.status,
           userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer'
         };
       }));
       setWaitlistEntries(entries);
       console.log("Waitlist entries gesetzt:", entries);
+
+      if (selectedTimeSlot) {
+        const slotWaitlist = entries.filter(entry => {
+          return entry.startTime.getTime() === selectedTimeSlot.start.getTime();
+        });
+        setSelectedSlotWaitlistEntries(slotWaitlist);
+        console.log("selectedSlotWaitlistEntries aktualisiert:", slotWaitlist);
+      }
     });
 
     return () => unsubscribe();
@@ -557,6 +567,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onDateChange={setSelectedDate}
             facility={facility}
             existingBookings={bookings}
+            waitlistEntries={waitlistEntries} // **Hinzugefügt**
             onTimeSlotSelect={handleTimeSlotSelect}
             selectedTimeSlot={selectedTimeSlot}
             view={view}
@@ -580,7 +591,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         onBook={handleBooking}
         selectedSlot={selectedTimeSlot}
         existingBookings={selectedSlotBookings}
-        waitlistEntries={selectedSlotWaitlistEntries} // Hinzugefügt
+        waitlistEntries={selectedSlotWaitlistEntries} // **Hinzufügen falls noch nicht vorhanden**
         onCancelBooking={handleCancelBooking}
         onConfirmBooking={handleConfirmBooking}
         onJoinWaitlist={handleJoinWaitlist}
@@ -590,8 +601,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       />
 
       <ErrorModal
-        isOpen={!!error}
-        onClose={() => setError(null)}
+        isOpen={!!error || !!success}
+        onClose={() => {
+          setError(null);
+          setSuccess(null);
+        }}
         title={error ? 'Fehler' : 'Erfolg'}
         message={error || success || 'Ein unerwarteter Fehler ist aufgetreten.'}
       />
