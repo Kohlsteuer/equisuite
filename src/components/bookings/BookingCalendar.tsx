@@ -1,3 +1,5 @@
+// src/components/BookingCalendar.tsx
+
 import React, { useState } from 'react';
 import {
   addDays,
@@ -26,6 +28,31 @@ interface BlockedTime {
   recurrenceEnd?: Date | { toDate: () => Date };
 }
 
+interface Booking {
+  id: string;
+  horseId: string;
+  userId: string;
+  userDisplayName: string;
+  status: 'confirmed' | 'pending' | 'waitlist' | 'pending-confirmation';
+  startTime: Date;
+  endTime: Date;
+  horseName?: string;
+  createdAt?: Date;
+  confirmationDeadline?: Date;
+}
+
+interface WaitlistEntry {
+  id: string;
+  facilityId: string;
+  horseId: string;
+  userId: string;
+  startTime: Date;
+  endTime: Date;
+  createdAt: Date;
+  status: string;
+  userDisplayName: string;
+}
+
 interface BookingCalendarProps {
   selectedDate: Date;
   onDateChange: (date: Date) => void;
@@ -36,17 +63,19 @@ interface BookingCalendarProps {
       defaultDuration: number;
       minBookingNotice: number;
       maxAdvanceBooking: number;
+      autoConfirm?: boolean; // Falls verwendet
     };
     blockedTimes?: BlockedTime[];
   };
-  existingBookings: any[];
+  existingBookings: Booking[];
+  waitlistEntries: WaitlistEntry[]; // **Hinzugefügt**
   onTimeSlotSelect: (slot: { start: Date; end: Date } | null) => void;
   selectedTimeSlot: { start: Date; end: Date } | null;
   view: 'day' | 'week';
-  onCancelBooking: (booking: any) => void;
-  onConfirmBooking: (booking: any) => Promise<void>;
+  onCancelBooking: (booking: Booking) => void;
+  onConfirmBooking: (booking: Booking) => Promise<void>;
   isManager: boolean;
-  canCancelBooking: (booking: any) => boolean;
+  canCancelBooking: (booking: Booking) => boolean;
 }
 
 export const BookingCalendar: React.FC<BookingCalendarProps> = ({
@@ -54,6 +83,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   onDateChange,
   facility,
   existingBookings,
+  waitlistEntries, // **Hinzugefügt**
   onTimeSlotSelect,
   selectedTimeSlot,
   view,
@@ -223,11 +253,29 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     });
   };
 
+  const getWaitlistEntriesForSlot = (date: Date, hour: number, minute: number = 0) => {
+    const slotStart = setMinutes(setHours(date, hour), minute);
+    return waitlistEntries.filter((entry) => {
+      const entryStart = entry.startTime instanceof Date ? entry.startTime : entry.startTime.toDate();
+      return (
+        isSameDay(entryStart, slotStart) &&
+        entryStart.getHours() === hour &&
+        entryStart.getMinutes() === minute
+      );
+    });
+  };
+
+  const hasWaitlist = (date: Date, hour: number, minute: number = 0) => {
+    const entries = getWaitlistEntriesForSlot(date, hour, minute);
+    return entries.length > 0;
+  };
+
   const getSlotBackgroundColor = (date: Date, hour: number, minute: number = 0) => {
     const isWithinHours = isSlotWithinOpeningHours(date, hour, minute);
     const isBlocked = getBlockedTime(date, hour, minute);
     const canBook = isSlotBookable(setMinutes(setHours(date, hour), minute));
     const bookings = getBookingsForSlot(date, hour, minute);
+    const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
 
     if (!isWithinHours) {
       return 'bg-gray-100 dark:bg-gray-700';
@@ -241,18 +289,57 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       return 'bg-gray-100 dark:bg-gray-700';
     }
 
-    if (bookings.length === 0) {
-      return 'bg-green-100 hover:bg-green-200 dark:bg-green-900 dark:hover:bg-green-800';
-    }
-
     if (bookings.length >= facility.capacity) {
       return 'bg-red-100 hover:bg-red-200 dark:bg-red-900 dark:hover:bg-red-800';
+    }
+
+    if (waitlists.length > 0) {
+      return 'bg-yellow-200 hover:bg-yellow-300 dark:bg-yellow-800 dark:hover:bg-yellow-700';
+    }
+
+    if (bookings.length === 0) {
+      return 'bg-green-100 hover:bg-green-200 dark:bg-green-900 dark:hover:bg-green-800';
     }
 
     return 'bg-yellow-100 hover:bg-yellow-200 dark:bg-yellow-900 dark:hover:bg-yellow-800';
   };
 
-  const renderBookingStatus = (booking: any) => {
+  const getSlotStatus = (date: Date, hour: number, minute: number = 0) => {
+    if (!isSlotWithinOpeningHours(date, hour, minute)) return 'Geschlossen';
+    
+    const blockedTime = getBlockedTime(date, hour, minute);
+    if (blockedTime) return `Gesperrt (${blockedTime.reason})`;
+    
+    const canBook = isSlotBookable(setMinutes(setHours(date, hour), minute));
+    if (!canBook) return getBookingRestrictionMessage(setMinutes(setHours(date, hour), minute));
+
+    const bookings = getBookingsForSlot(date, hour, minute);
+    const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
+
+    if (bookings.length >= facility.capacity) {
+      return `${bookings.length}/${facility.capacity} belegt`;
+    }
+
+    if (waitlists.length > 0) {
+      return `${waitlists.length} Wartelisten-Eintrag(e)`;
+    }
+
+    return 'Verfügbar';
+  };
+
+  const renderWaitlistIndicator = (date: Date, hour: number, minute: number = 0) => {
+    const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
+    if (waitlists.length > 0) {
+      return (
+        <span className="absolute top-1 right-1 text-yellow-600 dark:text-yellow-400">
+          <Clock className="h-4 w-4" />
+        </span>
+      );
+    }
+    return null;
+  };
+
+  const renderBookingStatus = (booking: Booking) => {
     if (booking.status === 'pending') {
       return (
         <div className="flex items-center">
@@ -275,15 +362,33 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         </div>
       );
     }
+    if (booking.status === 'pending-confirmation') {
+      return (
+        <div className="flex items-center">
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+            <Clock className="h-3 w-3 mr-1" />
+            Bestätigung ausstehend
+          </span>
+        </div>
+      );
+    }
+    if (booking.status === 'confirmed') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+          Bestätigt
+        </span>
+      );
+    }
+    if (booking.status === 'waitlist') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
+          Warteliste
+        </span>
+      );
+    }
     return null;
   };
 
-  const onBlockedTimeSelect = (blockedTime: BlockedTime) => {
-    setSelectedBlockedTime(blockedTime);
-    setBlockedTimeModalOpen(true);
-  };
-
-  // Funktion zum Rendern eines einzelnen Zeit-Slots
   const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
@@ -307,21 +412,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       transition-colors duration-200
     `;
 
-    const getSlotStatus = () => {
-      if (!isWithinHours) return 'Geschlossen';
-      if (blockedTime) return 'Gesperrt';
-      if (!canBook) return bookingRestrictionMessage;
-      if (bookings.length >= facility.capacity) return `${bookings.length}/${facility.capacity} belegt`;
-      return 'Verfügbar';
-    };
-
     const handleSlotClick = () => {
       if (blockedTime) {
         onBlockedTimeSelect(blockedTime);
         return;
       }
 
-      // Immer Slot-Auswahl zulassen, z.B. zum Anzeigen/Verwalten von Buchungen
+      // Slot-Auswahl zulassen, z.B. zum Anzeigen/Verwalten von Buchungen
       onTimeSlotSelect({
         start: slotStart,
         end: slotEnd,
@@ -337,15 +434,16 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         {view === 'week' ? (
           <div className="absolute inset-0 flex items-center justify-center p-1">
             <div className="text-center text-sm">
-              {getSlotStatus()}
+              {getSlotStatus(date, hour, minute)}
             </div>
+            {renderWaitlistIndicator(date, hour, minute)} {/* **Hinzufügen** */}
           </div>
         ) : (
           <div className="h-full flex flex-col">
             {bookings.length > 0 ? (
               <div className="flex-1 flex flex-col p-2">
                 <div className="text-center mb-2">
-                  {getSlotStatus()}
+                  {getSlotStatus(date, hour, minute)}
                 </div>
                 <div className="space-y-1 flex-1">
                   {bookings.map((booking) => (
@@ -371,6 +469,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                             onCancelBooking(booking);
                           }}
                           className="ml-2 p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+                          title="Buchung stornieren"
                         >
                           <X className="h-4 w-4 text-gray-600 dark:text-gray-400" />
                         </button>
@@ -381,7 +480,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
               </div>
             ) : (
               <div className="absolute inset-0 flex items-center justify-center">
-                {getSlotStatus()}
+                {getSlotStatus(date, hour, minute)}
+                {renderWaitlistIndicator(date, hour, minute)} {/* **Hinzufügen** */}
               </div>
             )}
           </div>
@@ -389,6 +489,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       </div>
     );
   };
+
+  // Funktion zum Rendern eines einzelnen Zeit-Slots
+  // ... (bereits oben implementiert)
 
   // Funktion zum Rendern der Tagesansicht mit Datumsauswahl
   const renderDayView = () => {
@@ -526,7 +629,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             <ChevronRight className="h-6 w-6" />
           </button>
         </div>
-        {/* Behalte nur eine DatePicker-Instanz im Hauptkopfbereich */}
+        {/* DatePicker */}
         <div className="flex-1 flex justify-center">
           <DatePicker
             selected={selectedDate}
@@ -535,8 +638,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             locale={de}
             className="w-full sm:w-auto p-2 border rounded-md dark:bg-gray-700 dark:text-white"
             placeholderText="Datum auswählen"
-            // Optional: Stelle sicher, dass der DatePicker nicht die Position ändert
-            // indem du ihn in einem festen Container platzierst
           />
         </div>
       </div>
