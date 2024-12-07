@@ -1,4 +1,5 @@
 // src/components/BookingModal.tsx
+
 import React, { useState, useEffect } from 'react';
 import { 
   collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit 
@@ -44,6 +45,8 @@ interface BookingModalProps {
   isManager: boolean;
   facility: any;
   canCancelBooking: (booking: Booking) => Promise<boolean>;
+  existingBookings: Booking[]; // Bereits vorhanden
+  waitlistEntries: Booking[]; // **Hinzugefügt**
 }
 
 export const BookingModal: React.FC<BookingModalProps> = ({
@@ -56,7 +59,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   selectedSlot,
   isManager,
   facility,
-  canCancelBooking
+  canCancelBooking,
+  existingBookings,
+  waitlistEntries, // **Hinzugefügt**
 }) => {
   const { user } = useAuth();
   const [horses, setHorses] = useState<Horse[]>([]);
@@ -407,7 +412,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         const q = query(
           waitlistRef,
           where('facilityId', '==', facility.id),
-          where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+          where('startTime', '==', Timestamp.fromDate(selectedSlot!.start)),
           limit(1)
         );
 
@@ -423,8 +428,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           facilityId: facility.id,
           horseId: selectedHorse.id,
           userId: user?.uid || 'unknown',
-          startTime: Timestamp.fromDate(selectedSlot.start),
-          endTime: Timestamp.fromDate(selectedSlot.end),
+          startTime: Timestamp.fromDate(selectedSlot!.start),
+          endTime: Timestamp.fromDate(selectedSlot!.end),
           createdAt: Timestamp.now()
         };
 
@@ -456,7 +461,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         const minBookingNotice = facility.bookingSettings.minBookingNotice; // in Minuten
 
         // Berechne die confirmationDeadline als slot.start - minBookingNotice
-        const confirmationDeadline = subMinutes(selectedSlot.start, minBookingNotice);
+        const confirmationDeadline = subMinutes(selectedSlot!.start, minBookingNotice);
         console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
         console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
 
