@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit 
+  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit, orderBy 
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -236,7 +236,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       booking: slotBookings.find(b => b.horseId === horse.id) || null
     })));
 
-    // Check waitlist entries
+    // Check if there are any waitlist entries
     const existingWaitlistEntries = await getWaitlistEntriesCount();
     setHasWaitlistEntry(existingWaitlistEntries >= 1);
   }, [selectedSlot, facility]);
@@ -249,17 +249,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     const qWaitlist = query(
       waitlistRef,
       where('facilityId', '==', facility.id),
-      where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
-      limit(1)
+      where('startTime', '==', Timestamp.fromDate(selectedSlot.start))
     );
 
     const waitlistSnap = await getDocs(qWaitlist);
     return waitlistSnap.size;
   }, [selectedSlot, facility]);
 
-  // Load the waitlist for the selected slot (nur eigene Einträge)
+  // Load the waitlist for the selected slot (alle Einträge)
   const loadWaitlistForSlot = useCallback(async () => {
-    if (!selectedSlot || !facility?.id || !isOpen || !user?.uid) {
+    if (!selectedSlot || !facility?.id || !isOpen) {
       setLocalWaitlistEntries([]);
       setHasWaitlistEntry(false);
       return;
@@ -270,7 +269,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       waitlistRef,
       where('facilityId', '==', facility.id),
       where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
-      where('userId', '==', user.uid) // Nur eigene Einträge laden
+      orderBy('createdAt', 'asc') // Order by creation time
     );
 
     const waitlistSnap = await getDocs(qWaitlist);
@@ -298,10 +297,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return null;
     }).filter(entry => entry !== null) as Booking[];
 
-    // Sortieren der Warteliste nach Erstellungszeit
+    // Sort waitlist by creation time
     slotWaitlist.sort((a, b) => (a.createdAt!.getTime() - b.createdAt!.getTime()));
 
-    // Benutzer- und Pferdenamen parallel abrufen
+    // Fetch user and horse names in parallel
     const enhancedWaitlist = await Promise.all(slotWaitlist.map(async (entry) => {
       const [userDoc, horseDoc] = await Promise.all([
         getDoc(doc(db, 'users', entry.userId)),
@@ -322,7 +321,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }));
 
     setLocalWaitlistEntries(enhancedWaitlist);
-    setHasWaitlistEntry(enhancedWaitlist.length >= 1);
+
+    // Check if the current user has a waitlist entry
+    const userWaitlist = enhancedWaitlist.filter(entry => entry.userId === user?.uid);
+    setHasWaitlistEntry(userWaitlist.length > 0);
   }, [selectedSlot, facility, isOpen, user]);
 
   // Check the capacity of the slot
@@ -391,7 +393,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleJoinWaitlist = async () => {
     if (!selectedHorse) return;
 
-    // Check if a waitlist entry already exists for the current user
+    // Check if the user already has a waitlist entry
     if (hasWaitlistEntry) {
       setError('Es existiert bereits ein Wartelistenplatz für diesen Slot.');
       return;
@@ -529,7 +531,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     try {
       await deleteDoc(doc(db, 'waitlist', waitlistId));
       setLocalWaitlistEntries(prev => prev.filter(entry => entry.id !== waitlistId));
-      setHasWaitlistEntry(false);
+      setHasWaitlistEntry(prev => {
+        // Check if there are still any entries by the user
+        return localWaitlistEntries.some(entry => entry.id !== waitlistId && entry.userId === user?.uid);
+      });
     } catch (error: any) {
       console.error('Error canceling waitlist entry:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht storniert werden');
@@ -781,13 +786,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             Zeit: {entry.startTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr
                           </span>
                         </div>
-                        <button
-                          onClick={() => handleCancelWaitlistEntryInternal(entry.id)}
-                          className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
-                          title="Wartelistenplatz stornieren"
-                        >
-                          Stornieren
-                        </button>
+                        {entry.userId === user?.uid && (
+                          <button
+                            onClick={() => handleCancelWaitlistEntryInternal(entry.id)}
+                            className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
+                            title="Wartelistenplatz stornieren"
+                          >
+                            Stornieren
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
