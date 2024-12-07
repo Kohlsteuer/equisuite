@@ -286,7 +286,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           id: docSnap.id,
           horseId: data.horseId,
           userId: data.userId,
-          userDisplayName: data.userId, // Platzhalter, wird später aktualisiert
+          userDisplayName: data.userId, // Placeholder, will be updated
           status: 'waitlist',
           startTime: wStart,
           endTime: wEnd,
@@ -530,11 +530,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleCancelWaitlistEntryInternal = async (waitlistId: string) => {
     try {
       await deleteDoc(doc(db, 'waitlist', waitlistId));
-      setLocalWaitlistEntries(prev => prev.filter(entry => entry.id !== waitlistId));
-      setHasWaitlistEntry(prev => {
-        // Check if there are still any entries by the user
-        return localWaitlistEntries.some(entry => entry.id !== waitlistId && entry.userId === user?.uid);
-      });
+      // Reload waitlist to ensure state consistency
+      await loadWaitlistForSlot();
     } catch (error: any) {
       console.error('Error canceling waitlist entry:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht storniert werden');
@@ -695,7 +692,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           statusText = '(Frist abgelaufen)';
                         }
                       } else if (booking.status === 'pending') {
-                        // Removed isManager check to allow all roles to see pending actions if needed
                         actionButton = (
                           <button
                             onClick={() => onConfirmBooking(booking)}
