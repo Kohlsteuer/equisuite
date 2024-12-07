@@ -43,7 +43,7 @@ interface BookingModalProps {
   onCancelBooking: (booking: Booking) => Promise<void>;
   onJoinWaitlist?: (horseId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
-  isManager: boolean;
+  roles: string[]; // Aktualisiert: Benutzerrollen
   facility: {
     id: string;
     name: string;
@@ -63,11 +63,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onCancelBooking,
   onJoinWaitlist,
   selectedSlot,
-  isManager,
+  roles, // Aktualisiert: Benutzerrollen
   facility,
   canCancelBooking
 }) => {
-  const { user } = useAuth();
+  const { user, roles: userRoles } = useAuth();
   const [horses, setHorses] = useState<Horse[]>([]);
   const [filteredHorses, setFilteredHorses] = useState<Horse[]>([]);
   const [selectedHorse, setSelectedHorse] = useState<Horse | null>(null);
@@ -79,6 +79,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [hasWaitlistEntry, setHasWaitlistEntry] = useState<boolean>(false); // Neue State-Variable
+
+  // Hilfsfunktion zur Überprüfung von Rollen
+  const hasRole = (role: string) => roles.includes(role);
+
+  // Beispiel: Berechtigungen überprüfen
+  const isAuthorized = hasRole('manager') || hasRole('rider') || hasRole('co-rider');
 
   // Überwache die Fenstergröße für responsive Design
   useEffect(() => {
@@ -520,6 +526,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Handle für das Stornieren eines Wartelisten-Eintrags
   const handleCancelWaitlistEntryInternal = async (waitlistId: string) => {
     try {
+      // Optional: Überprüfen, ob der Benutzer berechtigt ist, den Eintrag zu stornieren
+      const entry = localWaitlistEntries.find(e => e.id === waitlistId);
+      if (entry && entry.userId !== user?.uid && !hasRole('manager')) {
+        setError('Du bist nicht berechtigt, diesen Wartelistenplatz zu stornieren.');
+        return;
+      }
+
       await deleteDoc(doc(db, 'waitlist', waitlistId));
       setLocalWaitlistEntries(prev => prev.filter(entry => entry.id !== waitlistId));
       setHasWaitlistEntry(false); // Aktualisiere den Status
@@ -669,7 +682,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         } else {
                           statusText = '(Frist abgelaufen)';
                         }
-                      } else if (booking.status === 'pending' && isManager) {
+                      } else if (booking.status === 'pending' && isAuthorized) { // Angepasst: isAuthorized statt isManager
                         actionButton = (
                           <button
                             onClick={() => onConfirmBooking(booking)}
@@ -685,16 +698,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         statusText = `(Gebucht von ${booking.userDisplayName})`;
                       }
 
-                      // X Button immer zeigen, wenn eine Buchung existiert
-                      cancelButton = (
-                        <button
-                          onClick={() => handleCancelBookingInternal(booking)}
-                          className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
-                          title="Buchung stornieren"
-                        >
-                          <X className="h-4 w-4 text-red-600 dark:text-red-400" />
-                        </button>
-                      );
+                      // X Button immer zeigen, wenn eine Buchung existiert und der Benutzer berechtigt ist
+                      if (booking.userId === user?.uid || hasRole('manager')) { // Angepasst: Berechtigungsprüfung
+                        cancelButton = (
+                          <button
+                            onClick={() => handleCancelBookingInternal(booking)}
+                            className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
+                            title="Buchung stornieren"
+                          >
+                            <X className="h-4 w-4 text-red-600 dark:text-red-400" />
+                          </button>
+                        );
+                      }
                     }
 
                     return (
@@ -757,13 +772,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             Zeit: {entry.startTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr
                           </span>
                         </div>
-                        <button
-                          onClick={() => handleCancelWaitlistEntryInternal(entry.id)}
-                          className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
-                          title="Wartelistenplatz stornieren"
-                        >
-                          Stornieren
-                        </button>
+                        {(entry.userId === user?.uid || hasRole('manager')) && ( // Angepasst: Berechtigungsprüfung
+                          <button
+                            onClick={() => handleCancelWaitlistEntryInternal(entry.id)}
+                            className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
+                            title="Wartelistenplatz stornieren"
+                          >
+                            Stornieren
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -792,9 +809,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               {isSlotFull ? (
                 <button
                   onClick={handleJoinWaitlist}
-                  disabled={!selectedHorse || hasWaitlistEntry || (selectedHorse?.booking?.status === 'pending-confirmation')}
+                  disabled={
+                    !selectedHorse || 
+                    hasWaitlistEntry || 
+                    (selectedHorse?.booking?.status === 'pending-confirmation') ||
+                    !isAuthorized
+                  }
                   className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                    ${selectedHorse && !hasWaitlistEntry && (selectedHorse?.booking?.status !== 'pending-confirmation')
+                    ${selectedHorse && !hasWaitlistEntry && (selectedHorse?.booking?.status !== 'pending-confirmation') && isAuthorized
                       ? 'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-500 dark:hover:bg-yellow-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
                     }`}
