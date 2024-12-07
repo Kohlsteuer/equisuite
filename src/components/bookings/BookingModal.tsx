@@ -465,8 +465,8 @@ continue;
 
         // Berechne die confirmationDeadline als slot.start - minBookingNotice
         const confirmationDeadline = subMinutes(selectedSlot.start, minBookingNotice);
-        console.log(MinBookingNotice: ${minBookingNotice} Minuten);
-        console.log(ConfirmationDeadline: ${confirmationDeadline});
+console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
+console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
 
         const now = new Date();
         if (now > confirmationDeadline) {
