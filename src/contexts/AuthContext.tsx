@@ -1,21 +1,6 @@
-// src/contexts/AuthContext.tsx
-
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { 
-  User, 
-  onAuthStateChanged, 
-  signInWithEmailAndPassword, 
-  setPersistence, 
-  browserLocalPersistence, 
-  browserSessionPersistence, 
-  sendEmailVerification 
-} from 'firebase/auth';
-import { 
-  doc, 
-  getDoc, 
-  updateDoc, 
-  serverTimestamp 
-} from 'firebase/firestore';
+import { User, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence, sendEmailVerification } from 'firebase/auth';
+import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, initializeCollections, initializeNotifications } from '../lib/firebase';
 
 interface AuthContextType {
@@ -27,7 +12,6 @@ interface AuthContextType {
   declineTerms: () => Promise<void>;
   signOut: () => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
-  roles: string[]; // Hinzugefügt
 }
 
 const AuthContext = createContext<AuthContextType>({ 
@@ -38,8 +22,7 @@ const AuthContext = createContext<AuthContextType>({
   acceptTerms: async () => {},
   declineTerms: async () => {},
   signOut: async () => {},
-  resendVerificationEmail: async () => {},
-  roles: [] // Initialisierung
+  resendVerificationEmail: async () => {}
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -47,7 +30,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [needsTermsAcceptance, setNeedsTermsAcceptance] = useState(false);
-  const [roles, setRoles] = useState<string[]>([]); // State für Rollen
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -55,7 +37,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(true);
         if (!currentUser) {
           setUser(null);
-          setRoles([]);
           setNeedsTermsAcceptance(false);
           setLoading(false);
           return;
@@ -77,7 +58,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!userData) {
           await auth.signOut();
           setUser(null);
-          setRoles([]);
           setLoading(false);
           return;
         }
@@ -95,7 +75,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.log('Manager account not approved');
             await auth.signOut();
             setUser(null);
-            setRoles([]);
             setLoading(false);
             return;
           }
@@ -106,7 +85,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!settings?.autoApproveUsers) {
             await auth.signOut();
             setUser(null);
-            setRoles([]);
             setLoading(false);
             return;
           } else {
@@ -121,13 +99,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Check terms acceptance
         if (userData.approved && !userData.termsAccepted) {
           setNeedsTermsAcceptance(true);
-        }
-
-        // Laden der Rollen
-        if (Array.isArray(userData.roles)) {
-          setRoles(userData.roles);
-        } else {
-          setRoles([]);
         }
 
         // Initialize features for approved managers
@@ -148,7 +119,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           await auth.signOut();
         }
         setUser(null);
-        setRoles([]);
         setLoading(false);
       }
     });
@@ -199,13 +169,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         lastActiveAt: serverTimestamp()
       });
 
-      // Laden der Rollen
-      if (Array.isArray(userData.roles)) {
-        setRoles(userData.roles);
-      } else {
-        setRoles([]);
-      }
-
       if (!userData.termsAccepted) {
         setNeedsTermsAcceptance(true);
       }
@@ -237,7 +200,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       
       await auth.signOut();
       setUser(null);
-      setRoles([]);
       setNeedsTermsAcceptance(false);
     } catch (error) {
       console.error('Error signing out:', error);
@@ -285,12 +247,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user, 
       loading, 
       signIn,
+      error,
       needsTermsAcceptance,
       acceptTerms,
       declineTerms,
       signOut: handleSignOut,
-      resendVerificationEmail,
-      roles // Bereitstellung der Rollen
+      resendVerificationEmail
     }}>
       {!loading && children}
     </AuthContext.Provider>
