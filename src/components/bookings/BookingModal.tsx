@@ -574,11 +574,11 @@ console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
       <div
-        className={
-          min-h-full
-          ${isMobile ? 'h-full' : 'py-6'}
-          flex items-center justify-center
-        }
+        className={`
+  min-h-full
+  ${isMobile ? 'h-full' : 'py-6'}
+  flex items-center justify-center
+`}
       >
         <div
           className={
