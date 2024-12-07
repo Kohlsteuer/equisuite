@@ -1,7 +1,3 @@
-Gemeinsam nutzen
-
-
-Du:
 // src/components/BookingModal.tsx
 
 import React, { useState, useEffect } from 'react';
