@@ -30,7 +30,7 @@ service cloud.firestore {
 
     function hasHorseAccess(horseId) {
       let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
-      let isOwner = horseData.owner.id == request.auth.uid;
+      let isOwner = horseData.owner.id == request.auth.uid; // Anpassung ggf. zu horseData.ownerId
       let isApprovedCoRider = horseData.coRiders != null && 
                              horseData.coRiders[request.auth.uid] != null && 
                              horseData.coRiders[request.auth.uid].status == 'approved';
@@ -61,11 +61,13 @@ service cloud.firestore {
 
     // Waitlist Collection Rules
     match /waitlist/{waitlistId} {
-      // Allow users to read waitlist entries they created
+      // Allow managers to read all waitlist entries
+      allow read: if isAuthenticated() && isManager();
+      
+      // Allow users to read waitlist entries they created or have access to the horse
       allow read: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || 
-        hasHorseAccess(resource.data.horseId) ||
-        isManager()
+        hasHorseAccess(resource.data.horseId)
       );
       
       // Allow creating waitlist entries if user has access to the horse
@@ -88,7 +90,6 @@ service cloud.firestore {
         isManager()
       );
     }
-
 
     match /settings/features {
       allow read: if true;  // Alle dürfen Features lesen
@@ -135,14 +136,14 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create: if isApproved();
       allow update: if isAuthenticated() && (
-        resource.data.owner.id == request.auth.uid ||
+        resource.data.owner.id == request.auth.uid || // Anpassung ggf. zu resource.data.ownerId
         isManager() ||
         (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coRiders']) &&
           (!('coRiders' in resource.data) ||
             !resource.data.coRiders.keys().hasAll([request.auth.uid]) ||
             (
-              resource.data.owner.id == request.auth.uid ||
+              resource.data.owner.id == request.auth.uid || // Anpassung ggf. zu resource.data.ownerId
               isManager()
             )
           )
