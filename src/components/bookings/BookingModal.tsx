@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { 
-  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit, or, in as firestoreIn 
+  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit 
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -52,6 +52,7 @@ interface BookingModalProps {
       minBookingNotice: number; // in Minuten
       defaultDuration: number; // in Minuten
     };
+    capacity: number;
   };
   canCancelBooking: (booking: Booking) => Promise<boolean>;
 }
@@ -558,6 +559,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     try {
+      // Logge die Daten, die hinzugefügt werden
+      const newWaitlistEntry = {
+        facilityId: facility.id,
+        horseId: selectedHorse.id,
+        userId: user?.uid || 'unknown',
+        startTime: selectedSlot.start,
+        endTime: selectedSlot.end,
+        createdAt: new Date()
+      };
+      console.log('Attempting to join waitlist with data:', newWaitlistEntry);
+
       // Verwende eine Firestore-Transaktion, um Race Conditions zu vermeiden
       await runTransaction(db, async (transaction) => {
         const waitlistRef = collection(db, 'waitlist');
@@ -570,13 +582,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         const waitlistSnap = await getDocs(q);
 
-        // Prüfe nur auf vorhandene Wartelisten-Einträge, nicht auf pending-confirmation
+        // Prüfe nur auf vorhandene Wartelisten-Einträge
         if (!waitlistSnap.empty) {
           throw new Error('Es existiert bereits ein Wartelistenplatz für diesen Slot.');
         }
 
         // Füge den Wartelistenplatz hinzu
-        const newWaitlistEntry = {
+        const firestoreWaitlistEntry = {
           facilityId: facility.id,
           horseId: selectedHorse.id,
           userId: user?.uid || 'unknown',
@@ -585,7 +597,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           createdAt: Timestamp.now()
         };
 
-        await addDoc(waitlistRef, newWaitlistEntry);
+        // Logge die Daten, bevor sie hinzugefügt werden
+        console.log('Adding waitlist entry to Firestore:', firestoreWaitlistEntry);
+
+        await addDoc(waitlistRef, firestoreWaitlistEntry);
       });
 
       // Lade die aktualisierte Warteliste
