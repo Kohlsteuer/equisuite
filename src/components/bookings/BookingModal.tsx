@@ -581,7 +581,7 @@ console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
 `}
       >
         <div
-          className={
+          className={`
             w-full
             ${isMobile ? 'h-full' : 'max-h-[calc(100vh-3rem)]'}
             ${isMobile ? '' : 'max-w-lg'}
@@ -589,7 +589,7 @@ console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
             ${isMobile ? 'rounded-none' : 'rounded-lg shadow-xl'}
             flex flex-col
             relative
-          }
+          `}
         >
           {/* Header */}
           <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-gray-200 dark:border-gray-700">
