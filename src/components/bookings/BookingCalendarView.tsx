@@ -21,6 +21,7 @@ import { createNotification } from '../../utils/notifications';
 import { BookingCalendar } from './BookingCalendar';
 import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
+import { BlockedTimeModal } from './BlockedTimeModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
 
 interface BookingCalendarViewProps {
@@ -38,7 +39,7 @@ interface Booking {
   horseName: string;
   userDisplayName: string;
   horseOwnerId: string;
-  status: 'confirmed' | 'pending' | 'waiting';
+  status: string;
 }
 
 interface WaitlistEntry {
@@ -49,7 +50,7 @@ interface WaitlistEntry {
   startTime: Date;
   endTime: Date;
   createdAt: Date;
-  status: 'waiting';
+  status: string;
   userDisplayName: string;
 }
 
@@ -65,12 +66,15 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ start: Date; end: Date } | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [waitlistEntries, setWaitlistEntries] = useState<WaitlistEntry[]>([]);
+  const [selectedSlotBookings, setSelectedSlotBookings] = useState<Booking[]>([]);
+  const [selectedSlotWaitlistEntries, setSelectedSlotWaitlistEntries] = useState<WaitlistEntry[]>([]);
   const [view, setView] = useState<'day' | 'week'>('day');
   const [isMobile, setIsMobile] = useState(false);
-  const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1024);
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
 
   useEffect(() => {
     const handleResize = () => {
@@ -81,7 +85,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
     window.addEventListener('resize', handleResize);
     handleResize();
-
+    
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
@@ -127,7 +131,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           const slotBookings = bookingsData.filter(booking => {
             return booking.startTime.getTime() === selectedTimeSlot.start.getTime();
           });
-          setSelectedTimeSlot(prev => prev); // Trigger re-render
+          setSelectedSlotBookings(slotBookings);
           console.log("selectedSlotBookings aktualisiert:", slotBookings);
         }
       }
@@ -198,8 +202,62 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     return () => unsubscribe();
   }, [facilityId]);
 
-  const canCancelBookingFunc = async (booking: Booking): Promise<boolean> => {
-    return await canCancelBooking(booking);
+  const canCancelBooking = async (booking: Booking): Promise<boolean> => {
+    if (!user) {
+      console.log('No user logged in');
+      return false;
+    }
+
+    console.log('Checking cancel permissions:', {
+      userId: user.uid,
+      isManager,
+      bookingUserId: booking.userId,
+      horseId: booking.horseId
+    });
+
+    if (isManager) {
+      console.log('User is manager - allowing cancel');
+      return true;
+    }
+    
+    if (booking.userId === user.uid) {
+      console.log('User is booking creator - allowing cancel');
+      return true;
+    }
+
+    try {
+      const horseDoc = await getDoc(doc(db, 'horses', booking.horseId));
+      if (!horseDoc.exists()) {
+        console.log('Horse document not found');
+        return false;
+      }
+      
+      const horseData = horseDoc.data();
+      console.log('Horse data:', {
+        ownerId: horseData.owner?.id,
+        currentUserId: user.uid,
+        coRiders: horseData.coRiders
+      });
+
+      // Besitzer darf immer stornieren
+      if (horseData.owner?.id === user.uid) {
+        console.log('User is horse owner - allowing cancel');
+        return true;
+      }
+      
+      // Co-Riders dürfen stornieren, wenn sie approved sind
+      const isApprovedCoRider = horseData.coRiders?.[user.uid]?.status === 'approved';
+      if (isApprovedCoRider) {
+        console.log('User is approved co-rider - allowing cancel');
+        return true;
+      }
+      
+      console.log('No permission found for cancellation');
+      return false;
+    } catch (error) {
+      console.error('Error checking booking permissions:', error);
+      return false;
+    }
   };
 
   const handleBooking = async (horseId: string) => {
@@ -271,31 +329,93 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
-  const handleJoinWaitingList = async (horse: Horse) => {
-    if (!horse) return;
+  const handleJoinWaitlist = async (horseId: string) => {
+    if (!selectedTimeSlot || !facility || !user) {
+      console.log('Fehlende Daten:', { selectedTimeSlot, facility, user });
+      return;
+    }
 
     try {
-      setIsJoiningWaitingList(true);
-      await onJoinWaitingList(horse.id);
-      setError(null);
-      setSelectedHorse(null);
-      // Optionally, refresh the horse list or existingBookings if necessary
+      // Erstelle Wartelisten-Eintrag in Firestore
+      const waitlistEntry = {
+        facilityId,
+        horseId,
+        userId: user.uid,
+        startTime: Timestamp.fromDate(selectedTimeSlot.start),
+        endTime: Timestamp.fromDate(selectedTimeSlot.end),
+        createdAt: Timestamp.now(),
+        status: 'pending'
+      };
+
+      console.log('Erstelle Wartelisten-Eintrag:', waitlistEntry);
+
+      await addDoc(collection(db, 'waitlist'), waitlistEntry);
+
+      setSuccess('Sie wurden erfolgreich auf die Warteliste gesetzt.');
+      setSelectedTimeSlot(null);
+      setIsBookingModalOpen(false);
+      setIsWaitlistModalOpen(false);
+
+      // Lade die Horse-Daten, um den Besitzer zu erhalten
+      const horseDoc = await getDoc(doc(db, 'horses', horseId));
+      if (!horseDoc.exists()) {
+        throw new Error('Horse-Dokument nicht gefunden.');
+      }
+      const horseData = horseDoc.data();
+      console.log('Horse data:', horseData);
+
+      const ownerId = horseData.owner?.id;
+      console.log('Recipient ID:', ownerId);
+
+      if (!ownerId) {
+        throw new Error('recipientId ist erforderlich, aber nicht definiert.');
+      }
+
+      // Optional: Hole den Pferdenamen, falls benötigt
+      const horseName = horseData.name || 'Unbekanntes Pferd';
+
+      // Benachrichtige den Besitzer des Pferdes
+      await createNotification({
+        recipientId: ownerId,
+        priority: 'medium',
+        metadata: {
+          type: 'WAITLIST_ENTRY',
+          facilityName: facility.name,
+          horseName: horseName,
+          startTime: selectedTimeSlot.start
+        }
+      });
+
+      console.log('Benachrichtigung erfolgreich erstellt.');
     } catch (error: any) {
-      console.error('Error joining waiting list:', error);
-      setError(error.message || 'Auf die Warteliste setzen fehlgeschlagen');
-    } finally {
-      setIsJoiningWaitingList(false);
+      console.error('Error joining waitlist:', error);
+      setError(error.message || 'Sie konnten nicht auf die Warteliste gesetzt werden.');
+      setIsWaitlistModalOpen(false);
     }
   };
 
-  const handleCancelWaitingList = async (booking: Booking) => {
+  const handleConfirmBooking = async (booking: Booking) => {
+    if (!isManager) return;
+
     try {
-      await onCancelWaitingList(booking.id);
-      setSuccess('Wartelisten-Eintrag erfolgreich storniert.');
-      // Optionally, refresh the horse list or existingBookings if necessary
+      await updateDoc(doc(db, 'bookings', booking.id), {
+        status: 'confirmed'
+      });
+
+      await createNotification({
+        recipientId: booking.userId,
+        priority: 'high',
+        metadata: {
+          type: 'BOOKING_CONFIRMED',
+          bookingId: booking.id,
+          facilityName: facility.name,
+          horseName: booking.horseName,
+          startTime: booking.startTime
+        }
+      });
     } catch (error: any) {
-      console.error('Error canceling waiting list entry:', error);
-      setError(error.message || 'Der Wartelisten-Eintrag konnte nicht storniert werden.');
+      console.error('Error confirming booking:', error);
+      setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
     }
   };
 
@@ -310,7 +430,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         booking: booking
       });
 
-      const hasPermission = await canCancelBookingFunc(booking);
+      const hasPermission = await canCancelBooking(booking);
       console.log('Cancel permission check result:', hasPermission);
 
       if (!hasPermission) {
@@ -331,227 +451,150 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           startTime: booking.startTime
         }
       });
-
-      setSuccess('Buchung erfolgreich storniert.');
-      // Optionally, refresh the horse list or existingBookings if necessary
     } catch (error: any) {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Die Buchung konnte nicht storniert werden.');
     }
   };
 
-  if (!isOpen || !selectedSlot) return null;
+  const handleTimeSlotSelect = (slot: { start: Date; end: Date } | null) => {
+    setSelectedTimeSlot(slot);
+    if (slot) {
+      console.log("handleTimeSlotSelect:", slot);
+
+      // Filtere reguläre Buchungen für das ausgewählte Zeitfenster
+      const slotBookings = bookings.filter(booking => {
+        return booking.startTime.getTime() === slot.start.getTime();
+      });
+
+      // Filtere Wartelisten-Einträge für das ausgewählte Zeitfenster
+      const slotWaitlist = waitlistEntries.filter(entry => {
+        return entry.startTime.getTime() === slot.start.getTime();
+      });
+
+      console.log("Gefilterte slotBookings:", slotBookings);
+      console.log("Gefilterte slotWaitlist:", slotWaitlist);
+
+      setSelectedSlotBookings(slotBookings);
+      setSelectedSlotWaitlistEntries(slotWaitlist);
+      setIsBookingModalOpen(true);
+    }
+  };
+
+  const handleCancelWaitlistEntry = async (entryId: string) => {
+    try {
+      await deleteDoc(doc(db, 'waitlist', entryId));
+      console.log(`Wartelisten-Eintrag ${entryId} erfolgreich storniert.`);
+    } catch (error: any) {
+      console.error('Fehler beim Stornieren des Wartelisten-Eintrags:', error);
+      setError('Der Wartelisten-Eintrag konnte nicht storniert werden.');
+    }
+  };
+
+  if (!facility) return null;
 
   return (
-    <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
-      <div
-        className={`
-          min-h-full
-          ${isMobile ? 'h-full' : 'py-6'}
-          flex items-center justify-center
-        `}
-      >
-        <div
-          className={`
-            w-full
-            ${isMobile ? 'h-full' : 'max-h-[calc(100vh-3rem)]'}
-            ${isMobile ? '' : 'max-w-lg'}
-            bg-white dark:bg-gray-800
-            ${isMobile ? 'rounded-none' : 'rounded-lg shadow-xl'}
-            flex flex-col
-            relative
-          `}
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+        <button
+          onClick={onBack}
+          className="inline-flex items-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
         >
-          {/* Header - Fixed */}
-          <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-gray-200 dark:border-gray-700">
-            <h3 className="text-lg font-medium text-gray-900 dark:text-white">Buchungsübersicht</h3>
+          <ChevronLeft className="h-5 w-5 mr-1" />
+          Zurück
+        </button>
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{facility.name}</h2>
+      </div>
+
+      {error && (
+        <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4">
+          <p className="text-sm text-red-700 dark:text-red-200">{error}</p>
+        </div>
+      )}
+
+      {success && (
+        <div className="rounded-md bg-green-50 dark:bg-green-900/50 p-4">
+          <p className="text-sm text-green-700 dark:text-green-200">{success}</p>
+        </div>
+      )}
+
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
+        <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
+          <div className="flex items-center space-x-2">
             <button
-              onClick={onClose}
-              className="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300 transition-colors"
+              onClick={() => setView('day')}
+              className={`inline-flex items-center px-3 py-1.5 rounded-md text-sm ${
+                view === 'day'
+                  ? 'bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-200'
+                  : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+              }`}
+              title="Tagesansicht"
             >
-              <X className="h-6 w-6" />
+              <Calendar className="h-4 w-4 mr-1.5" />
+              <span className="hidden sm:inline">Tag</span>
             </button>
-          </div>
 
-          {/* Content - Scrollable */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            <div className="bg-blue-50 dark:bg-blue-900/50 rounded-md p-4">
-              <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-                {selectedSlot.start.toLocaleDateString('de-DE', {
-                  weekday: 'long',
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric'
-                })}
-              </p>
-              <p className="mt-1 text-sm text-blue-700 dark:text-blue-200">
-                {selectedSlot.start.toLocaleTimeString('de-DE', {
-                  hour: '2-digit',
-                  minute: '2-digit'
-                })} Uhr
-                <span className="ml-2 text-xs">
-                  ({facility.bookingSettings.defaultDuration} Minuten)
-                </span>
-              </p>
-            </div>
-
-            <div>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="block w-full pl-3 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-900 dark:text-white bg-white dark:bg-gray-700 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                  placeholder="Pferd oder Besitzer suchen..."
-                />
-              </div>
-
-              <div className="mt-4 space-y-2">
-                {loading ? (
-                  <div className="text-center py-4">
-                    <div className="text-gray-500 dark:text-gray-400">Lädt...</div>
-                  </div>
-                ) : filteredHorses.length === 0 ? (
-                  <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-4">
-                    Keine Pferde verfügbar
-                  </p>
-                ) : (
-                  filteredHorses.map(horse => {
-                    const userIsOnWaitlist = existingBookings.some(booking => booking.horseId === horse.id && booking.userId === user?.uid && booking.status === 'waiting');
-
-                    return (
-                      <div
-                        key={horse.id}
-                        className={`w-full px-4 py-3 rounded-md transition-colors ${
-                          selectedHorse?.id === horse.id
-                            ? 'bg-indigo-50 dark:bg-indigo-900/50 border-2 border-indigo-500 dark:border-indigo-400'
-                            : 'border border-gray-300 dark:border-gray-600'
-                        } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
-                      >
-                        <div className="flex justify-between items-center">
-                          <div className="flex-1">
-                            <div className="flex items-center justify-between">
-                              <span className="font-medium text-gray-900 dark:text-white">
-                                {horse.name}
-                              </span>
-                              {horse.booking && (
-                                <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
-                                  (Gebucht von {horse.booking.userDisplayName})
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-sm text-gray-500 dark:text-gray-400">
-                              {horse.owner.email}
-                            </span>
-                          </div>
-                          <div className="ml-4 flex items-center">
-                            {!horse.booking && !isFull && (
-                              <button
-                                onClick={() => setSelectedHorse(horse)}
-                                className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
-                              >
-                                Auswählen
-                              </button>
-                            )}
-                            {!horse.booking && isFull && !userIsOnWaitlist && (
-                              <button
-                                onClick={() => handleJoinWaitingList(horse)}
-                                className="px-3 py-1 text-sm font-medium text-yellow-600 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-yellow-900 rounded"
-                                disabled={isJoiningWaitingList}
-                              >
-                                {isJoiningWaitingList ? 'Warteliste...' : 'Auf die Warteliste setzen'}
-                              </button>
-                            )}
-                            {horse.booking && (
-                              <div className="flex items-center">
-                                {horse.booking.status === 'pending' && isManager && (
-                                  <button
-                                    onClick={() => onConfirmBooking(horse.booking)}
-                                    className="mr-2 p-1.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
-                                    title="Buchung bestätigen"
-                                  >
-                                    <CheckCircle className="h-4 w-4" />
-                                  </button>
-                                )}
-                                {cancelPermissions[horse.id] && (
-                                  <button
-                                    onClick={() => handleCancelBooking(horse.booking!)}
-                                    className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50"
-                                    title="Buchung stornieren"
-                                  >
-                                    <X className="h-4 w-4 text-red-600 dark:text-red-400" />
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        {/* Display waiting list status if user is on waiting list for this horse */}
-                        {user && userIsOnWaitlist && (
-                          <div className="mt-2 text-sm text-yellow-600 dark:text-yellow-400">
-                            Sie sind auf der Warteliste für dieses Pferd.
-                            <button
-                              onClick={() => {
-                                const wlEntry = existingBookings.find(wl => wl.horseId === horse.id && wl.userId === user.uid && wl.status === 'waiting');
-                                if (wlEntry) handleCancelWaitingList(wlEntry);
-                              }}
-                              className="ml-2 text-xs underline"
-                            >
-                              Wartelistenplatz stornieren
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {error && (
-                <div className="mt-4 p-4 bg-red-50 dark:bg-red-900/50 rounded-md">
-                  <p className="text-sm text-red-700 dark:text-red-200">{error}</p>
-                </div>
-              )}
-
-              {success && (
-                <div className="mt-4 p-4 bg-green-50 dark:bg-green-900/50 rounded-md">
-                  <p className="text-sm text-green-700 dark:text-green-200">{success}</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Footer - Sticky */}
-          <div className="sticky bottom-0 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600 p-4">
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+            {!isMobile && (
               <button
-                type="button"
-                onClick={onClose}
-                className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                onClick={() => setView('week')}
+                className={`inline-flex items-center px-3 py-1.5 rounded-md text-sm ${
+                  view === 'week'
+                    ? 'bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-200'
+                    : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                }`}
+                title="Wochenansicht"
               >
-                Abbrechen
+                <CalendarDays className="h-4 w-4 mr-1.5" />
+                <span className="hidden sm:inline">Woche</span>
               </button>
-              {!isFull ? (
-                <button
-                  onClick={handleSubmit}
-                  disabled={!selectedHorse}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                    ${selectedHorse
-                      ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
-                      : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
-                    }`}
-                >
-                  Buchung bestätigen
-                </button>
-              ) : (
-                <span className="w-full sm:w-auto px-4 py-2 text-sm font-medium text-gray-500 dark:text-gray-400">
-                  Buchungen sind voll. Bitte wählen Sie ein Pferd aus, um sich auf die Warteliste setzen zu lassen.
-                </span>
-              )}
-            </div>
+            )}
           </div>
         </div>
+
+        <div className="relative w-full">
+          <BookingCalendar
+            selectedDate={selectedDate}
+            onDateChange={setSelectedDate}
+            facility={facility}
+            existingBookings={bookings}
+            onTimeSlotSelect={handleTimeSlotSelect}
+            selectedTimeSlot={selectedTimeSlot}
+            view={view}
+            onCancelBooking={handleCancelBooking}
+            onConfirmBooking={handleConfirmBooking}
+            isManager={isManager}
+            canCancelBooking={canCancelBooking}
+            onBlockedTimeSelect={() => {}}
+          />
+        </div>
       </div>
+
+      <BookingModal
+        isOpen={isBookingModalOpen}
+        onClose={() => {
+          setIsBookingModalOpen(false);
+          setSelectedTimeSlot(null);
+          setSelectedSlotBookings([]);
+          setSelectedSlotWaitlistEntries([]);
+        }}
+        onBook={handleBooking}
+        selectedSlot={selectedTimeSlot}
+        existingBookings={selectedSlotBookings}
+        waitlistEntries={selectedSlotWaitlistEntries} // Hinzugefügt
+        onCancelBooking={handleCancelBooking}
+        onConfirmBooking={handleConfirmBooking}
+        onJoinWaitlist={handleJoinWaitlist}
+        isManager={isManager}
+        facility={facility}
+        canCancelBooking={canCancelBooking}
+      />
+
+      <ErrorModal
+        isOpen={!!error}
+        onClose={() => setError(null)}
+        title={error ? 'Fehler' : 'Erfolg'}
+        message={error || success || 'Ein unerwarteter Fehler ist aufgetreten.'}
+      />
     </div>
   );
 };
