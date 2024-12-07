@@ -22,7 +22,7 @@ import { BookingCalendar } from './BookingCalendar';
 import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
 import { BlockedTimeModal } from './BlockedTimeModal';
-import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
+import { ChevronLeft, Calendar, CalendarDays, X, CheckCircle } from 'lucide-react';
 
 interface BookingCalendarViewProps {
   facilityId: string;
@@ -97,11 +97,9 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
   // Fetch bookings for the facility
   useEffect(() => {
-    console.log("useEffect: Lade bookings für facilityId:", facilityId);
     const unsubscribe = onSnapshot(
       query(collection(db, 'bookings')),
       async (snapshot) => {
-        console.log("Bookings snapshot erhalten:", snapshot.docs.length, "Dokumente");
         const bookingsData: Booking[] = await Promise.all(
           snapshot.docs
             .filter(doc => doc.data().facilityId === facilityId)
@@ -125,14 +123,12 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             })
         );
         setBookings(bookingsData);
-        console.log("Bookings gesetzt:", bookingsData);
 
         if (selectedTimeSlot) {
           const slotBookings = bookingsData.filter(booking => {
             return booking.startTime.getTime() === selectedTimeSlot.start.getTime();
           });
           setSelectedSlotBookings(slotBookings);
-          console.log("selectedSlotBookings aktualisiert:", slotBookings);
         }
       }
     );
@@ -142,7 +138,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
   // Fetch facility data
   useEffect(() => {
-    console.log("useEffect: Lade facility Daten für facilityId:", facilityId);
     const unsubscribe = onSnapshot(
       doc(db, 'facilities', facilityId),
       (snapshot) => {
@@ -172,7 +167,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   // Fetch waitlist entries for the facility
   useEffect(() => {
     if (!facilityId) return;
-    console.log("useEffect: Lade waitlist entries für facilityId:", facilityId);
 
     const waitlistQuery = query(
       collection(db, 'waitlist'),
@@ -180,7 +174,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     );
 
     const unsubscribe = onSnapshot(waitlistQuery, async (snapshot) => {
-      console.log("Waitlist snapshot erhalten:", snapshot.docs.length, "Dokumente");
       const entries: WaitlistEntry[] = await Promise.all(snapshot.docs.map(async (docSnapshot) => {
         const data = docSnapshot.data();
         const userDoc = await getDoc(doc(db, 'users', data.userId));
@@ -196,7 +189,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         };
       }));
       setWaitlistEntries(entries);
-      console.log("Waitlist entries gesetzt:", entries);
     });
 
     return () => unsubscribe();
@@ -460,8 +452,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const handleTimeSlotSelect = (slot: { start: Date; end: Date } | null) => {
     setSelectedTimeSlot(slot);
     if (slot) {
-      console.log("handleTimeSlotSelect:", slot);
-
       // Filtere reguläre Buchungen für das ausgewählte Zeitfenster
       const slotBookings = bookings.filter(booking => {
         return booking.startTime.getTime() === slot.start.getTime();
@@ -471,9 +461,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       const slotWaitlist = waitlistEntries.filter(entry => {
         return entry.startTime.getTime() === slot.start.getTime();
       });
-
-      console.log("Gefilterte slotBookings:", slotBookings);
-      console.log("Gefilterte slotWaitlist:", slotWaitlist);
 
       setSelectedSlotBookings(slotBookings);
       setSelectedSlotWaitlistEntries(slotWaitlist);
