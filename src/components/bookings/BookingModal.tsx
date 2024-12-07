@@ -9,7 +9,7 @@ interface Booking {
   horseId: string;
   userId: string;
   userDisplayName: string;
-  status: 'confirmed' | 'pending';
+  status: 'confirmed' | 'pending' | 'waiting'; // Added 'waiting'
   startTime: Date;
   // Weitere relevante Felder
 }
@@ -31,6 +31,8 @@ interface BookingModalProps {
   onBook: (horseId: string) => Promise<void>;
   onConfirmBooking: (booking: Booking) => Promise<void>;
   onCancelBooking: (booking: Booking) => Promise<void>;
+  onJoinWaitingList: (horseId: string) => Promise<void>; // New prop
+  onCancelWaitingList: (bookingId: string) => Promise<void>; // New prop
   selectedSlot: { start: Date; end: Date } | null;
   existingBookings?: Booking[];
   isManager: boolean;
@@ -44,6 +46,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onBook,
   onConfirmBooking,
   onCancelBooking,
+  onJoinWaitingList, // New prop
+  onCancelWaitingList, // New prop
   selectedSlot,
   existingBookings = [],
   isManager,
@@ -58,6 +62,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
+  const [waitingList, setWaitingList] = useState<Booking[]>([]); // New state
+  const [isJoiningWaitingList, setIsJoiningWaitingList] = useState(false); // New state
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
 
   useEffect(() => {
@@ -102,11 +108,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         const horsesData = horsesSnap.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
-        }));
+        })) as Horse[];
 
+        // Separate confirmed and waiting list bookings
         const confirmedBookings = existingBookings.filter(booking => booking.status === 'confirmed');
+        const waitingListEntries = existingBookings.filter(booking => booking.status === 'waiting');
 
-        const bookingsMap = new Map();
+        setWaitingList(waitingListEntries);
+
+        const bookingsMap = new Map<string, Booking>();
         confirmedBookings.forEach(booking => {
           const processedBooking = {
             ...booking,
@@ -170,6 +180,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [searchTerm, horses]);
 
+  const isFull = existingBookings.filter(booking => booking.status === 'confirmed').length >= facility.capacity;
+
   const handleSubmit = async () => {
     if (!selectedHorse) return;
 
@@ -179,6 +191,32 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     } catch (error: any) {
       console.error('Error creating booking:', error);
       setError(error.message || 'Die Buchung konnte nicht erstellt werden');
+    }
+  };
+
+  const handleJoinWaitingList = async (horse: Horse) => {
+    if (!horse) return;
+
+    try {
+      setIsJoiningWaitingList(true);
+      await onJoinWaitingList(horse.id);
+      // Optionally, you can refetch or update the waiting list state
+      setError(null);
+    } catch (error: any) {
+      console.error('Error joining waiting list:', error);
+      setError(error.message || 'Auf die Warteliste setzen fehlgeschlagen');
+    } finally {
+      setIsJoiningWaitingList(false);
+    }
+  };
+
+  const handleCancelWaitingList = async (booking: Booking) => {
+    try {
+      await onCancelWaitingList(booking.id);
+      setWaitingList(prev => prev.filter(entry => entry.id !== booking.id));
+    } catch (error: any) {
+      console.error('Error canceling waiting list entry:', error);
+      setError(error.message || 'Wartelistenplatz konnte nicht storniert werden');
     }
   };
 
@@ -201,6 +239,22 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setError(error.message || 'Buchung konnte nicht storniert werden');
     }
   };
+
+  // Optional: Handle pending bookings (from waiting list promotion)
+  useEffect(() => {
+    const pendingBooking = existingBookings.find(
+      booking => booking.userId === user.uid && booking.status === 'pending'
+    );
+
+    if (pendingBooking) {
+      const confirm = window.confirm(`Ihre Wartelistenbuchung für das Pferd ${pendingBooking.horseId} kann nun bestätigt werden. Möchten Sie die Buchung bestätigen?`);
+      if (confirm) {
+        onConfirmBooking(pendingBooking);
+      } else {
+        handleCancelBooking(pendingBooking);
+      }
+    }
+  }, [existingBookings, user, onConfirmBooking]);
 
   if (!isOpen || !selectedSlot) return null;
 
@@ -304,12 +358,21 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           </span>
                         </div>
                         <div className="ml-4 flex items-center">
-                          {!horse.booking && (
+                          {!horse.booking && !isFull && (
                             <button
                               onClick={() => setSelectedHorse(horse)}
                               className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
                             >
                               Auswählen
+                            </button>
+                          )}
+                          {!horse.booking && isFull && (
+                            <button
+                              onClick={() => handleJoinWaitingList(horse)}
+                              className="px-3 py-1 text-sm font-medium text-yellow-600 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-yellow-900 rounded"
+                              disabled={isJoiningWaitingList}
+                            >
+                              {isJoiningWaitingList ? 'Warteliste...' : 'Auf die Warteliste setzen'}
                             </button>
                           )}
                           {horse.booking && (
@@ -336,6 +399,21 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           )}
                         </div>
                       </div>
+                      {/* Display waiting list status if user is on waiting list for this horse */}
+                      {waitingList.some(wl => wl.horseId === horse.id && wl.userId === user.uid) && (
+                        <div className="mt-2 text-sm text-yellow-600 dark:text-yellow-400">
+                          Sie sind auf der Warteliste für dieses Pferd.
+                          <button
+                            onClick={() => {
+                              const wlEntry = waitingList.find(wl => wl.horseId === horse.id && wl.userId === user.uid);
+                              if (wlEntry) handleCancelWaitingList(wlEntry);
+                            }}
+                            className="ml-2 text-xs underline"
+                          >
+                            Wartelistenplatz stornieren
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))
                 )}
@@ -359,7 +437,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               >
                 Abbrechen
               </button>
-              {existingBookings.length < facility.capacity ? (
+              {!isFull && existingBookings.filter(booking => booking.status === 'confirmed').length < facility.capacity ? (
                 <button
                   onClick={handleSubmit}
                   disabled={!selectedHorse}
@@ -372,13 +450,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   Buchung bestätigen
                 </button>
               ) : (
-                <button
-                  disabled
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                    bg-gray-300 dark:bg-gray-600 cursor-not-allowed`}
-                >
-                  Buchungen sind voll
-                </button>
+                <span className="w-full sm:w-auto px-4 py-2 text-sm font-medium text-gray-500 dark:text-gray-400">
+                  Buchungen sind voll. Bitte wählen Sie ein Pferd aus, um sich auf die Warteliste setzen zu lassen.
+                </span>
               )}
             </div>
           </div>
