@@ -43,7 +43,6 @@ interface BookingModalProps {
   onCancelBooking: (booking: Booking) => Promise<void>;
   onJoinWaitlist?: (horseId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
-  roles: string[]; // Aktualisiert: Benutzerrollen
   facility: {
     id: string;
     name: string;
@@ -63,25 +62,24 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onCancelBooking,
   onJoinWaitlist,
   selectedSlot,
-  roles, // Aktualisiert: Benutzerrollen
   facility,
   canCancelBooking
 }) => {
-  const { user, roles: userRoles } = useAuth();
+  const { user, roles } = useAuth(); // Rollen direkt aus AuthContext beziehen
   const [horses, setHorses] = useState<Horse[]>([]);
   const [filteredHorses, setFilteredHorses] = useState<Horse[]>([]);
   const [selectedHorse, setSelectedHorse] = useState<Horse | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
+  const [isMobile, setIsMobile] = useState<boolean>(typeof window !== 'undefined' ? window.innerWidth < 640 : false);
   const [localWaitlistEntries, setLocalWaitlistEntries] = useState<Booking[]>([]);
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
-  const [hasWaitlistEntry, setHasWaitlistEntry] = useState<boolean>(false); // Neue State-Variable
+  const [hasWaitlistEntry, setHasWaitlistEntry] = useState<boolean>(false);
 
   // Hilfsfunktion zur Überprüfung von Rollen
-  const hasRole = (role: string) => roles.includes(role);
+  const hasRole = (role: string) => roles?.includes(role) ?? false;
 
   // Beispiel: Berechtigungen überprüfen
   const isAuthorized = hasRole('manager') || hasRole('rider') || hasRole('co-rider');
@@ -560,11 +558,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     // Bestätigen
-    await updateDoc(doc(db, 'bookings', booking.id), { status: 'confirmed' });
-    await loadSlotBookings();
-    await checkCapacity();
-    await computeCancelPermissions();
-    setError(null);
+    try {
+      await updateDoc(doc(db, 'bookings', booking.id), { status: 'confirmed' });
+      await loadSlotBookings();
+      await checkCapacity();
+      await computeCancelPermissions();
+      setError(null);
+    } catch (error: any) {
+      console.error('Error confirming booking:', error);
+      setError(error.message || 'Buchung konnte nicht bestätigt werden');
+    }
   };
 
   // Filtere die Pferde basierend auf dem Suchbegriff
