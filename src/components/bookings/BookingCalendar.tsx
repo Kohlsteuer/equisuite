@@ -414,7 +414,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
     const handleSlotClick = () => {
       if (blockedTime) {
-        onBlockedTimeSelect(blockedTime);
+        setSelectedBlockedTime(blockedTime);
+        setBlockedTimeModalOpen(true);
         return;
       }
 
@@ -489,9 +490,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       </div>
     );
   };
-
-  // Funktion zum Rendern eines einzelnen Zeit-Slots
-  // ... (bereits oben implementiert)
 
   // Funktion zum Rendern der Tagesansicht mit Datumsauswahl
   const renderDayView = () => {
