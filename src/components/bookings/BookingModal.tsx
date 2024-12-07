@@ -148,14 +148,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if (!selectedSlot || !facility?.id) return;
 
     const bookingsRef = collection(db, 'bookings');
-    const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
-    const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
-
     const q = query(
       bookingsRef,
       where('facilityId', '==', facility.id),
-      where('startTime', '>=', dayStart),
-      where('startTime', '<=', dayEnd)
+      where('startTime', '==', Timestamp.fromDate(selectedSlot.start))
     );
 
     const bookingsSnap = await getDocs(q);
@@ -267,8 +263,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     const qWaitlist = query(
       waitlistRef,
       where('facilityId', '==', facility.id),
-      where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
-      limit(1)
+      where('startTime', '==', Timestamp.fromDate(selectedSlot.start))
     );
 
     const waitlistSnap = await getDocs(qWaitlist);
@@ -337,14 +332,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     const capacity = facilityData.capacity || 1;
 
     const bookingsRef = collection(db, 'bookings');
-    const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
-    const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
-
     const q = query(
       bookingsRef,
       where('facilityId', '==', facility.id),
-      where('startTime', '>=', dayStart),
-      where('startTime', '<=', dayEnd)
+      where('startTime', '==', Timestamp.fromDate(selectedSlot.start))
     );
 
     const bookingsSnap = await getDocs(q);
@@ -473,7 +464,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           userId: nextInLine.userId,
           startTime: Timestamp.fromDate(nextInLine.startTime),
           endTime: Timestamp.fromDate(nextInLine.endTime),
-          createdAt: Timestamp.now(),
+          createdAt: Timestamp.fromDate(new Date()),
           status: 'pending-confirmation',
           confirmationDeadline: Timestamp.fromDate(confirmationDeadline)
         };
@@ -722,11 +713,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </div>
 
               {/* Warteliste */}
-              {waitlistEntries.length > 0 && (
+              {localWaitlistEntries.length > 0 && (
                 <div className="mt-6">
                   <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
                   <ul className="mt-2 space-y-2 max-h-40 overflow-y-auto">
-                    {waitlistEntries.map(entry => (
+                    {localWaitlistEntries.map(entry => (
                       <li key={entry.id} className="flex justify-between items-center p-3 bg-yellow-100 dark:bg-yellow-800 rounded-md">
                         <div className="flex flex-col">
                           <span className="font-semibold text-gray-900 dark:text-white">{entry.userDisplayName}</span>
