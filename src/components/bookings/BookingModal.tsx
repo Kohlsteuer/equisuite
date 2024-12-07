@@ -1,4 +1,4 @@
-src/components/BookingModal.tsx
+// src/components/BookingModal.tsx
 
 import React, { useState, useEffect } from 'react';
 import { 
@@ -204,7 +204,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           if (b.status === 'pending-confirmation' && new Date() > deadline) {
             // Frist abgelaufen, Buchung löschen
             await deleteDoc(doc(db, 'bookings', b.id));
-            console.log(Buchung ${b.id} wurde aufgrund abgelaufener Frist gelöscht.);
+            console.log(`Buchung ${b.id} wurde aufgrund abgelaufener Frist gelöscht.`);
             continue; 
           } else {
             b.confirmationDeadline = deadline;
@@ -463,8 +463,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         // Berechne die confirmationDeadline als slot.start - minBookingNotice
         const confirmationDeadline = subMinutes(selectedSlot.start, minBookingNotice);
-        console.log(MinBookingNotice: ${minBookingNotice} Minuten);
-        console.log(ConfirmationDeadline: ${confirmationDeadline});
+        console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
+        console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
 
         const now = new Date();
         if (now > confirmationDeadline) {
@@ -572,14 +572,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   return (
     <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
       <div
-        className={
+        className={`
           min-h-full
           ${isMobile ? 'h-full' : 'py-6'}
           flex items-center justify-center
-        }
+        `}
       >
         <div
-          className={
+          className={`
             w-full
             ${isMobile ? 'h-full' : 'max-h-[calc(100vh-3rem)]'}
             ${isMobile ? '' : 'max-w-lg'}
@@ -587,7 +587,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             ${isMobile ? 'rounded-none' : 'rounded-lg shadow-xl'}
             flex flex-col
             relative
-          }
+          `}
         >
           {/* Header */}
           <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-gray-200 dark:border-gray-700">
@@ -654,7 +654,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       if (booking.status === 'pending-confirmation') {
                         if (booking.confirmationDeadline && new Date() <= booking.confirmationDeadline) {
                           const deadlineFormatted = booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-                          statusText = (Nachrückend, bitte bis ${deadlineFormatted} übernehmen);
+                          statusText = `(Nachrückend, bitte bis ${deadlineFormatted} übernehmen)`;
                           // Nur der betreffende Nutzer darf übernehmen
                           if (user?.uid === booking.userId) {
                             actionButton = (
@@ -682,7 +682,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       }
 
                       if (booking.status === 'confirmed') {
-                        statusText = (Gebucht von ${booking.userDisplayName});
+                        statusText = `(Gebucht von ${booking.userDisplayName})`;
                       }
 
                       // X Button immer zeigen, wenn eine Buchung existiert
@@ -700,11 +700,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     return (
                       <div
                         key={horse.id}
-                        className={w-full px-4 py-3 rounded-md transition-colors ${
+                        className={`w-full px-4 py-3 rounded-md transition-colors ${
                           selectedHorse?.id === horse.id
                             ? 'bg-indigo-50 dark:bg-indigo-900/50 border-2 border-indigo-500 dark:border-indigo-400'
                             : 'border border-gray-300 dark:border-gray-600'
-                        } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}}
+                        } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
                       >
                         <div className="flex justify-between items-center">
                           <div className="flex-1">
@@ -793,11 +793,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <button
                   onClick={handleJoinWaitlist}
                   disabled={!selectedHorse || hasWaitlistEntry || (selectedHorse?.booking?.status === 'pending-confirmation')}
-                  className={w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                     ${selectedHorse && !hasWaitlistEntry && (selectedHorse?.booking?.status !== 'pending-confirmation')
                       ? 'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-500 dark:hover:bg-yellow-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
-                    }}
+                    }`}
                 >
                   Auf Warteliste setzen
                 </button>
@@ -805,11 +805,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <button
                   onClick={handleSubmit}
                   disabled={!selectedHorse}
-                  className={w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
                     ${selectedHorse
                       ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
-                    }}
+                    }`}
                 >
                   Buchung bestätigen
                 </button>
