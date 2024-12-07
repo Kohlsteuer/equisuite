@@ -257,17 +257,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   // Lade die Warteliste für den ausgewählten Slot
   const loadWaitlistForSlot = async () => {
-    if (!selectedSlot || !facility?.id || !isOpen) {
+    if (!selectedSlot || !facility?.id) {
       setLocalWaitlistEntries([]);
       setHasWaitlistEntry(false);
       return;
     }
 
     const waitlistRef = collection(db, 'waitlist');
-    const dayStart = Timestamp.fromDate(startOfDay(selectedSlot.start));
-    const dayEnd = Timestamp.fromDate(endOfDay(selectedSlot.start));
-
-    // Verwende limit(1), um nur einen Wartelisten-Eintrag zuzulassen
     const qWaitlist = query(
       waitlistRef,
       where('facilityId', '==', facility.id),
@@ -329,7 +325,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   // Überprüfe die Kapazität des Slots
   const checkCapacity = async () => {
-    if (!selectedSlot || !facility?.id || !isOpen) return;
+    if (!selectedSlot || !facility?.id) return;
 
     const facilityDoc = await getDoc(doc(db, 'facilities', facility.id));
     if (!facilityDoc.exists()) {
@@ -726,11 +722,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </div>
 
               {/* Warteliste */}
-              {localWaitlistEntries.length > 0 && (
+              {waitlistEntries.length > 0 && (
                 <div className="mt-6">
                   <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
                   <ul className="mt-2 space-y-2 max-h-40 overflow-y-auto">
-                    {localWaitlistEntries.map(entry => (
+                    {waitlistEntries.map(entry => (
                       <li key={entry.id} className="flex justify-between items-center p-3 bg-yellow-100 dark:bg-yellow-800 rounded-md">
                         <div className="flex flex-col">
                           <span className="font-semibold text-gray-900 dark:text-white">{entry.userDisplayName}</span>
