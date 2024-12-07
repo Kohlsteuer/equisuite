@@ -656,7 +656,7 @@ console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
                       if (booking.status === 'pending-confirmation') {
                         if (booking.confirmationDeadline && new Date() <= booking.confirmationDeadline) {
                           const deadlineFormatted = booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-                          statusText = (Nachrückend, bitte bis ${deadlineFormatted} übernehmen);
+                          statusText = (`Nachrückend, bitte bis ${deadlineFormatted} übernehmen`);
                           // Nur der betreffende Nutzer darf übernehmen
                           if (user?.uid === booking.userId) {
                             actionButton = (
