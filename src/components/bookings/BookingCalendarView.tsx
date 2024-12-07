@@ -575,7 +575,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onConfirmBooking={handleConfirmBooking}
             isManager={isManager}
             canCancelBooking={canCancelBooking}
-            onBlockedTimeSelect={() => {}}
+            onBlockedTimeSelect={() => {}} // Falls erforderlich, anpassen
           />
         </div>
       </div>
@@ -589,15 +589,15 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           setSelectedSlotWaitlistEntries([]);
         }}
         onBook={handleBooking}
-        selectedSlot={selectedTimeSlot}
-        existingBookings={selectedSlotBookings}
-        waitlistEntries={selectedSlotWaitlistEntries} // **Hinzufügen falls noch nicht vorhanden**
-        onCancelBooking={handleCancelBooking}
         onConfirmBooking={handleConfirmBooking}
+        onCancelBooking={handleCancelBooking}
         onJoinWaitlist={handleJoinWaitlist}
+        selectedSlot={selectedTimeSlot}
         isManager={isManager}
         facility={facility}
         canCancelBooking={canCancelBooking}
+        existingBookings={selectedSlotBookings}
+        waitlistEntries={selectedSlotWaitlistEntries} // **Hinzugefügt**
       />
 
       <ErrorModal
