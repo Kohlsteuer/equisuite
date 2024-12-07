@@ -1,18 +1,14 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Funktion zur Überprüfung der Authentifizierung
     function isAuthenticated() {
       return request.auth != null;
     }
     
-    // Funktion zum Abrufen der Benutzerdaten
     function getUser() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
     
-    // Funktion zur Überprüfung, ob der Benutzer genehmigt und die Bedingungen akzeptiert hat
     function isApproved() {
       return isAuthenticated() && 
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -20,36 +16,18 @@ service cloud.firestore {
         getUser().termsAccepted == true;
     }
     
-    // Funktion zur Überprüfung, ob der Benutzer eine bestimmte Rolle hat
-    function hasRole(role) {
+    function isManager() {
       return isAuthenticated() && 
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUser().roles.hasAny([role]) &&
+        getUser().role == 'manager' &&
         getUser().approved == true &&
         getUser().termsAccepted == true;
     }
-    
-    // Funktion zur Überprüfung, ob der Benutzer ein Manager ist
-    function isManager() {
-      return hasRole('manager');
-    }
 
-    // Funktion zur Überprüfung, ob der Benutzer ein Rider ist
-    function isRider() {
-      return hasRole('rider');
-    }
-
-    // Funktion zur Überprüfung, ob der Benutzer ein Co-Rider ist
-    function isCoRider() {
-      return hasRole('co-rider');
-    }
-    
-    // Funktion zur Überprüfung, ob die Buchung bereits gestartet ist
     function isBookingStarted(booking) {
       return request.time > booking.startTime;
     }
-    
-    // Funktion zur Überprüfung des Zugriffs auf ein Pferd
+
     function hasHorseAccess(horseId) {
       let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
       let isOwner = horseData.owner.id == request.auth.uid;
@@ -58,119 +36,92 @@ service cloud.firestore {
                              horseData.coRiders[request.auth.uid].status == 'approved';
       return isOwner || isApprovedCoRider || isManager();
     }
-    
-    // ********************
-    // ** Notifications **
-    // ********************
+
+    // Notifications Collection Rules
     match /notifications/{notificationId} {
-      // Benutzer dürfen ihre eigenen Benachrichtigungen lesen oder Manager alle
+      // Allow users to read their own notifications
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
       
-      // Erstellen von Benachrichtigungen für authentifizierte Benutzer
+      // Allow creating notifications for any authenticated user
       allow create: if isAuthenticated();
       
-      // Aktualisieren (z.B. Markieren als gelesen) eigener Benachrichtigungen oder Manager beliebiger
+      // Allow users to update (mark as read) their own notifications
       allow update: if isAuthenticated() && (
-        (resource.data.recipientId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])) ||
+        resource.data.recipientId == request.auth.uid ||
+        isManager()
+      ) && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
         isManager()
       );
       
-      // Löschen von Benachrichtigungen nur für Manager
+      // Allow managers to delete notifications
       allow delete: if isManager();
     }
-    
-    // ****************
-    // ** Waitlist **
-    // ****************
+
+    // Waitlist Collection Rules
     match /waitlist/{waitlistId} {
-      // Lesen: Eigene Einträge, Zugriffe auf das Pferd oder Manager
+      // Allow users to read waitlist entries they created
       allow read: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || 
         hasHorseAccess(resource.data.horseId) ||
         isManager()
       );
       
-      // Erstellen: Zugriff auf das Pferd oder Manager
+      // Allow creating waitlist entries if user has access to the horse
       allow create: if isAuthenticated() && (
         hasHorseAccess(request.resource.data.horseId) ||
         isManager()
       );
       
-      // Aktualisieren: Eigene Einträge, Zugriff auf das Pferd oder Manager
+      // Allow updating own waitlist entries
       allow update: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
         hasHorseAccess(resource.data.horseId) ||
         isManager()
       );
       
-      // Löschen: Eigene Einträge, Zugriff auf das Pferd oder Manager
+      // Allow deleting own waitlist entries
       allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
         hasHorseAccess(resource.data.horseId) ||
         isManager()
       );
     }
-    
-    // ****************
-    // ** Settings **
-    // ****************
+
+
     match /settings/features {
       allow read: if true;  // Alle dürfen Features lesen
       allow write: if isManager();  // Nur Manager dürfen Features schreiben
     }
-    
+
     match /settings/{settingId} {
       allow read: if isAuthenticated();
       allow write: if isManager();
     }
-    
-    // ***************
-    // ** News **
-    // ***************
+
     match /news/{newsId} {
       allow read: if isAuthenticated();
       allow create, update, delete: if isManager();
     }
-    
-    // ****************
-    // ** Users **
-    // ****************
+
     match /users/{userId} {
-      // Lesen: Authentifizierte Benutzer
       allow read: if isAuthenticated();
-      
-      // Erstellen: Jeder darf ein Benutzerkonto erstellen
       allow create: if true;
-      
-      // Aktualisieren: Manager oder der eigene Benutzer
       allow update: if isManager() || (isAuthenticated() && request.auth.uid == userId);
-      
-      // Löschen: Nur Manager
       allow delete: if isManager();
     }
-    
-    // *******************
-    // ** Facilities **
-    // *******************
+
     match /facilities/{facilityId} {
       allow read: if isAuthenticated();
       allow write: if isManager();
     }
     
-    // *****************
-    // ** Bookings **
-    // *****************
     match /bookings/{bookingId} {
-      // Lesen: Authentifizierte Benutzer
       allow read: if isAuthenticated();
-      
-      // Erstellen: Authentifizierte Benutzer mit Zugriff auf das Pferd oder Manager und existierende Einrichtung
       allow create: if isAuthenticated() && 
         (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
         exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
-      
-      // Aktualisieren und Löschen: Authentifizierte Benutzer, die die Buchung erstellt haben oder Zugriff auf das Pferd haben, und die Buchung noch nicht gestartet ist, oder Manager
       allow update, delete: if isAuthenticated() && (
         (
           resource.data.userId == request.auth.uid ||
@@ -180,17 +131,9 @@ service cloud.firestore {
       );
     }
     
-    // ****************
-    // ** Horses **
-    // ****************
     match /horses/{horseId} {
-      // Lesen: Authentifizierte Benutzer
       allow read: if isAuthenticated();
-      
-      // Erstellen: Genehmigte Benutzer
       allow create: if isApproved();
-      
-      // Aktualisieren: Besitzer, Manager oder spezifische Bedingungen für Co-Riders
       allow update: if isAuthenticated() && (
         resource.data.owner.id == request.auth.uid ||
         isManager() ||
@@ -205,13 +148,10 @@ service cloud.firestore {
           )
         )
       );
-      
-      // Löschen: Genehmigte Benutzer, die Besitzer sind oder Manager
       allow delete: if isApproved() && (
         resource.data.owner.id == request.auth.uid || 
         isManager()
       );
     }
-    
   }
 }
