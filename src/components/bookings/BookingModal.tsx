@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { 
-  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit, in as firestoreIn 
+  collection, query, getDocs, where, doc, getDoc, Timestamp, deleteDoc, addDoc, updateDoc, runTransaction, limit, or, in as firestoreIn 
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -271,16 +271,59 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if (!selectedSlot || !facility?.id) return 0;
 
     try {
-      const waitlistRef = collection(db, 'waitlist');
-      const qWaitlist = query(
-        waitlistRef,
-        where('facilityId', '==', facility.id),
-        where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
-        limit(1)
-      );
+      let count = 0;
 
-      const waitlistSnap = await getDocs(qWaitlist);
-      return waitlistSnap.size;
+      if (isManager) {
+        // Manager können alle Waitlist-Einträge für den Slot sehen
+        const qManager = query(
+          collection(db, 'waitlist'),
+          where('facilityId', '==', facility.id),
+          where('startTime', '==', Timestamp.fromDate(selectedSlot.start))
+        );
+
+        const managerSnap = await getDocs(qManager);
+        count += managerSnap.size;
+      } else {
+        // Benutzer-spezifische Waitlist-Einträge
+        const qUser = query(
+          collection(db, 'waitlist'),
+          where('facilityId', '==', facility.id),
+          where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+          where('userId', '==', user?.uid)
+        );
+
+        const userSnap = await getDocs(qUser);
+        const userWaitlist = userSnap.size;
+        count += userWaitlist;
+
+        // Waitlist-Einträge für Pferde, auf die der Benutzer Zugriff hat
+        const accessibleHorseIds = horses
+          .filter(horse => horse.userHasAccess)
+          .map(horse => horse.id);
+
+        if (accessibleHorseIds.length > 0) {
+          // Firestore 'in' Operator unterstützt bis zu 10 Elemente
+          const chunks = [];
+          const chunkSize = 10;
+          for (let i = 0; i < accessibleHorseIds.length; i += chunkSize) {
+            chunks.push(accessibleHorseIds.slice(i, i + chunkSize));
+          }
+
+          for (const chunk of chunks) {
+            const qHorse = query(
+              collection(db, 'waitlist'),
+              where('facilityId', '==', facility.id),
+              where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
+              where('horseId', 'in', chunk)
+            );
+
+            const horseSnap = await getDocs(qHorse);
+            count += horseSnap.size;
+          }
+        }
+      }
+
+      return count;
     } catch (err: any) {
       console.error("Fehler beim Zählen der Wartelisten-Einträge:", err);
       throw err;
@@ -355,7 +398,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         let horseWaitlist: Booking[] = [];
 
         if (accessibleHorseIds.length > 0) {
-          // Firestore 'in' operator unterstützt bis zu 10 Elemente
+          // Firestore 'in' Operator unterstützt bis zu 10 Elemente
           const chunks = [];
           const chunkSize = 10;
           for (let i = 0; i < accessibleHorseIds.length; i += chunkSize) {
@@ -367,7 +410,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               waitlistRef,
               where('facilityId', '==', facility.id),
               where('startTime', '==', Timestamp.fromDate(selectedSlot.start)),
-              where('horseId', 'in', chunk as any) // Type assertion, Firestore expects specific types
+              where('horseId', 'in', chunk)
             );
 
             const horseSnap = await getDocs(qHorse);
