@@ -684,7 +684,7 @@ console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
                       }
 
                       if (booking.status === 'confirmed') {
-                        statusText = (Gebucht von ${booking.userDisplayName});
+                        statusText = (`Gebucht von ${booking.userDisplayName}`);
                       }
 
                       // X Button immer zeigen, wenn eine Buchung existiert
