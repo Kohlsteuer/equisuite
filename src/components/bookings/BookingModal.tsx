@@ -202,10 +202,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         if (data.confirmationDeadline) {
           const deadline = data.confirmationDeadline.toDate();
           if (b.status === 'pending-confirmation' && new Date() > deadline) {
-            // Frist abgelaufen, Buchung löschen
-            await deleteDoc(doc(db, 'bookings', b.id));
-            console.log(Buchung ${b.id} wurde aufgrund abgelaufener Frist gelöscht.);
-            continue; 
+
+// Frist abgelaufen, Buchung löschen
+await deleteDoc(doc(db, 'bookings', b.id));
+console.log(`Buchung ${b.id} wurde aufgrund abgelaufener Frist gelöscht.`);
+continue;
+          
           } else {
             b.confirmationDeadline = deadline;
             if (b.status === 'pending-confirmation') {
