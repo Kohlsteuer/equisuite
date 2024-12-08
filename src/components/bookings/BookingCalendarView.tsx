@@ -225,19 +225,19 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       
       const horseData = horseDoc.data();
       console.log('Horse data:', {
-        ownerId: horseData.owner?.id,
+        ownerId: horseData?.owner?.id,
         currentUserId: user.uid,
-        coRiders: horseData.coRiders
+        coRiders: horseData?.coRiders
       });
 
       // Besitzer darf immer stornieren
-      if (horseData.owner?.id === user.uid) {
+      if (horseData?.owner?.id === user.uid) {
         console.log('User is horse owner - allowing cancel');
         return true;
       }
       
       // Co-Riders dürfen stornieren, wenn sie approved sind
-      const isApprovedCoRider = horseData.coRiders?.[user.uid]?.status === 'approved';
+      const isApprovedCoRider = horseData?.coRiders?.[user.uid]?.status === 'approved';
       if (isApprovedCoRider) {
         console.log('User is approved co-rider - allowing cancel');
         return true;
@@ -528,6 +528,14 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
     }
   }, [selectedTimeSlot, facility, user, waitlistEntries, bookings]);
+
+  // Initialisiere die Daten, sobald die Komponente gemountet wird
+  // Dieser Schritt ist optional, da die useEffect-Hooks bereits die Daten laden
+  // Sie können diesen Abschnitt entfernen, wenn er redundant ist
+  useEffect(() => {
+    loadBookings();
+    loadWaitlist();
+  }, [loadBookings, loadWaitlist]);
 
   if (!facility) return null;
 
