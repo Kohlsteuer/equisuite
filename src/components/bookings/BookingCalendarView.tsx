@@ -25,7 +25,6 @@ import { createNotification } from '../../utils/notifications';
 import { BookingCalendar } from './BookingCalendar';
 import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
-import { BlockedTimeModal } from './BlockedTimeModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
 
 interface BookingCalendarViewProps {
@@ -497,6 +496,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       await deleteDoc(doc(db, 'waitlist', entryId));
 
+      // Laden Sie die Warteliste und Buchungen neu
+      await loadWaitlist();
+      await loadBookings();
+
       setSuccess('Wartelistenplatz wurde erfolgreich storniert.');
     } catch (error: any) {
       console.error('Error canceling waitlist entry:', error);
@@ -506,7 +509,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         setError(error.message || 'Wartelistenplatz konnte nicht storniert werden.');
       }
     }
-  }, [isManager, user.uid, hasHorseAccess]);
+  }, [isManager, user.uid, hasHorseAccess, loadWaitlist, loadBookings]);
 
   // Handle für das Hinzufügen zur Warteliste, memoisiert mit useCallback
   const handleJoinWaitlist = useCallback(async (horseId: string) => {
@@ -567,6 +570,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       setSuccess('Sie wurden erfolgreich zur Warteliste hinzugefügt.');
       setIsBookingModalOpen(false);
+
+      // Laden Sie die Warteliste und Buchungen neu
+      await loadWaitlist();
+      await loadBookings();
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       if (error.code === 'permission-denied') {
@@ -575,7 +582,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
       }
     }
-  }, [selectedTimeSlot, facility, user, waitlistEntries, bookings, isSameSlot]);
+  }, [selectedTimeSlot, facility, user, waitlistEntries, bookings, isSameSlot, loadWaitlist, loadBookings]);
 
   // Initialisiere die Daten, sobald die Komponente gemountet wird
   // Dieser Schritt ist optional, da die useEffect-Hooks bereits die Daten laden
@@ -690,6 +697,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         waitlistEntries={waitlistEntries.filter(entry => 
           selectedTimeSlot ? isSameSlot(entry.startTime, selectedTimeSlot.start) : false
         )}
+        loadWaitlist={loadWaitlist}  {/* Hinzugefügt */}
+        loadBookings={loadBookings}  {/* Hinzugefügt */}
       />
 
       {/* Fehler- und Erfolgsmeldungen als Modal */}
@@ -705,3 +714,5 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     </div>
   );
 };
+
+export default BookingCalendarView;
