@@ -7,7 +7,7 @@ import {
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
-import { isSameDay, subMinutes } from 'date-fns';
+import { isSameDay, subMinutes, setSeconds, setMilliseconds } from 'date-fns';
 
 interface Booking {
   id: string;
@@ -57,7 +57,7 @@ interface BookingModalProps {
   selectedSlot: { start: Date; end: Date } | null;
   isManager: boolean;
   facility: any;
-  canCancelBooking: (booking: Booking) => Promise<boolean>;
+  canCancelBooking: (booking: Booking) => boolean;
   existingBookings: Booking[]; // Bereits vorhanden
   waitlistEntries: WaitlistEntry[]; // **Hinzugefügt**
 }
@@ -89,6 +89,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [hasWaitlistEntry, setHasWaitlistEntry] = useState<boolean>(false); // Neue State-Variable
   const [success, setSuccess] = useState<string | null>(null); // Erfolgsmeldung
 
+  // Hilfsfunktion zum Vergleichen von Slots bis zur Minute
+  const isSameSlot = (date1: Date, date2: Date) => {
+    return (
+      date1.getFullYear() === date2.getFullYear() &&
+      date1.getMonth() === date2.getMonth() &&
+      date1.getDate() === date2.getDate() &&
+      date1.getHours() === date2.getHours() &&
+      date1.getMinutes() === date2.getMinutes()
+    );
+  };
+
   // Überwache die Fenstergröße für responsives Design
   useEffect(() => {
     const handleResize = () => {
@@ -111,19 +122,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   }, [isOpen]);
 
   // Lade alle Daten, wenn das Modal geöffnet wird
-useEffect(() => {
-  if (isOpen) {
-    setSelectedHorse(null);
-    setSearchTerm('');
-    setError(null);
-    setSuccess(null);
-    loadHorses();
-    checkCapacity();
-    computeCancelPermissions();
-    setHasWaitlistEntry(waitlistEntries.length >= 1);
-  }
-}, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings]);
-
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedHorse(null);
+      setSearchTerm('');
+      setError(null);
+      setSuccess(null);
+      loadHorses();
+      checkCapacity();
+      computeCancelPermissions();
+      setHasWaitlistEntry(waitlistEntries.length >= 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings]); // **Added existingBookings**
 
   // Lade alle Pferde aus Firestore
   const loadHorses = useCallback(async () => {
@@ -158,6 +169,8 @@ useEffect(() => {
 
       setHorses(horsesList);
       setFilteredHorses(horsesList);
+
+      console.log('Loaded Horses with Bookings and Waitlists:', horsesList);
     } catch (err: any) {
       console.error("Fehler beim Laden der Pferde:", err);
       setError(err.message || 'Pferde konnten nicht geladen werden');
@@ -181,9 +194,7 @@ useEffect(() => {
 
       const overlappingBookings = existingBookings.filter(booking => {
         return (
-          isSameDay(booking.startTime, selectedSlot.start) &&
-          booking.startTime.getHours() === selectedSlot.start.getHours() &&
-          booking.startTime.getMinutes() === selectedSlot.start.getMinutes() &&
+          isSameSlot(booking.startTime, selectedSlot.start) &&
           (booking.status === 'confirmed' || booking.status === 'pending-confirmation')
         );
       });
@@ -193,7 +204,7 @@ useEffect(() => {
       console.error("Fehler beim Überprüfen der Kapazität:", err);
       setError(err.message || 'Kapazität konnte nicht überprüft werden');
     }
-  }, [selectedSlot, facility, existingBookings]);
+  }, [selectedSlot, facility, existingBookings, isSameSlot]);
 
   // Berechne die Berechtigungen zum Stornieren
   const computeCancelPermissions = useCallback(async () => {
@@ -260,7 +271,7 @@ useEffect(() => {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Buchung konnte nicht storniert werden');
     }
-  }, [onCancelBooking, checkCapacity, computeCancelPermissions, waitlistEntries, facility, selectedSlot]);
+  }, [onCancelBooking, checkCapacity, computeCancelPermissions, waitlistEntries, facility, selectedSlot, isSameSlot]);
 
   // Handle für das Hinzufügen zur Warteliste
   const handleJoinWaitlistInternal = useCallback(async (horseId: string) => {
@@ -269,7 +280,7 @@ useEffect(() => {
     // Überprüfe, ob bereits ein Wartelistenplatz existiert
     const existingWaitlist = waitlistEntries.find(entry => 
       entry.horseId === horseId && 
-      entry.startTime.getTime() === selectedSlot.start.getTime()
+      isSameSlot(entry.startTime, selectedSlot.start)
     );
 
     if (existingWaitlist) {
@@ -279,7 +290,7 @@ useEffect(() => {
 
     // Überprüfe, ob die Slot-Kapazität erreicht ist
     const bookingsForSlot = existingBookings.filter(booking => 
-      booking.startTime.getTime() === selectedSlot.start.getTime()
+      isSameSlot(booking.startTime, selectedSlot.start)
     );
 
     if (bookingsForSlot.length < facility.capacity) {
@@ -325,7 +336,7 @@ useEffect(() => {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
     }
-  }, [selectedSlot, facility, user, waitlistEntries, existingBookings, onClose, horses]);
+  }, [selectedSlot, facility, user, waitlistEntries, existingBookings, onClose, horses, isSameSlot]);
 
   // Funktion zum Entfernen eines Wartelisten-Eintrags
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {
@@ -363,6 +374,12 @@ useEffect(() => {
       setFilteredHorses(horses);
     }
   }, [searchTerm, horses]);
+
+  // Debugging: Überprüfe die übergebenen Buchungen und Wartelistenplätze
+  useEffect(() => {
+    console.log('BookingModal: existingBookings:', existingBookings);
+    console.log('BookingModal: waitlistEntries:', waitlistEntries);
+  }, [existingBookings, waitlistEntries]);
 
   if (!isOpen || !selectedSlot) return null;
 
