@@ -44,7 +44,7 @@ interface Booking {
   userDisplayName: string;
   horseOwnerId: string;
   status: string;
-  confirmationDeadline?: Date; // Hinzugefügt
+  confirmationDeadline?: Date;
 }
 
 interface WaitlistEntry {
@@ -66,7 +66,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 }) => {
   const { user } = useAuth();
   const { isManager } = useUserRole();
-  const { canManageHorse } = useHorseAccess();
+  const { hasHorseAccess } = useHorseAccess();
   const [facility, setFacility] = useState<any>(null);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ start: Date; end: Date } | null>(null);
@@ -144,7 +144,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
               status: bookingData.status || 'pending',
               confirmationDeadline: bookingData.confirmationDeadline
                 ? bookingData.confirmationDeadline.toDate()
-                : undefined // **Konvertiert Timestamp zu Date**
+                : undefined
             };
           })
         );
@@ -390,6 +390,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             )
         );
       }
+
+      setSuccess('Buchung wurde erfolgreich erstellt.');
     } catch (error: any) {
       console.error('Error creating booking:', error);
       setError(error.message || 'Die Buchung konnte nicht erstellt werden.');
@@ -416,6 +418,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           startTime: booking.startTime
         }
       });
+
+      setSuccess('Buchung wurde bestätigt.');
     } catch (error: any) {
       console.error('Error confirming booking:', error);
       setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
@@ -455,6 +459,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           startTime: booking.startTime
         }
       });
+
+      setSuccess('Buchung wurde erfolgreich storniert.');
     } catch (error: any) {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Die Buchung konnte nicht storniert werden.');
@@ -472,14 +478,35 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   // Handle für das Stornieren eines Wartelisten-Eintrags, memoisiert mit useCallback
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {
     try {
+      const entryDoc = await getDoc(doc(db, 'waitlist', entryId));
+      if (!entryDoc.exists()) {
+        setError('Wartelisten-Eintrag existiert nicht.');
+        return;
+      }
+
+      const entryData = entryDoc.data();
+      const horseId = entryData.horseId;
+
+      // Prüfe, ob der Benutzer berechtigt ist, diesen Eintrag zu löschen
+      const canDelete = isManager || (entryData.userId === user.uid && await hasHorseAccess(horseId));
+
+      if (!canDelete) {
+        setError('Sie haben keine Berechtigung, diesen Wartelisten-Eintrag zu löschen.');
+        return;
+      }
+
       await deleteDoc(doc(db, 'waitlist', entryId));
-      console.log(`Wartelisten-Eintrag ${entryId} erfolgreich storniert.`);
-      setSuccess('Wartelistenplatz erfolgreich storniert.');
+
+      setSuccess('Wartelistenplatz wurde erfolgreich storniert.');
     } catch (error: any) {
-      console.error('Fehler beim Stornieren des Wartelisten-Eintrags:', error);
-      setError('Der Wartelisten-Eintrag konnte nicht storniert werden.');
+      console.error('Error canceling waitlist entry:', error);
+      if (error.code === 'permission-denied') {
+        setError('Sie haben keine Berechtigung, diesen Wartelisten-Eintrag zu löschen.');
+      } else {
+        setError(error.message || 'Wartelistenplatz konnte nicht storniert werden.');
+      }
     }
-  }, []);
+  }, [isManager, user.uid, hasHorseAccess]);
 
   // Handle für das Hinzufügen zur Warteliste, memoisiert mit useCallback
   const handleJoinWaitlist = useCallback(async (horseId: string) => {
@@ -542,7 +569,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       setIsBookingModalOpen(false);
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
-      setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
+      if (error.code === 'permission-denied') {
+        setError('Sie haben keine Berechtigung, einen Wartelisten-Eintrag zu erstellen.');
+      } else {
+        setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
+      }
     }
   }, [selectedTimeSlot, facility, user, waitlistEntries, bookings, isSameSlot]);
 
@@ -623,7 +654,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onDateChange={setSelectedDate}
             facility={facility}
             existingBookings={bookings}
-            waitlistEntries={waitlistEntries} // Hinzugefügt
+            waitlistEntries={waitlistEntries}
             onTimeSlotSelect={handleTimeSlotSelect}
             selectedTimeSlot={selectedTimeSlot}
             view={view}
@@ -648,7 +679,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         onBook={handleBooking}
         onConfirmBooking={handleConfirmBooking}
         onCancelBooking={handleCancelBooking}
-        onJoinWaitlist={handleJoinWaitlist} // Hinzugefügt
+        onJoinWaitlist={handleJoinWaitlist}
         selectedSlot={selectedTimeSlot}
         isManager={isManager}
         facility={facility}
@@ -658,7 +689,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         )}
         waitlistEntries={waitlistEntries.filter(entry => 
           selectedTimeSlot ? isSameSlot(entry.startTime, selectedTimeSlot.start) : false
-        )} // Hinzugefügt
+        )}
       />
 
       {/* Fehler- und Erfolgsmeldungen als Modal */}
