@@ -10,8 +10,10 @@ import {
   doc,
   getDoc,
   updateDoc,
+  runTransaction,
+  where,
   Timestamp,
-  where
+  limit
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -53,6 +55,7 @@ interface WaitlistEntry {
   createdAt: Date;
   status: string;
   userDisplayName: string;
+  horseName?: string;
 }
 
 export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
@@ -67,7 +70,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ start: Date; end: Date } | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [waitlistEntries, setWaitlistEntries] = useState<WaitlistEntry[]>([]);
@@ -75,6 +77,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
 
+  // Überwache die Fenstergröße für responsives Design
   useEffect(() => {
     const handleResize = () => {
       const width = window.innerWidth;
@@ -275,6 +278,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
+  // Handle für die Buchung
   const handleBooking = async (horseId: string) => {
     if (!selectedTimeSlot || !facility || !user) return;
 
@@ -340,10 +344,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       }
     } catch (error: any) {
       console.error('Error creating booking:', error);
-      setError(error.message || 'Die Buchung konnte nicht erstellt werden.');
+      setError(error.message || 'Die Buchung konnte nicht erstellt.');
     }
   };
 
+  // Handle für die Bestätigung einer Buchung
   const handleConfirmBooking = async (booking: Booking) => {
     if (!isManager) return;
 
@@ -369,6 +374,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
+  // Handle für das Stornieren einer Buchung
   const handleCancelBooking = async (booking: Booking) => {
     try {
       console.log('Attempting to cancel booking:', {
@@ -407,6 +413,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
+  // Handle für die Auswahl eines Zeit-Slots
   const handleTimeSlotSelect = (slot: { start: Date; end: Date } | null) => {
     setSelectedTimeSlot(slot);
     if (slot) {
@@ -417,15 +424,78 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   };
 
+  // Handle für das Stornieren eines Wartelisten-Eintrags
   const handleCancelWaitlistEntry = async (entryId: string) => {
     try {
       await deleteDoc(doc(db, 'waitlist', entryId));
       console.log(`Wartelisten-Eintrag ${entryId} erfolgreich storniert.`);
-      setHasWaitlistEntry(false);
-      onClose();
+      setSuccess('Wartelistenplatz erfolgreich storniert.');
     } catch (error: any) {
       console.error('Fehler beim Stornieren des Wartelisten-Eintrags:', error);
       setError('Der Wartelisten-Eintrag konnte nicht storniert werden.');
+    }
+  };
+
+  // Handle für das Hinzufügen zur Warteliste
+  const handleJoinWaitlist = async (horseId: string) => {
+    if (!selectedTimeSlot || !facility || !user) return;
+
+    // Überprüfe, ob bereits ein Wartelistenplatz existiert
+    const existingWaitlist = waitlistEntries.find(entry => 
+      entry.horseId === horseId && 
+      entry.startTime.getTime() === selectedTimeSlot.start.getTime()
+    );
+
+    if (existingWaitlist) {
+      setError('Es existiert bereits ein Wartelistenplatz für dieses Pferd in diesem Slot.');
+      return;
+    }
+
+    // Überprüfe, ob die Slot-Kapazität erreicht ist
+    const bookingsForSlot = bookings.filter(booking => 
+      booking.startTime.getTime() === selectedTimeSlot.start.getTime()
+    );
+
+    if (bookingsForSlot.length < facility.capacity) {
+      setError('Dieser Slot ist noch verfügbar. Bitte buchen Sie stattdessen.');
+      return;
+    }
+
+    try {
+      await runTransaction(db, async (transaction) => {
+        const waitlistRef = collection(db, 'waitlist');
+        const q = query(
+          waitlistRef,
+          where('facilityId', '==', facility.id),
+          where('horseId', '==', horseId),
+          where('startTime', '==', Timestamp.fromDate(selectedTimeSlot.start)),
+          limit(1)
+        );
+
+        const waitlistSnap = await getDocs(q);
+
+        if (!waitlistSnap.empty) {
+          throw new Error('Es existiert bereits ein Wartelistenplatz für dieses Pferd in diesem Slot.');
+        }
+
+        const newWaitlistEntry = {
+          facilityId: facility.id,
+          horseId: horseId,
+          userId: user.uid,
+          startTime: Timestamp.fromDate(selectedTimeSlot.start),
+          endTime: Timestamp.fromDate(selectedTimeSlot.end),
+          createdAt: Timestamp.now(),
+          status: 'pending'
+        };
+
+        await addDoc(waitlistRef, newWaitlistEntry);
+      });
+
+      setSuccess('Sie wurden erfolgreich zur Warteliste hinzugefügt.');
+      setIsBookingModalOpen(false);
+    } catch (error: any) {
+      console.error('Error joining waitlist:', error);
+      setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
     }
   };
 
@@ -514,11 +584,12 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           setIsBookingModalOpen(false);
           setSelectedTimeSlot(null);
           setError(null);
+          setSuccess(null);
         }}
         onBook={handleBooking}
         onConfirmBooking={handleConfirmBooking}
         onCancelBooking={handleCancelBooking}
-        onJoinWaitlist={handleJoinWaitlist}
+        onJoinWaitlist={handleJoinWaitlist} // **Hinzugefügt**
         selectedSlot={selectedTimeSlot}
         isManager={isManager}
         facility={facility}
