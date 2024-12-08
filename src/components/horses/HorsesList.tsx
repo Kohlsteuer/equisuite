@@ -70,6 +70,7 @@ export const HorsesList = () => {
   const [horseToDelete, setHorseToDelete] = useState<Horse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState<string>(''); // Suchzustand hinzufügen
 
   // Funktion zur Überprüfung, ob der aktuelle Benutzer der Eigentümer eines Pferdes ist
   const isOwner = (horse: Horse) => {
@@ -421,6 +422,14 @@ export const HorsesList = () => {
     }
   };
 
+  // Funktion zum Filtern der Pferde basierend auf dem Suchbegriff
+  const filteredHorses = horses.filter((horse) => {
+    const query = searchQuery.toLowerCase();
+    const horseName = horse.name.toLowerCase();
+    const ownerName = horse.owner.name?.toLowerCase() || '';
+    return horseName.includes(query) || ownerName.includes(query);
+  });
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -431,10 +440,21 @@ export const HorsesList = () => {
 
   return (
     <div className="space-y-4 sm:space-y-6">
+      {/* Suchleiste hinzufügen */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
           Pferde
         </h2>
+        {/* Suchinput */}
+        <div className="w-full sm:w-1/3">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Nach Pferd oder Besitzer suchen..."
+            className="w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+          />
+        </div>
         {/* Anzeige der "Pferd hinzufügen"-Schaltfläche für Manager und authentifizierte Benutzer */}
         {(isManager || (!isLoading && !isCoRider)) && (
           <button
@@ -454,217 +474,226 @@ export const HorsesList = () => {
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {horses.map((horse) => (
-          <div
-            key={horse.id}
-            className="bg-white dark:bg-gray-800 rounded-lg shadow-sm hover:shadow-md transition-shadow duration-200"
-          >
-            <div className="p-4">
-              <div className="flex flex-col space-y-4">
-                {/* Horse Header */}
-                <div className="flex items-start justify-between">
-                  <div
-                    className={`flex-1 min-w-0 ${
-                      features.publicProfiles ? 'cursor-pointer' : ''
-                    }`}
-                    onClick={() =>
-                      features.publicProfiles && setSelectedHorse(horse)
-                    }
-                  >
-                    <h3 className="text-lg font-medium text-gray-900 dark:text-white truncate">
-                      {horse.name}
-                    </h3>
-                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                      {horse.breed}
-                    </p>
-                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                      Besitzer: {horse.owner.name}
-                    </p>
+        {filteredHorses.length > 0 ? (
+          filteredHorses.map((horse) => (
+            <div
+              key={horse.id}
+              className="bg-white dark:bg-gray-800 rounded-lg shadow-sm hover:shadow-md transition-shadow duration-200"
+            >
+              <div className="p-4">
+                <div className="flex flex-col space-y-4">
+                  {/* Horse Header */}
+                  <div className="flex items-start justify-between">
+                    <div
+                      className={`flex-1 min-w-0 ${
+                        features.publicProfiles ? 'cursor-pointer' : ''
+                      }`}
+                      onClick={() =>
+                        features.publicProfiles && setSelectedHorse(horse)
+                      }
+                    >
+                      <h3 className="text-lg font-medium text-gray-900 dark:text-white truncate">
+                        {horse.name}
+                      </h3>
+                      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                        {horse.breed}
+                      </p>
+                      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                        Besitzer: {horse.owner.name}
+                      </p>
+                    </div>
+
+                    {/* Anzeige der Bearbeiten- und Löschen-Schaltflächen für Manager und Eigentümer */}
+                    {(isManager || isOwner(horse)) && (
+                      <div className="flex space-x-2 ml-4">
+                        <button
+                          onClick={() => {
+                            setEditingHorse(horse);
+                            setIsModalOpen(true);
+                          }}
+                          className="p-2 rounded-lg text-indigo-600 hover:text-indigo-900 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-300 dark:hover:bg-indigo-900/50"
+                          title="Pferd bearbeiten"
+                        >
+                          <Edit2 className="h-5 w-5" />
+                        </button>
+                        <button
+                          onClick={() => setHorseToDelete(horse)}
+                          className="p-2 rounded-lg text-red-600 hover:text-red-900 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/50"
+                          title="Pferd löschen"
+                        >
+                          <Trash2 className="h-5 w-5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Anzeige der Bearbeiten- und Löschen-Schaltflächen für Manager und Eigentümer */}
-                  {(isManager || isOwner(horse)) && (
-                    <div className="flex space-x-2 ml-4">
-                      <button
-                        onClick={() => {
-                          setEditingHorse(horse);
-                          setIsModalOpen(true);
-                        }}
-                        className="p-2 rounded-lg text-indigo-600 hover:text-indigo-900 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-300 dark:hover:bg-indigo-900/50"
-                        title="Pferd bearbeiten"
-                      >
-                        <Edit2 className="h-5 w-5" />
-                      </button>
-                      <button
-                        onClick={() => setHorseToDelete(horse)}
-                        className="p-2 rounded-lg text-red-600 hover:text-red-900 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/50"
-                        title="Pferd löschen"
-                      >
-                        <Trash2 className="h-5 w-5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Co-Riders Section */}
-                {features.coRiderSystem &&
-                  (Object.keys(horse.coRiders || {}).length > 0 ||
-                    horse.owner.id === user?.uid ||
-                    isManager) && (
-                    <div className="space-y-2">
-                      <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        Reitbeteiligungen
-                      </h4>
+                  {/* Co-Riders Section */}
+                  {features.coRiderSystem &&
+                    (Object.keys(horse.coRiders || {}).length > 0 ||
+                      horse.owner.id === user?.uid ||
+                      isManager) && (
                       <div className="space-y-2">
-                        {Object.entries(horse.coRiders || {})
-                          .filter(([_, coRider]) => coRider.status !== 'denied')
-                          .map(([id, coRider]) => {
-                            console.log(`Rendering coRider: ${id}, Name: ${coRider.name}`); // Debugging
-                            return (
-                              <div
-                                key={id}
-                                className="flex flex-col sm:flex-row sm:items-center gap-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3"
-                              >
-                                <div className="flex flex-col min-w-0 flex-1">
-                                  <div className="flex items-center justify-center space-x-1">
-                                    <span className="font-medium text-sm truncate dark:text-gray-200">
-                                      {coRider.name || 'Unbekannt'}
-                                    </span>
-                                    <span
-                                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                        coRider.status === 'approved'
-                                          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                          : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-                                      }`}
-                                    >
-                                      {coRider.status === 'approved'
-                                        ? 'Bestätigt'
-                                        : 'Ausstehend'}
-                                    </span>
+                        <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                          Reitbeteiligungen
+                        </h4>
+                        <div className="space-y-2">
+                          {Object.entries(horse.coRiders || {})
+                            .filter(
+                              ([_, coRider]) => coRider.status !== 'denied'
+                            )
+                            .map(([id, coRider]) => {
+                              console.log(`Rendering coRider: ${id}, Name: ${coRider.name}`); // Debugging
+                              return (
+                                <div
+                                  key={id}
+                                  className="flex flex-col sm:flex-row sm:items-center gap-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3"
+                                >
+                                  <div className="flex flex-col min-w-0 flex-1">
+                                    <div className="flex items-center justify-center space-x-1">
+                                      <span className="font-medium text-sm truncate dark:text-gray-200">
+                                        {coRider.name || 'Unbekannt'}
+                                      </span>
+                                      <span
+                                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                          coRider.status === 'approved'
+                                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                                            : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
+                                        }`}
+                                      >
+                                        {coRider.status === 'approved'
+                                          ? 'Bestätigt'
+                                          : 'Ausstehend'}
+                                      </span>
+                                    </div>
                                   </div>
-                                </div>
 
-                                {(horse.owner.id === user?.uid || isManager) && (
-                                  <div className="flex flex-wrap gap-2">
-                                    {coRider.status === 'pending' ? (
-                                      <>
+                                  {(horse.owner.id === user?.uid || isManager) && (
+                                    <div className="flex flex-wrap gap-2">
+                                      {coRider.status === 'pending' ? (
+                                        <>
+                                          <button
+                                            onClick={() =>
+                                              handleCoRiderStatusChange(
+                                                horse,
+                                                id,
+                                                'approved'
+                                              )
+                                            }
+                                            className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-green-700 bg-green-100 hover:bg-green-200 dark:text-green-200 dark:bg-green-900 dark:hover:bg-green-800"
+                                          >
+                                            <CheckCircle className="h-4 w-4 sm:mr-1" />
+                                            <span className="hidden sm:inline">
+                                              Annehmen
+                                            </span>
+                                          </button>
+                                          <button
+                                            onClick={() =>
+                                              handleCoRiderStatusChange(
+                                                horse,
+                                                id,
+                                                'denied'
+                                              )
+                                            }
+                                            className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
+                                          >
+                                            <XCircle className="h-4 w-4 sm:mr-1" />
+                                            <span className="hidden sm:inline">
+                                              Ablehnen
+                                            </span>
+                                          </button>
+                                        </>
+                                      ) : (
                                         <button
                                           onClick={() =>
-                                            handleCoRiderStatusChange(
-                                              horse,
-                                              id,
-                                              'approved'
-                                            )
-                                          }
-                                          className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-green-700 bg-green-100 hover:bg-green-200 dark:text-green-200 dark:bg-green-900 dark:hover:bg-green-800"
-                                        >
-                                          <CheckCircle className="h-4 w-4 sm:mr-1" />
-                                          <span className="hidden sm:inline">
-                                            Annehmen
-                                          </span>
-                                        </button>
-                                        <button
-                                          onClick={() =>
-                                            handleCoRiderStatusChange(
-                                              horse,
-                                              id,
-                                              'denied'
-                                            )
+                                            handleRemoveCoRider(horse, id)
                                           }
                                           className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
                                         >
-                                          <XCircle className="h-4 w-4 sm:mr-1" />
+                                          <UserMinus className="h-4 w-4 sm:mr-1" />
                                           <span className="hidden sm:inline">
-                                            Ablehnen
+                                            Entfernen
                                           </span>
                                         </button>
-                                      </>
-                                    ) : (
-                                      <button
-                                        onClick={() =>
-                                          handleRemoveCoRider(horse, id)
-                                        }
-                                        className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
-                                      >
-                                        <UserMinus className="h-4 w-4 sm:mr-1" />
-                                        <span className="hidden sm:inline">
-                                          Entfernen
-                                        </span>
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                {/* Action Buttons */}
-                <div className="flex items-center justify-between pt-2">
-                  {features.publicProfiles && (
-                    <button
-                      onClick={() => setSelectedHorse(horse)}
-                      className="flex-1 sm:flex-none inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 dark:text-indigo-400 dark:bg-indigo-900/50 dark:hover:bg-indigo-900 rounded-md transition-colors"
-                    >
-                      Details
-                    </button>
-                  )}
-
-                  {features.coRiderSystem &&
-                    user &&
-                    user.uid !== horse.owner.id &&
-                    !horse.coRiders?.[user.uid] && (
+                  {/* Action Buttons */}
+                  <div className="flex items-center justify-between pt-2">
+                    {features.publicProfiles && (
                       <button
-                        onClick={() => handleCoRiderRequest(horse.id)}
-                        className="flex-1 sm:flex-none ml-2 inline-flex items-center justify-center px-4 py-2 text-sm text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 border border-indigo-600 dark:border-indigo-400 rounded-md"
+                        onClick={() => setSelectedHorse(horse)}
+                        className="flex-1 sm:flex-none inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 dark:text-indigo-400 dark:bg-indigo-900/50 dark:hover:bg-indigo-900 rounded-md transition-colors"
                       >
-                        Reitbeteiligung anfragen
+                        Details
                       </button>
                     )}
+
+                    {features.coRiderSystem &&
+                      user &&
+                      user.uid !== horse.owner.id &&
+                      !horse.coRiders?.[user.uid] && (
+                        <button
+                          onClick={() => handleCoRiderRequest(horse.id)}
+                          className="flex-1 sm:flex-none ml-2 inline-flex items-center justify-center px-4 py-2 text-sm text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 border border-indigo-600 dark:border-indigo-400 rounded-md"
+                        >
+                          Reitbeteiligung anfragen
+                        </button>
+                      )}
+                  </div>
                 </div>
               </div>
+            ))
+          ) : (
+            <div className="text-center col-span-full">
+              <p className="text-gray-500 dark:text-gray-400">
+                Keine Pferde gefunden, die den Suchkriterien entsprechen.
+              </p>
             </div>
-          ))}
-        </div>
-
-        {/* Modal zum Hinzufügen/Bearbeiten von Pferden */}
-        <HorseModal
-          isOpen={isModalOpen}
-          onClose={() => {
-            setIsModalOpen(false);
-            setEditingHorse(null);
-          }}
-          onSave={handleAddEdit}
-          horse={editingHorse}
-        />
-
-        {/* Modal für Pferde-Profile */}
-        {features.publicProfiles && (
-          <HorseProfileModal
-            isOpen={!!selectedHorse}
-            onClose={() => setSelectedHorse(null)}
-            horse={selectedHorse}
-            canEdit={
-              selectedHorse
-                ? isManager || selectedHorse.owner.id === user?.uid
-                : false
-            }
-          />
-        )}
-
-        {/* Bestätigungsmodal zum Löschen von Pferden */}
-        <ConfirmationModal
-          isOpen={!!horseToDelete}
-          onClose={() => setHorseToDelete(null)}
-          onConfirm={handleDelete}
-          title="Pferd löschen"
-          message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
-          confirmLabel="Löschen"
-          confirmStyle="danger"
-        />
+          )}
       </div>
+
+      {/* Modal zum Hinzufügen/Bearbeiten von Pferden */}
+      <HorseModal
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingHorse(null);
+        }}
+        onSave={handleAddEdit}
+        horse={editingHorse}
+      />
+
+      {/* Modal für Pferde-Profile */}
+      {features.publicProfiles && (
+        <HorseProfileModal
+          isOpen={!!selectedHorse}
+          onClose={() => setSelectedHorse(null)}
+          horse={selectedHorse}
+          canEdit={
+            selectedHorse
+              ? isManager || selectedHorse.owner.id === user?.uid
+              : false
+          }
+        />
+      )}
+
+      {/* Bestätigungsmodal zum Löschen von Pferden */}
+      <ConfirmationModal
+        isOpen={!!horseToDelete}
+        onClose={() => setHorseToDelete(null)}
+        onConfirm={handleDelete}
+        title="Pferd löschen"
+        message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
+        confirmLabel="Löschen"
+        confirmStyle="danger"
+      />
     </div>
   );
 };
