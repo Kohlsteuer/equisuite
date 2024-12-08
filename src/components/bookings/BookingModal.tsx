@@ -291,7 +291,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     // Überprüfe, ob die Slot-Kapazität erreicht ist
-    const bookingsForSlot = bookings.filter(booking => 
+    const bookingsForSlot = existingBookings.filter(booking => 
       isSameSlot(booking.startTime, selectedSlot.start)
     );
 
@@ -326,19 +326,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           createdAt: Timestamp.now(),
           status: 'pending',
           userDisplayName: user.displayName || 'Unbekannt',
-          horseName: bookings.find(b => b.horseId === horseId)?.horseName || 'Unbekannt'
+          horseName: existingBookings.find(b => b.horseId === horseId)?.horseName || 'Unbekannt'
         };
 
         await addDoc(waitlistRef, newWaitlistEntry);
       });
 
       setSuccess('Sie wurden erfolgreich zur Warteliste hinzugefügt.');
-      setIsBookingModalOpen(false);
+      onClose(); // Schließe das Modal nach erfolgreicher Wartelistenanmeldung
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
     }
-  }, [selectedSlot, facility, user, waitlistEntries, bookings, isSameSlot]);
+  }, [selectedSlot, facility, user, waitlistEntries, existingBookings, onClose, isSameSlot]);
 
   // Funktion zum Entfernen eines Wartelisten-Eintrags
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {
