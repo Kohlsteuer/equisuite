@@ -538,86 +538,85 @@ export const HorsesList = () => {
                         </h4>
                         <div className="space-y-2">
                           {Object.entries(horse.coRiders || {})
-                            .filter(([_, coRider]) => coRider.status !== 'denied')
-                            .map(([id, coRider]) => {
-                              console.log(`Rendering coRider: ${id}, Name: ${coRider.name}`); // Debugging
-                              return (
-                                <div
-                                  key={id}
-                                  className="flex flex-col sm:flex-row sm:items-center gap-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3"
-                                >
-                                  <div className="flex flex-col min-w-0 flex-1">
-                                    <div className="flex items-center justify-center space-x-1">
-                                      <span className="font-medium text-sm truncate dark:text-gray-200">
-                                        {coRider.name || 'Unbekannt'}
-                                      </span>
-                                      <span
-                                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                          coRider.status === 'approved'
-                                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                            : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-                                        }`}
-                                      >
-                                        {coRider.status === 'approved'
-                                          ? 'Bestätigt'
-                                          : 'Ausstehend'}
-                                      </span>
-                                    </div>
+                            .filter(
+                              ([_, coRider]) => coRider.status !== 'denied'
+                            )
+                            .map(([id, coRider]) => (
+                              <div
+                                key={id}
+                                className="flex flex-col sm:flex-row sm:items-center gap-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3"
+                              >
+                                <div className="flex flex-col min-w-0 flex-1">
+                                  <div className="flex items-center justify-center space-x-1">
+                                    <span className="font-medium text-sm truncate dark:text-gray-200">
+                                      {coRider.name || 'Unbekannt'}
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                        coRider.status === 'approved'
+                                          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                                          : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
+                                      }`}
+                                    >
+                                      {coRider.status === 'approved'
+                                        ? 'Bestätigt'
+                                        : 'Ausstehend'}
+                                    </span>
                                   </div>
+                                </div>
 
-                                  {(horse.owner.id === user?.uid || isManager) && (
-                                    <div className="flex flex-wrap gap-2">
-                                      {coRider.status === 'pending' ? (
-                                        <>
-                                          <button
-                                            onClick={() =>
-                                              handleCoRiderStatusChange(
-                                                horse,
-                                                id,
-                                                'approved'
-                                              )
-                                            }
-                                            className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-green-700 bg-green-100 hover:bg-green-200 dark:text-green-200 dark:bg-green-900 dark:hover:bg-green-800"
-                                          >
-                                            <CheckCircle className="h-4 w-4 sm:mr-1" />
-                                            <span className="hidden sm:inline">
-                                              Annehmen
-                                            </span>
-                                          </button>
-                                          <button
-                                            onClick={() =>
-                                              handleCoRiderStatusChange(
-                                                horse,
-                                                id,
-                                                'denied'
-                                              )
-                                            }
-                                            className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
-                                          >
-                                            <XCircle className="h-4 w-4 sm:mr-1" />
-                                            <span className="hidden sm:inline">
-                                              Ablehnen
-                                            </span>
-                                          </button>
-                                        </>
-                                      ) : (
+                                {(horse.owner.id === user?.uid || isManager) && (
+                                  <div className="flex flex-wrap gap-2">
+                                    {coRider.status === 'pending' ? (
+                                      <>
                                         <button
                                           onClick={() =>
-                                            handleRemoveCoRider(horse, id)
+                                            handleCoRiderStatusChange(
+                                              horse,
+                                              id,
+                                              'approved'
+                                            )
+                                          }
+                                          className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-green-700 bg-green-100 hover:bg-green-200 dark:text-green-200 dark:bg-green-900 dark:hover:bg-green-800"
+                                        >
+                                          <CheckCircle className="h-4 w-4 sm:mr-1" />
+                                          <span className="hidden sm:inline">
+                                            Annehmen
+                                          </span>
+                                        </button>
+                                        <button
+                                          onClick={() =>
+                                            handleCoRiderStatusChange(
+                                              horse,
+                                              id,
+                                              'denied'
+                                            )
                                           }
                                           className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
                                         >
-                                          <UserMinus className="h-4 w-4 sm:mr-1" />
+                                          <XCircle className="h-4 w-4 sm:mr-1" />
                                           <span className="hidden sm:inline">
-                                            Entfernen
+                                            Ablehnen
                                           </span>
                                         </button>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
+                                      </>
+                                    ) : (
+                                      <button
+                                        onClick={() =>
+                                          handleRemoveCoRider(horse, id)
+                                        }
+                                        className="flex-1 sm:flex-none inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
+                                      >
+                                        <UserMinus className="h-4 w-4 sm:mr-1" />
+                                        <span className="hidden sm:inline">
+                                          Entfernen
+                                        </span>
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
                         </div>
                       </div>
                     )}
@@ -647,14 +646,15 @@ export const HorsesList = () => {
                   </div>
                 </div>
               </div>
-            ))
-          ) : (
-            <div className="text-center col-span-full">
-              <p className="text-gray-500 dark:text-gray-400">
-                Keine Pferde gefunden, die den Suchkriterien entsprechen.
-              </p>
             </div>
-          )}
+          ))
+        ) : (
+          <div className="text-center col-span-full">
+            <p className="text-gray-500 dark:text-gray-400">
+              Keine Pferde gefunden, die den Suchkriterien entsprechen.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Modal zum Hinzufügen/Bearbeiten von Pferden */}
