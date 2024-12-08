@@ -1,4 +1,4 @@
-// src/components/BookingModal.tsx
+// src/components/bookings/BookingModal.tsx
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
@@ -64,7 +64,7 @@ interface BookingModalProps {
   loadBookings: () => void;      // Hinzugefügt
 }
 
-export const BookingModal: React.FC<BookingModalProps> = ({
+const BookingModal: React.FC<BookingModalProps> = ({
   isOpen,
   onClose,
   onBook,
@@ -91,6 +91,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
   const [hasWaitlistEntry, setHasWaitlistEntry] = useState<boolean>(false);
   const [success, setSuccess] = useState<string | null>(null);
+  
+  // Neuer Zustand zur Speicherung der Berechtigungen
+  const [permissions, setPermissions] = useState<{ [key: string]: boolean }>({});
 
   // Hilfsfunktion zum Vergleichen von Slots bis zur Minute
   const isSameSlot = (date1: Date, date2: Date) => {
@@ -134,8 +137,27 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       loadHorses();
       checkCapacity();
       setHasWaitlistEntry(waitlistEntries.length >= 1);
+      computePermissions(); // Berechtigungen berechnen
     }
-  }, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings, loadHorses, checkCapacity]);
+  }, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings, loadHorses, checkCapacity, computePermissions]);
+
+  // Funktion zum Berechnen der Berechtigungen
+  const computePermissions = useCallback(async () => {
+    const newPermissions: { [key: string]: boolean } = {};
+
+    for (const entry of waitlistEntries) {
+      if (isManager) {
+        newPermissions[entry.id] = true;
+      } else if (entry.userId === user?.uid) {
+        const hasAccess = await hasHorseAccess(entry.horseId);
+        newPermissions[entry.id] = hasAccess;
+      } else {
+        newPermissions[entry.id] = false;
+      }
+    }
+
+    setPermissions(newPermissions);
+  }, [waitlistEntries, isManager, user, hasHorseAccess]);
 
   // Lade alle Pferde aus Firestore
   const loadHorses = useCallback(async () => {
@@ -383,7 +405,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     // Überprüfe, ob die Slot-Kapazität erreicht ist
-    const bookingsForSlot = bookings.filter(booking => 
+    const bookingsForSlot = existingBookings.filter(booking => 
       isSameSlot(booking.startTime, selectedTimeSlot.start)
     );
 
@@ -418,7 +440,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           createdAt: Timestamp.now(),
           status: 'pending',
           userDisplayName: user.displayName || 'Unbekannt',
-          horseName: bookings.find(b => b.horseId === horseId)?.horseName || 'Unbekannt'
+          horseName: existingBookings.find(b => b.horseId === horseId)?.horseName || 'Unbekannt'
         };
 
         await addDoc(waitlistRef, newWaitlistEntry);
@@ -438,7 +460,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
       }
     }
-  }, [selectedTimeSlot, facility, user, waitlistEntries, bookings, isSameSlot, loadWaitlist, loadBookings]);
+  }, [selectedTimeSlot, facility, user, waitlistEntries, existingBookings, isSameSlot, loadWaitlist, loadBookings]);
 
   // Funktion zum Entfernen eines Wartelisten-Eintrags
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {
@@ -690,7 +712,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           </span>
                         </div>
                         {/* Nur Manager oder der Ersteller mit Pferdezugang dürfen stornieren */}
-                        {(isManager || (entry.userId === user.uid && facility && await hasHorseAccess(entry.horseId))) && (
+                        {permissions[entry.id] ? (
                           <button
                             onClick={() => handleCancelWaitlistEntry(entry.id)}
                             className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
@@ -698,7 +720,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           >
                             Stornieren
                           </button>
-                        )}
+                        ) : null}
                       </li>
                     ))}
                   </ul>
