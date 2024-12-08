@@ -1,4 +1,4 @@
-// src/components/BookingCalendarView.tsx
+// src/components/bookings/BookingCalendarView.tsx
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -22,9 +22,9 @@ import { useUserRole } from '../../hooks/useUserRole';
 import { useHorseAccess } from '../../hooks/useHorseAccess';
 import { validateBooking } from '../../utils/bookingValidation';
 import { createNotification } from '../../utils/notifications';
-import { BookingCalendar } from './BookingCalendar';
-import { BookingModal } from './BookingModal';
-import { ErrorModal } from '../common/ErrorModal';
+import BookingCalendar from './BookingCalendar'; // Stellen Sie sicher, dass BookingCalendar korrekt importiert wird
+import BookingModal from './BookingModal'; // Stellen Sie sicher, dass BookingModal korrekt importiert wird
+import ErrorModal from '../common/ErrorModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
 
 interface BookingCalendarViewProps {
@@ -59,7 +59,7 @@ interface WaitlistEntry {
   horseName?: string;
 }
 
-export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
+const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   facilityId,
   onBack
 }) => {
@@ -697,8 +697,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         waitlistEntries={waitlistEntries.filter(entry => 
           selectedTimeSlot ? isSameSlot(entry.startTime, selectedTimeSlot.start) : false
         )}
-        loadWaitlist={loadWaitlist}  {/* Hinzugefügt */}
-        loadBookings={loadBookings}  {/* Hinzugefügt */}
+        loadWaitlist={loadWaitlist}
+        loadBookings={loadBookings}
       />
 
       {/* Fehler- und Erfolgsmeldungen als Modal */}
