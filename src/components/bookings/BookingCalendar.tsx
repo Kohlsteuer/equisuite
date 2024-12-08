@@ -51,6 +51,7 @@ interface WaitlistEntry {
   createdAt: Date;
   status: string;
   userDisplayName: string;
+  horseName?: string;
 }
 
 interface BookingCalendarProps {
@@ -243,12 +244,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const getBookingsForSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     return existingBookings.filter((booking) => {
-      const bookingStart =
-        booking.startTime instanceof Date ? booking.startTime : booking.startTime.toDate();
       return (
-        isSameDay(bookingStart, slotStart) &&
-        bookingStart.getHours() === hour &&
-        bookingStart.getMinutes() === minute
+        isSameDay(booking.startTime, slotStart) &&
+        booking.startTime.getHours() === hour &&
+        booking.startTime.getMinutes() === minute
       );
     });
   };
@@ -256,11 +255,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const getWaitlistEntriesForSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     return waitlistEntries.filter((entry) => {
-      const entryStart = entry.startTime instanceof Date ? entry.startTime : entry.startTime.toDate();
       return (
-        isSameDay(entryStart, slotStart) &&
-        entryStart.getHours() === hour &&
-        entryStart.getMinutes() === minute
+        isSameDay(entry.startTime, slotStart) &&
+        entry.startTime.getHours() === hour &&
+        entry.startTime.getMinutes() === minute
       );
     });
   };
@@ -611,7 +609,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     <div className="w-full relative" {...handlers}>
       {/* Kopfbereich mit Navigationsbuttons */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center space-x-4">
+        <div className="flex items-center space-x-2">
           <button
             onClick={handlePrevious}
             className="p-3 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
