@@ -1,6 +1,8 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Hilfsfunktionen
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -24,29 +26,29 @@ service cloud.firestore {
         getUser().termsAccepted == true;
     }
 
+    function hasHorseAccess(horseId) {
+      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
+      let isOwner = horseData.owner.id == request.auth.uid;
+      let isApprovedCoRider = horseData.coRiders != null && 
+                             horseData.coRiders[request.auth.uid] != null && 
+                             horseData.coRiders[request.auth.uid].status == 'approved';
+      return isOwner || isApprovedCoRider;
+    }
+
     function isBookingStarted(booking) {
       return request.time > booking.startTime;
     }
 
-    function hasHorseAccess(horseId) {
-      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
-      let isOwner = horseData.owner.id == request.auth.uid; // Anpassung ggf. zu horseData.ownerId
-      let isApprovedCoRider = horseData.coRiders != null && 
-                             horseData.coRiders[request.auth.uid] != null && 
-                             horseData.coRiders[request.auth.uid].status == 'approved';
-      return isOwner || isApprovedCoRider || isManager();
-    }
-
     // Notifications Collection Rules
     match /notifications/{notificationId} {
-      // Allow users to read their own notifications
+      // Lesen von eigenen Benachrichtigungen oder, wenn Manager, alle Benachrichtigungen
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
       
-      // Allow creating notifications for any authenticated user
+      // Erstellen von Benachrichtigungen durch authentifizierte Benutzer
       allow create: if isAuthenticated();
       
-      // Allow users to update (mark as read) their own notifications
+      // Aktualisieren (z.B. Markieren als gelesen) eigener Benachrichtigungen oder durch Manager
       allow update: if isAuthenticated() && (
         resource.data.recipientId == request.auth.uid ||
         isManager()
@@ -55,42 +57,40 @@ service cloud.firestore {
         isManager()
       );
       
-      // Allow managers to delete notifications
+      // Löschen von Benachrichtigungen durch Manager
       allow delete: if isManager();
     }
 
     // Waitlist Collection Rules
     match /waitlist/{waitlistId} {
-      // Allow managers to read all waitlist entries
-      allow read: if isAuthenticated() && isManager();
-      
-      // Allow users to read waitlist entries they created or have access to the horse
+      // Lesen von Wartelisten-Einträgen
       allow read: if isAuthenticated() && (
+        isManager() || 
         resource.data.userId == request.auth.uid || 
         hasHorseAccess(resource.data.horseId)
       );
       
-      // Allow creating waitlist entries if user has access to the horse
+      // Erstellen von Wartelisten-Einträgen durch berechtigte Benutzer (Besitzer, genehmigte Co-Rider)
       allow create: if isAuthenticated() && (
-        hasHorseAccess(request.resource.data.horseId) ||
-        isManager()
+        hasHorseAccess(request.resource.data.horseId)
       );
       
-      // Allow updating own waitlist entries
+      // Aktualisieren von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
       allow update: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
-        hasHorseAccess(resource.data.horseId) ||
-        isManager()
+        isManager() ||
+        resource.data.userId == request.auth.uid || 
+        hasHorseAccess(resource.data.horseId)
       );
       
-      // Allow deleting own waitlist entries
+      // Löschen von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
       allow delete: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
-        hasHorseAccess(resource.data.horseId) ||
-        isManager()
+        isManager() ||
+        resource.data.userId == request.auth.uid || 
+        hasHorseAccess(resource.data.horseId)
       );
     }
 
+    // Settings Collection Rules
     match /settings/features {
       allow read: if true;  // Alle dürfen Features lesen
       allow write: if isManager();  // Nur Manager dürfen Features schreiben
@@ -101,11 +101,13 @@ service cloud.firestore {
       allow write: if isManager();
     }
 
+    // News Collection Rules
     match /news/{newsId} {
       allow read: if isAuthenticated();
       allow create, update, delete: if isManager();
     }
 
+    // Users Collection Rules
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create: if true;
@@ -113,11 +115,13 @@ service cloud.firestore {
       allow delete: if isManager();
     }
 
+    // Facilities Collection Rules
     match /facilities/{facilityId} {
       allow read: if isAuthenticated();
       allow write: if isManager();
     }
     
+    // Bookings Collection Rules
     match /bookings/{bookingId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() && 
@@ -132,18 +136,19 @@ service cloud.firestore {
       );
     }
     
+    // Horses Collection Rules
     match /horses/{horseId} {
       allow read: if isAuthenticated();
       allow create: if isApproved();
       allow update: if isAuthenticated() && (
-        resource.data.owner.id == request.auth.uid || // Anpassung ggf. zu resource.data.ownerId
+        resource.data.owner.id == request.auth.uid || 
         isManager() ||
         (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coRiders']) &&
           (!('coRiders' in resource.data) ||
             !resource.data.coRiders.keys().hasAll([request.auth.uid]) ||
             (
-              resource.data.owner.id == request.auth.uid || // Anpassung ggf. zu resource.data.ownerId
+              resource.data.owner.id == request.auth.uid || 
               isManager()
             )
           )
