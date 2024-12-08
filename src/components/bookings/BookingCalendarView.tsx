@@ -44,6 +44,7 @@ interface Booking {
   userDisplayName: string;
   horseOwnerId: string;
   status: string;
+  confirmationDeadline?: Date; // Hinzugefügt
 }
 
 interface WaitlistEntry {
@@ -140,7 +141,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
               horseName: horseData?.name || 'Unbekanntes Pferd',
               userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer',
               horseOwnerId: horseData?.owner?.id || '',
-              status: bookingData.status || 'pending'
+              status: bookingData.status || 'pending',
+              confirmationDeadline: bookingData.confirmationDeadline
+                ? bookingData.confirmationDeadline.toDate()
+                : undefined // **Konvertiert Timestamp zu Date**
             };
           })
         );
