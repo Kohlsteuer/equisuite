@@ -192,11 +192,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         setWaitlistEntries(entries);
         setLoadingWaitlist(false);
         console.log("Waitlist entries gesetzt:", entries);
-      },
-      (error) => {
-        console.error("Fehler beim Laden der Warteliste:", error);
-        setError("Fehler beim Laden der Warteliste.");
-        setLoadingWaitlist(false);
       }
     );
 
