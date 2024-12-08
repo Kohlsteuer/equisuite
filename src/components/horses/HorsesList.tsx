@@ -283,7 +283,7 @@ export const HorsesList = () => {
         [`coRiders.${user.uid}`]: {
           id: user.uid,
           email: user.email || '',
-          name: user.displayName || user.email || 'Unbekannt',
+          name: user.name || user.email || 'Unbekannt',
           status: 'pending',
           requestedAt: serverTimestamp() as Timestamp,
         },
