@@ -125,20 +125,23 @@ export const HorsesList = () => {
               };
             }
 
-            const coRiders = data.coRiders
-              ? await Promise.all(
-                  Object.entries(data.coRiders).map(async ([key, coRider]) => {
-                    const name = await fetchUserName(key);
-                    return [
-                      key,
-                      {
-                        ...coRider,
-                        name,
-                      },
-                    ];
-                  })
-                ).then((entries) => Object.fromEntries(entries))
-              : {};
+            let coRiders: Horse['coRiders'] = {};
+
+            if (data.coRiders) {
+              const coRiderEntries = await Promise.all(
+                Object.entries(data.coRiders).map(async ([key, coRider]) => {
+                  const name = await fetchUserName(key);
+                  return [
+                    key,
+                    {
+                      ...coRider,
+                      name,
+                    },
+                  ];
+                })
+              );
+              coRiders = Object.fromEntries(coRiderEntries);
+            }
 
             return {
               id: docSnapshot.id,
@@ -618,44 +621,45 @@ export const HorsesList = () => {
                 </div>
               </div>
             </div>
-          ))}
-        </div>
-
-        {/* Modal zum Hinzufügen/Bearbeiten von Pferden */}
-        <HorseModal
-          isOpen={isModalOpen}
-          onClose={() => {
-            setIsModalOpen(false);
-            setEditingHorse(null);
-          }}
-          onSave={handleAddEdit}
-          horse={editingHorse}
-        />
-
-        {/* Modal für Pferde-Profile */}
-        {features.publicProfiles && (
-          <HorseProfileModal
-            isOpen={!!selectedHorse}
-            onClose={() => setSelectedHorse(null)}
-            horse={selectedHorse}
-            canEdit={
-              selectedHorse
-                ? isManager || selectedHorse.owner.id === user?.uid
-                : false
-            }
-          />
-        )}
-
-        {/* Bestätigungsmodal zum Löschen von Pferden */}
-        <ConfirmationModal
-          isOpen={!!horseToDelete}
-          onClose={() => setHorseToDelete(null)}
-          onConfirm={handleDelete}
-          title="Pferd löschen"
-          message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
-          confirmLabel="Löschen"
-          confirmStyle="danger"
-        />
+          </div>
+        ))}
       </div>
-    );
+
+      {/* Modal zum Hinzufügen/Bearbeiten von Pferden */}
+      <HorseModal
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingHorse(null);
+        }}
+        onSave={handleAddEdit}
+        horse={editingHorse}
+      />
+
+      {/* Modal für Pferde-Profile */}
+      {features.publicProfiles && (
+        <HorseProfileModal
+          isOpen={!!selectedHorse}
+          onClose={() => setSelectedHorse(null)}
+          horse={selectedHorse}
+          canEdit={
+            selectedHorse
+              ? isManager || selectedHorse.owner.id === user?.uid
+              : false
+          }
+        />
+      )}
+
+      {/* Bestätigungsmodal zum Löschen von Pferden */}
+      <ConfirmationModal
+        isOpen={!!horseToDelete}
+        onClose={() => setHorseToDelete(null)}
+        onConfirm={handleDelete}
+        title="Pferd löschen"
+        message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
+        confirmLabel="Löschen"
+        confirmStyle="danger"
+      />
+    </div>
+  );
 };
