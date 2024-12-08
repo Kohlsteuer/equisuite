@@ -80,6 +80,17 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [loadingBookings, setLoadingBookings] = useState<boolean>(false);
   const [loadingWaitlist, setLoadingWaitlist] = useState<boolean>(false);
 
+  // Hilfsfunktion zum Vergleichen von Slots bis zur Minute
+  const isSameSlot = (date1: Date, date2: Date) => {
+    return (
+      date1.getFullYear() === date2.getFullYear() &&
+      date1.getMonth() === date2.getMonth() &&
+      date1.getDate() === date2.getDate() &&
+      date1.getHours() === date2.getHours() &&
+      date1.getMinutes() === date2.getMinutes()
+    );
+  };
+
   // Überwache die Fenstergröße für responsives Design
   useEffect(() => {
     const handleResize = () => {
@@ -473,7 +484,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     // Überprüfe, ob bereits ein Wartelistenplatz existiert
     const existingWaitlist = waitlistEntries.find(entry => 
       entry.horseId === horseId && 
-      entry.startTime.getTime() === selectedTimeSlot.start.getTime()
+      isSameSlot(entry.startTime, selectedTimeSlot.start)
     );
 
     if (existingWaitlist) {
@@ -483,7 +494,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
     // Überprüfe, ob die Slot-Kapazität erreicht ist
     const bookingsForSlot = bookings.filter(booking => 
-      booking.startTime.getTime() === selectedTimeSlot.start.getTime()
+      isSameSlot(booking.startTime, selectedTimeSlot.start)
     );
 
     if (bookingsForSlot.length < facility.capacity) {
@@ -515,7 +526,9 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           startTime: Timestamp.fromDate(selectedTimeSlot.start),
           endTime: Timestamp.fromDate(selectedTimeSlot.end),
           createdAt: Timestamp.now(),
-          status: 'pending'
+          status: 'pending',
+          userDisplayName: user.displayName || 'Unbekannt',
+          horseName: bookings.find(b => b.horseId === horseId)?.horseName || 'Unbekannt'
         };
 
         await addDoc(waitlistRef, newWaitlistEntry);
@@ -527,7 +540,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
     }
-  }, [selectedTimeSlot, facility, user, waitlistEntries, bookings]);
+  }, [selectedTimeSlot, facility, user, waitlistEntries, bookings, isSameSlot]);
 
   // Initialisiere die Daten, sobald die Komponente gemountet wird
   // Dieser Schritt ist optional, da die useEffect-Hooks bereits die Daten laden
@@ -637,10 +650,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         facility={facility}
         canCancelBooking={canCancelBooking}
         existingBookings={bookings.filter(booking => 
-          selectedTimeSlot ? booking.startTime.getTime() === selectedTimeSlot.start.getTime() : false
+          selectedTimeSlot ? isSameSlot(booking.startTime, selectedTimeSlot.start) : false
         )}
         waitlistEntries={waitlistEntries.filter(entry => 
-          selectedTimeSlot ? entry.startTime.getTime() === selectedTimeSlot.start.getTime() : false
+          selectedTimeSlot ? isSameSlot(entry.startTime, selectedTimeSlot.start) : false
         )} // Hinzugefügt
       />
 
