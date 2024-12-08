@@ -27,13 +27,12 @@ service cloud.firestore {
     }
 
     function hasHorseAccess(horseId) {
-      let horseDoc = get(/databases/$(database)/documents/horses/$(horseId));
-      return horseDoc.exists() && (
-        horseDoc.data().owner.id == request.auth.uid ||
-        (horseDoc.data().coRiders != null &&
-         horseDoc.data().coRiders[request.auth.uid] != null &&
-         horseDoc.data().coRiders[request.auth.uid].status == 'approved')
-      );
+      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
+      let isOwner = horseData.owner.id == request.auth.uid;
+      let isApprovedCoRider = horseData.coRiders != null && 
+                             horseData.coRiders[request.auth.uid] != null && 
+                             horseData.coRiders[request.auth.uid].status == 'approved';
+      return isOwner || isApprovedCoRider;
     }
 
     function isBookingStarted(booking) {
@@ -64,19 +63,30 @@ service cloud.firestore {
 
     // Waitlist Collection Rules
     match /waitlist/{waitlistId} {
-      // 1. Lesen von Wartelisten-Einträgen durch alle authentifizierten Benutzer
-      allow read: if isAuthenticated();
-
-      // 2. Erstellen von Wartelisten-Einträgen durch berechtigte Benutzer (Besitzer, genehmigte Co-Rider)
-      allow create: if isAuthenticated() && hasHorseAccess(request.resource.data.horseId);
+      // Lesen von Wartelisten-Einträgen
+      allow read: if isAuthenticated() && (
+        isManager() || 
+        resource.data.userId == request.auth.uid || 
+        hasHorseAccess(resource.data.horseId)
+      );
       
-      // 3. Aktualisieren von Wartelisten-Einträgen nur durch Manager
-      allow update: if isAuthenticated() && isManager();
+      // Erstellen von Wartelisten-Einträgen durch berechtigte Benutzer (Besitzer, genehmigte Co-Rider)
+      allow create: if isAuthenticated() && (
+        hasHorseAccess(request.resource.data.horseId)
+      );
       
-      // 4. Löschen von Wartelisten-Einträgen
+      // Aktualisieren von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
+      allow update: if isAuthenticated() && (
+        isManager() ||
+        resource.data.userId == request.auth.uid || 
+        hasHorseAccess(resource.data.horseId)
+      );
+      
+      // Löschen von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
       allow delete: if isAuthenticated() && (
         isManager() ||
-        (resource.data.userId == request.auth.uid && hasHorseAccess(resource.data.horseId))
+        resource.data.userId == request.auth.uid || 
+        hasHorseAccess(resource.data.horseId)
       );
     }
 
@@ -114,16 +124,14 @@ service cloud.firestore {
     // Bookings Collection Rules
     match /bookings/{bookingId} {
       allow read: if isAuthenticated();
-      
       allow create: if isAuthenticated() && 
         (hasHorseAccess(request.resource.data.horseId) || isManager()) &&
         exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
-      
       allow update, delete: if isAuthenticated() && (
         (
-          (resource.data.userId == request.auth.uid || hasHorseAccess(resource.data.horseId)) &&
-          !isBookingStarted(resource.data)
-        ) ||
+          resource.data.userId == request.auth.uid ||
+          hasHorseAccess(resource.data.horseId)
+        ) && !isBookingStarted(resource.data) ||
         isManager()
       );
     }
