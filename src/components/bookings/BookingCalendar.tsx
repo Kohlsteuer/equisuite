@@ -11,6 +11,8 @@ import {
   addMinutes,
   format,
   differenceInMinutes,
+  setSeconds,
+  setMilliseconds
 } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { X, ChevronLeft, ChevronRight, Clock, CheckCircle } from 'lucide-react';
@@ -95,6 +97,17 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 }) => {
   const [blockedTimeModalOpen, setBlockedTimeModalOpen] = useState(false);
   const [selectedBlockedTime, setSelectedBlockedTime] = useState<BlockedTime | null>(null);
+
+  // Hilfsfunktion zum Vergleichen von Slots bis zur Minute
+  const isSameSlot = (date1: Date, date2: Date) => {
+    return (
+      date1.getFullYear() === date2.getFullYear() &&
+      date1.getMonth() === date2.getMonth() &&
+      date1.getDate() === date2.getDate() &&
+      date1.getHours() === date2.getHours() &&
+      date1.getMinutes() === date2.getMinutes()
+    );
+  };
 
   // Funktion zum Abrufen der Öffnungs- und Schließzeiten für ein bestimmtes Datum
   const getOpeningAndClosingTimes = (date: Date) => {
@@ -244,22 +257,14 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const getBookingsForSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     return existingBookings.filter((booking) => {
-      return (
-        isSameDay(booking.startTime, slotStart) &&
-        booking.startTime.getHours() === hour &&
-        booking.startTime.getMinutes() === minute
-      );
+      return isSameSlot(booking.startTime, slotStart);
     });
   };
 
   const getWaitlistEntriesForSlot = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     return waitlistEntries.filter((entry) => {
-      return (
-        isSameDay(entry.startTime, slotStart) &&
-        entry.startTime.getHours() === hour &&
-        entry.startTime.getMinutes() === minute
-      );
+      return isSameSlot(entry.startTime, slotStart);
     });
   };
 
@@ -397,9 +402,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const bookingRestrictionMessage = getBookingRestrictionMessage(slotStart);
     const isSelected =
       selectedTimeSlot &&
-      isSameDay(selectedTimeSlot.start, slotStart) &&
-      selectedTimeSlot.start.getHours() === hour &&
-      selectedTimeSlot.start.getMinutes() === minute;
+      isSameSlot(selectedTimeSlot.start, slotStart);
 
     const slotClasses = `
       relative border-b border-gray-200 dark:border-gray-700 
@@ -418,9 +421,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       }
 
       // Slot-Auswahl zulassen, z.B. zum Anzeigen/Verwalten von Buchungen
+      // Setzen Sie Sekunden und Millisekunden auf null
+      const adjustedStart = setSeconds(setMilliseconds(slotStart, 0), 0);
+      const adjustedEnd = setSeconds(setMilliseconds(slotEnd, 0), 0);
+
       onTimeSlotSelect({
-        start: slotStart,
-        end: slotEnd,
+        start: adjustedStart,
+        end: adjustedEnd,
       });
     };
 
