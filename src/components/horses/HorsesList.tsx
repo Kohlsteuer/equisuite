@@ -489,7 +489,7 @@ export const HorsesList = () => {
                               <div className="flex flex-col min-w-0 flex-1">
                                 <div className="flex items-center justify-center space-x-1">
                                   <span className="font-medium text-sm truncate dark:text-gray-200">
-                                     {horse.coRider.name ? horse.coRider.name : 'Unbekannt'}
+                                     {coRider.name ? coRider.name : 'Unbekannt'}
                                   </span>
                                   <span
                                     className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
