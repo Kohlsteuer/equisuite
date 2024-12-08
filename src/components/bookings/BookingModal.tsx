@@ -19,7 +19,7 @@ interface Booking {
   endTime: Date;
   horseName?: string;
   createdAt?: Date;
-  confirmationDeadline?: Date;
+  confirmationDeadline?: Date; // Hinzugefügt
 }
 
 interface WaitlistEntry {
@@ -133,7 +133,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       computeCancelPermissions();
       setHasWaitlistEntry(waitlistEntries.length >= 1);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings]); // **Added existingBookings**
 
   // Lade alle Pferde aus Firestore
@@ -211,7 +210,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     const permissions: { [key: string]: boolean } = {};
     for (const horse of horses) {
       if (horse.booking) {
-        permissions[horse.id] = await canCancelBooking(horse.booking);
+        permissions[horse.id] = canCancelBooking(horse.booking);
       } else {
         permissions[horse.id] = false;
       }
@@ -239,6 +238,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
 
         const now = new Date();
+        console.log(`Now: ${now}`);
+        console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
+
         if (now > confirmationDeadline) {
           setError('Die Frist zur Bestätigung ist bereits abgelaufen.');
           return;
@@ -255,7 +257,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           confirmationDeadline: Timestamp.fromDate(confirmationDeadline)
         };
 
-        await addDoc(collection(db, 'bookings'), newBookingData);
+        const bookingRef = await addDoc(collection(db, 'bookings'), newBookingData);
         console.log('Buchung als pending-confirmation erstellt:', newBookingData);
 
         await deleteDoc(doc(db, 'waitlist', nextInLine.id));
@@ -269,7 +271,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     } catch (error: any) {
       console.error('Error canceling booking:', error);
-      setError(error.message || 'Buchung konnte nicht storniert werden');
+      setError(error.message || 'Buchung konnte nicht storniert werden.');
     }
   }, [onCancelBooking, checkCapacity, computeCancelPermissions, waitlistEntries, facility, selectedSlot, isSameSlot]);
 
@@ -289,7 +291,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     // Überprüfe, ob die Slot-Kapazität erreicht ist
-    const bookingsForSlot = existingBookings.filter(booking => 
+    const bookingsForSlot = bookings.filter(booking => 
       isSameSlot(booking.startTime, selectedSlot.start)
     );
 
@@ -324,19 +326,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           createdAt: Timestamp.now(),
           status: 'pending',
           userDisplayName: user.displayName || 'Unbekannt',
-          horseName: horses.find(h => h.id === horseId)?.name || 'Unbekannt'
+          horseName: bookings.find(b => b.horseId === horseId)?.horseName || 'Unbekannt'
         };
 
         await addDoc(waitlistRef, newWaitlistEntry);
       });
 
       setSuccess('Sie wurden erfolgreich zur Warteliste hinzugefügt.');
-      onClose(); // Schließe das Modal nach erfolgreicher Wartelistenanmeldung
+      setIsBookingModalOpen(false);
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
     }
-  }, [selectedSlot, facility, user, waitlistEntries, existingBookings, onClose, horses, isSameSlot]);
+  }, [selectedSlot, facility, user, waitlistEntries, bookings, isSameSlot]);
 
   // Funktion zum Entfernen eines Wartelisten-Eintrags
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {
