@@ -70,11 +70,25 @@ export const HorsesList = () => {
   const [horseToDelete, setHorseToDelete] = useState<Horse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  
 
   // Funktion zur Überprüfung, ob der aktuelle Benutzer der Eigentümer eines Pferdes ist
   const isOwner = (horse: Horse) => {
     return user?.uid === horse.owner.id;
+  };
+
+  // Funktion zum Abrufen des Benutzernamens aus Firestore
+  const fetchUserName = async (userId: string): Promise<string> => {
+    try {
+      const userRef = doc(db, 'users', userId);
+      const userDoc = await getDoc(userRef);
+      if (userDoc.exists()) {
+        return userDoc.data()?.name || 'Unbekannt';
+      }
+      return 'Unbekannt';
+    } catch (error) {
+      console.error(`Fehler beim Abrufen des Namens für Benutzer ${userId}:`, error);
+      return 'Unbekannt';
+    }
   };
 
   useEffect(() => {
@@ -86,7 +100,6 @@ export const HorsesList = () => {
         const horsesData = await Promise.all(
           snapshot.docs.map(async (docSnapshot) => {
             const data = docSnapshot.data();
-            let ownerData = {};
             let ownerInfo = {
               id: '',
               email: '',
@@ -97,14 +110,14 @@ export const HorsesList = () => {
               const ownerRef = doc(db, 'users', data.owner.id);
               const ownerDoc = await getDoc(ownerRef);
               const ownerData = ownerDoc.exists() ? (ownerDoc.data() as OwnerData) : { name: undefined };
-            
+
               ownerInfo = {
                 id: data.owner.id,
                 email: data.owner.email,
-                name: ownerData?.name || data.owner.email || 'Unbekannt',
+                name: ownerData?.name || 'Unbekannt',
               };
             } else {
-              console.warn(`Owner ID is missing for horse ${docSnapshot.id}`);
+              console.warn(`Owner ID fehlt für Pferd ${docSnapshot.id}`);
               ownerInfo = {
                 id: '',
                 email: data.owner?.email || 'Unbekannt',
@@ -112,11 +125,26 @@ export const HorsesList = () => {
               };
             }
 
+            const coRiders = data.coRiders
+              ? await Promise.all(
+                  Object.entries(data.coRiders).map(async ([key, coRider]) => {
+                    const name = await fetchUserName(key);
+                    return [
+                      key,
+                      {
+                        ...coRider,
+                        name,
+                      },
+                    ];
+                  })
+                ).then((entries) => Object.fromEntries(entries))
+              : {};
+
             return {
               id: docSnapshot.id,
               ...data,
               owner: ownerInfo,
-              coRiders: data.coRiders || {},
+              coRiders,
             };
           })
         );
@@ -124,7 +152,7 @@ export const HorsesList = () => {
         setError(null);
         setLoading(false);
       } catch (err) {
-        console.error('Error loading horses:', err);
+        console.error('Fehler beim Laden der Pferde:', err);
         setError('Pferde konnten nicht geladen werden');
         setLoading(false);
       }
@@ -169,7 +197,7 @@ export const HorsesList = () => {
 
         const ownerId = user.uid;
         const ownerEmail = user.email || '';
-        const ownerName = user.displayName || user.email || 'Unbekannt';
+        const ownerName = user.displayName || 'Unbekannt';
 
         const completeHorseData = {
           ...horseData,
@@ -199,7 +227,7 @@ export const HorsesList = () => {
       setEditingHorse(null);
       setError(null);
     } catch (error) {
-      console.error('Error saving horse:', error);
+      console.error('Fehler beim Speichern des Pferdes:', error);
       setError('Pferd konnte nicht gespeichert werden');
     }
   };
@@ -246,7 +274,7 @@ export const HorsesList = () => {
       setHorseToDelete(null);
       setError(null);
     } catch (error) {
-      console.error('Error deleting horse:', error);
+      console.error('Fehler beim Löschen des Pferdes:', error);
       setError('Pferd konnte nicht gelöscht werden');
     }
   };
@@ -279,17 +307,21 @@ export const HorsesList = () => {
         throw new Error('Bereits als Reitbeteiligung registriert oder angefragt');
       }
 
+      // Abrufen des Namens des aktuellen Benutzers aus Firestore
+      const userName = await fetchUserName(user.uid);
+
+      // Speichern der Anfrage mit dem Namen aus Firestore
       await updateDoc(horseRef, {
         [`coRiders.${user.uid}`]: {
           id: user.uid,
           email: user.email || '',
-          name: user.displayName || user.email || 'Unbekannt',
+          name: userName,
           status: 'pending',
           requestedAt: serverTimestamp() as Timestamp,
         },
       });
 
-      // Benachrichtigung an Besitzer
+      // Benachrichtigung an den Besitzer
       await createNotification({
         recipientId: horseData.owner.id,
         priority: 'high',
@@ -299,14 +331,14 @@ export const HorsesList = () => {
           horseName: horseData.name,
           details: {
             requesterId: user.uid,
-            requesterName: user.displayName || user.email,
+            requesterName: userName,
           },
         },
       });
 
       setError(null);
     } catch (error: any) {
-      console.error('Error requesting co-rider:', error);
+      console.error('Fehler bei der Anfrage für Reitbeteiligung:', error);
       setError(error.message || 'Anfrage konnte nicht gesendet werden');
     }
   };
@@ -350,7 +382,7 @@ export const HorsesList = () => {
         }, 2000);
       }
     } catch (error) {
-      console.error('Error updating co-rider status:', error);
+      console.error('Fehler beim Aktualisieren des Reitbeteiligungsstatus:', error);
       setError('Status konnte nicht aktualisiert werden');
     }
   };
@@ -377,7 +409,7 @@ export const HorsesList = () => {
         },
       });
     } catch (error) {
-      console.error('Error removing co-rider:', error);
+      console.error('Fehler beim Entfernen der Reitbeteiligung:', error);
       setError('Reitbeteiligung konnte nicht entfernt werden');
     }
   };
@@ -398,14 +430,14 @@ export const HorsesList = () => {
         </h2>
         {/* Anzeige der "Pferd hinzufügen"-Schaltfläche für Manager und authentifizierte Benutzer */}
         {(isManager || (!isLoading && !isCoRider)) && (
-  <button
-    onClick={() => setIsModalOpen(true)}
-    className="w-full sm:w-auto flex items-center justify-center px-4 py-2.5 sm:py-2 border border-transparent rounded-md shadow-sm text-base sm:text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
-  >
-    <PlusCircle className="h-5 w-5 mr-2" />
-    Pferd hinzufügen
-  </button>
-)}
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="w-full sm:w-auto flex items-center justify-center px-4 py-2.5 sm:py-2 border border-transparent rounded-md shadow-sm text-base sm:text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+          >
+            <PlusCircle className="h-5 w-5 mr-2" />
+            Pferd hinzufügen
+          </button>
+        )}
       </div>
 
       {error && (
@@ -489,7 +521,7 @@ export const HorsesList = () => {
                               <div className="flex flex-col min-w-0 flex-1">
                                 <div className="flex items-center justify-center space-x-1">
                                   <span className="font-medium text-sm truncate dark:text-gray-200">
-                                    {coRider.name || coRider.email}
+                                    {coRider.name || 'Unbekannt'}
                                   </span>
                                   <span
                                     className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
@@ -586,45 +618,44 @@ export const HorsesList = () => {
                 </div>
               </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
 
-      {/* Modal zum Hinzufügen/Bearbeiten von Pferden */}
-      <HorseModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingHorse(null);
-        }}
-        onSave={handleAddEdit}
-        horse={editingHorse}
-      />
-
-      {/* Modal für Pferde-Profile */}
-      {features.publicProfiles && (
-        <HorseProfileModal
-          isOpen={!!selectedHorse}
-          onClose={() => setSelectedHorse(null)}
-          horse={selectedHorse}
-          canEdit={
-            selectedHorse
-              ? isManager || selectedHorse.owner.id === user?.uid
-              : false
-          }
+        {/* Modal zum Hinzufügen/Bearbeiten von Pferden */}
+        <HorseModal
+          isOpen={isModalOpen}
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingHorse(null);
+          }}
+          onSave={handleAddEdit}
+          horse={editingHorse}
         />
-      )}
 
-      {/* Bestätigungsmodal zum Löschen von Pferden */}
-      <ConfirmationModal
-        isOpen={!!horseToDelete}
-        onClose={() => setHorseToDelete(null)}
-        onConfirm={handleDelete}
-        title="Pferd löschen"
-        message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
-        confirmLabel="Löschen"
-        confirmStyle="danger"
-      />
-    </div>
-  );
+        {/* Modal für Pferde-Profile */}
+        {features.publicProfiles && (
+          <HorseProfileModal
+            isOpen={!!selectedHorse}
+            onClose={() => setSelectedHorse(null)}
+            horse={selectedHorse}
+            canEdit={
+              selectedHorse
+                ? isManager || selectedHorse.owner.id === user?.uid
+                : false
+            }
+          />
+        )}
+
+        {/* Bestätigungsmodal zum Löschen von Pferden */}
+        <ConfirmationModal
+          isOpen={!!horseToDelete}
+          onClose={() => setHorseToDelete(null)}
+          onConfirm={handleDelete}
+          title="Pferd löschen"
+          message={`Möchten Sie das Pferd "${horseToDelete?.name}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`}
+          confirmLabel="Löschen"
+          confirmStyle="danger"
+        />
+      </div>
+    );
 };
