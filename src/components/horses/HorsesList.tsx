@@ -517,9 +517,7 @@ export const HorsesList = () => {
                       </h4>
                       <div className="space-y-2">
                         {Object.entries(horse.coRiders || {})
-                          .filter(
-                            ([_, coRider]) => coRider.status !== 'denied'
-                          )
+                          .filter(([_, coRider]) => coRider.status !== 'denied')
                           .map(([id, coRider]) => {
                             console.log(`Rendering coRider: ${id}, Name: ${coRider.name}`); // Debugging
                             return (
