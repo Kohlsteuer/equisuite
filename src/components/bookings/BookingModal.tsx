@@ -111,19 +111,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   }, [isOpen]);
 
   // Lade alle Daten, wenn das Modal geöffnet wird
-  useEffect(() => {
-    if (isOpen) {
-      setSelectedHorse(null);
-      setSearchTerm('');
-      setError(null);
-      setSuccess(null);
-      loadHorses();
-      checkCapacity();
-      computeCancelPermissions();
-      setHasWaitlistEntry(waitlistEntries.length >= 1);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, selectedSlot, facility, waitlistEntries]);
+useEffect(() => {
+  if (isOpen) {
+    setSelectedHorse(null);
+    setSearchTerm('');
+    setError(null);
+    setSuccess(null);
+    loadHorses();
+    checkCapacity();
+    computeCancelPermissions();
+    setHasWaitlistEntry(waitlistEntries.length >= 1);
+  }
+}, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings]);
+
 
   // Lade alle Pferde aus Firestore
   const loadHorses = useCallback(async () => {
