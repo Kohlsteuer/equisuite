@@ -44,14 +44,22 @@ export const MembersList = () => {
     return () => unsubscribe();
   }, []);
 
-  const handleApprovalChange = async (userId: string, approved: boolean) => {
-    try {
-      await updateDoc(doc(db, 'users', userId), { approved });
-    } catch (error) {
-      console.error('Error updating user approval:', error);
-      setError('Benutzerstatus konnte nicht aktualisiert werden');
+const handleApprovalChange = async (userId: string, approved: boolean) => {
+  try {
+    const updates: Partial<User> = { approved };
+    
+    // If the user is being approved, set emailVerified to true
+    if (approved) {
+      updates.emailVerified = true;
     }
-  };
+
+    await updateDoc(doc(db, 'users', userId), updates);
+  } catch (error) {
+    console.error('Error updating user approval:', error);
+    setError('Benutzerstatus konnte nicht aktualisiert werden');
+  }
+};
+
 
   const handleDeleteUser = async () => {
     if (!userToDelete) return;
