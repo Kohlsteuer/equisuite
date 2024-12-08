@@ -77,6 +77,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [view, setView] = useState<'day' | 'week'>('day');
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+  const [loadingBookings, setLoadingBookings] = useState<boolean>(false);
+  const [loadingWaitlist, setLoadingWaitlist] = useState<boolean>(false);
 
   // Überwache die Fenstergröße für responsives Design
   useEffect(() => {
