@@ -28,11 +28,7 @@ import { ErrorModal } from '../common/ErrorModal';
 import { BlockedTimeModal } from './BlockedTimeModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
 
-interface BookingCalendarViewProps {
-  facilityId: string;
-  onBack: () => void;
-}
-
+// Erweiterung des Booking-Interfaces um confirmationDeadline
 interface Booking {
   id: string;
   facilityId: string;
@@ -44,6 +40,7 @@ interface Booking {
   userDisplayName: string;
   horseOwnerId: string;
   status: string;
+  confirmationDeadline?: Date; // Hinzugefügt
 }
 
 interface WaitlistEntry {
@@ -140,7 +137,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
               horseName: horseData?.name || 'Unbekanntes Pferd',
               userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer',
               horseOwnerId: horseData?.owner?.id || '',
-              status: bookingData.status || 'pending'
+              status: bookingData.status || 'pending',
+              confirmationDeadline: bookingData.confirmationDeadline?.toDate(), // Konvertiert zu Date
             };
           })
         );
@@ -338,7 +336,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         startTime: Timestamp.fromDate(selectedTimeSlot.start),
         endTime: Timestamp.fromDate(selectedTimeSlot.end),
         createdAt: Timestamp.now(),
-        status: facility.bookingSettings.autoConfirm ? 'confirmed' : 'pending'
+        status: facility.bookingSettings.autoConfirm ? 'confirmed' : 'pending',
+        confirmationDeadline: facility.bookingSettings.minBookingNotice
+          ? Timestamp.fromDate(subMinutes(selectedTimeSlot.start, facility.bookingSettings.minBookingNotice))
+          : undefined, // Hinzugefügt
       };
 
       const bookingRef = await addDoc(collection(db, 'bookings'), bookingData);
