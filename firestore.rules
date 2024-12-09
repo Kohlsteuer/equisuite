@@ -68,6 +68,7 @@ service cloud.firestore {
       
       // Erstellen von Wartelisten-Einträgen durch berechtigte Benutzer (Besitzer, genehmigte Co-Rider)
       allow create: if isAuthenticated() && (
+        isManager() ||
         hasHorseAccess(request.resource.data.horseId)
       );
       
