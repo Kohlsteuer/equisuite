@@ -265,7 +265,6 @@ export const DashboardHome: React.FC = () => {
                   </div>
                   <div>
                     <p className="text-sm font-medium text-gray-900 dark:text-white">{spender.name}</p>
-                    <p className="text-sm text-gray-500 dark:text-gray-300">{spender.email}</p>
                   </div>
                 </div>
               ))
