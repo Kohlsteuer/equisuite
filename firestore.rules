@@ -61,34 +61,35 @@ service cloud.firestore {
       allow delete: if isManager();
     }
 
-    // Waitlist Collection Rules
-    match /waitlist/{waitlistId} {
-      // Lesen von Wartelisten-Einträgen
-      allow read: if isAuthenticated() && (
-        isManager() || 
-        resource.data.userId == request.auth.uid || 
-        hasHorseAccess(resource.data.horseId)
-      );
-      
-      // Erstellen von Wartelisten-Einträgen durch berechtigte Benutzer (Besitzer, genehmigte Co-Rider)
-      allow create: if isAuthenticated() && (
-        hasHorseAccess(request.resource.data.horseId)
-      );
-      
-      // Aktualisieren von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
-      allow update: if isAuthenticated() && (
-        isManager() ||
-        resource.data.userId == request.auth.uid || 
-        hasHorseAccess(resource.data.horseId)
-      );
-      
-      // Löschen von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
-      allow delete: if isAuthenticated() && (
-        isManager() ||
-        resource.data.userId == request.auth.uid || 
-        hasHorseAccess(resource.data.horseId)
-      );
-    }
+// Waitlist Collection Rules
+match /waitlist/{waitlistId} {
+  // Lesen von Wartelisten-Einträgen
+  allow read: if isAuthenticated() && (
+    isManager() || 
+    resource.data.userId == request.auth.uid || 
+    hasHorseAccess(resource.data.horseId)
+  );
+  
+  // Erstellen von Wartelisten-Einträgen durch berechtigte Benutzer (Besitzer, genehmigte Co-Rider)
+  allow create: if isAuthenticated() && (
+    hasHorseAccess(request.resource.data.horseId)
+  );
+  
+  // Aktualisieren von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
+  allow update: if isAuthenticated() && (
+    isManager() ||
+    resource.data.userId == request.auth.uid || 
+    hasHorseAccess(resource.data.horseId)
+  );
+  
+  // Löschen von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
+  allow delete: if isAuthenticated() && (
+    isManager() ||
+    resource.data.userId == request.auth.uid || 
+    hasHorseAccess(resource.data.horseId)
+  );
+}
+
 
     // Settings Collection Rules
     match /settings/features {
