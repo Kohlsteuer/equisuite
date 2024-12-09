@@ -455,8 +455,10 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         return;
       }
 
+      // Lösche die Buchung
       await deleteDoc(doc(db, 'bookings', booking.id));
 
+      // Benachrichtigung senden
       await createNotification({
         recipientId: booking.userId,
         priority: 'high',
@@ -469,30 +471,79 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         }
       });
 
-      setSuccess('Buchung erfolgreich storniert.');
+      // Warteliste überprüfen und gegebenenfalls aktualisieren
+      if (waitlistEntries.length > 0) {
+        const nextInLine = waitlistEntries[0];
+        const minBookingNotice = facility.bookingSettings.minBookingNotice; // in Minuten
+
+        // Bestätigungsfrist berechnen
+        const confirmationDeadline = subMinutes(booking.startTime, minBookingNotice);
+        const now = new Date();
+
+        console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
+        console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
+        console.log(`Now: ${now}`);
+
+        if (now > confirmationDeadline) {
+          setError('Die Frist zur Bestätigung ist bereits abgelaufen.');
+          return;
+        }
+
+        // Erstelle eine neue Buchung mit Status 'pending-confirmation'
+        const newBookingData = {
+          facilityId: facility.id,
+          horseId: nextInLine.horseId,
+          userId: nextInLine.userId,
+          startTime: Timestamp.fromDate(nextInLine.startTime),
+          endTime: Timestamp.fromDate(nextInLine.endTime),
+          createdAt: Timestamp.fromDate(new Date()),
+          status: 'pending-confirmation',
+          confirmationDeadline: Timestamp.fromDate(confirmationDeadline)
+        };
+
+        const bookingRef = await addDoc(collection(db, 'bookings'), newBookingData);
+        console.log('Buchung als pending-confirmation erstellt:', newBookingData);
+
+        // Lösche den Wartelisten-Eintrag
+        await deleteDoc(doc(db, 'waitlist', nextInLine.id));
+
+        // Benachrichtigung an den nächsten Wartelisten-Eintrag senden
+        await createNotification({
+          recipientId: nextInLine.userId,
+          priority: 'high',
+          metadata: {
+            type: 'BOOKING_PENDING_CONFIRMATION',
+            bookingId: bookingRef.id,
+            facilityName: facility.name,
+            horseName: nextInLine.horseName || 'Unbekanntes Pferd',
+            startTime: nextInLine.startTime
+          }
+        });
+
+        setSuccess('Buchung erfolgreich storniert und Wartelistenplatz übernommen.');
+      } else {
+        setSuccess('Buchung erfolgreich storniert.');
+      }
+
     } catch (error: any) {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Die Buchung konnte nicht storniert werden.');
     }
-  }, [canCancelBooking, facility, user, isManager]);
-
-  // Handle für die Auswahl eines Zeit-Slots, memoisiert mit useCallback
-  const handleTimeSlotSelect = useCallback((slot: { start: Date; end: Date } | null) => {
-    setSelectedTimeSlot(slot);
-    if (slot) {
-      console.log("handleTimeSlotSelect:", slot);
-    }
-  }, []);
+  }, [canCancelBooking, facility, user, waitlistEntries]);
 
   // Handle für das Stornieren eines Wartelisten-Eintrags, memoisiert mit useCallback
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {
     try {
       await deleteDoc(doc(db, 'waitlist', entryId));
-      console.log(`Wartelisten-Eintrag ${entryId} erfolgreich storniert.`);
-      setSuccess('Wartelistenplatz erfolgreich storniert.');
+
+      // **Pferde-Liste aktualisieren**
+      setWaitlistEntries(prevEntries => prevEntries.filter(entry => entry.id !== entryId));
+
+      // **Erfolgsmeldung aktualisieren**
+      setSuccess('Wartelistenplatz wurde erfolgreich storniert.');
     } catch (error: any) {
-      console.error('Fehler beim Stornieren des Wartelisten-Eintrags:', error);
-      setError('Der Wartelisten-Eintrag konnte nicht storniert werden.');
+      console.error('Error canceling waitlist entry:', error);
+      setError(error.message || 'Wartelistenplatz konnte nicht storniert werden.');
     }
   }, []);
 
@@ -639,14 +690,13 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             facility={facility}
             existingBookings={bookings}
             waitlistEntries={waitlistEntries} // Hinzugefügt
-            onTimeSlotSelect={handleTimeSlotSelect}
+            onTimeSlotSelect={setSelectedTimeSlot}
             selectedTimeSlot={selectedTimeSlot}
             view={view}
             onCancelBooking={handleCancelBooking}
             onConfirmBooking={handleConfirmBooking}
             isManager={isManager}
             canCancelBooking={canCancelBooking}
-            onBlockedTimeSelect={() => {}} // Falls erforderlich, anpassen
           />
         </div>
       </div>
