@@ -474,7 +474,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                             e.stopPropagation();
                             onCancelBooking(booking);
                           }}
-                          className="ml-2 p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+                          className="ml-2 p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors hidden"
                           title="Buchung stornieren"
                         >
                           <X className="h-4 w-4 text-red-600 dark:text-red-400" />
