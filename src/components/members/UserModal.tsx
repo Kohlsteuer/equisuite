@@ -7,6 +7,7 @@ interface User {
   name: string;
   role: 'rider' | 'co-rider' | 'manager';
   approved: boolean;
+  spender?: boolean; // New property
 }
 
 interface UserModalProps {
@@ -14,19 +15,22 @@ interface UserModalProps {
   onClose: () => void;
   onSave: (userData: Partial<User>) => void;
   user: User | null;
+  currentUserRole: 'rider' | 'co-rider' | 'manager'; // New prop
 }
 
 export const UserModal: React.FC<UserModalProps> = ({
   isOpen,
   onClose,
   onSave,
-  user
+  user,
+  currentUserRole // New prop
 }) => {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     role: 'rider' as const,
-    approved: false
+    approved: false,
+    spender: false // New field
   });
   const [isMobile, setIsMobile] = useState(window.innerWidth < 640);
 
@@ -56,7 +60,16 @@ export const UserModal: React.FC<UserModalProps> = ({
         name: user.name || '',
         email: user.email || '',
         role: user.role || 'rider',
-        approved: user.approved || false
+        approved: user.approved || false,
+        spender: user.spender || false // Initialize spender
+      });
+    } else {
+      setFormData({
+        name: '',
+        email: '',
+        role: 'rider',
+        approved: false,
+        spender: false // Reset spender when creating a new user
       });
     }
   }, [user]);
@@ -148,6 +161,22 @@ export const UserModal: React.FC<UserModalProps> = ({
                     Bestätigt
                   </label>
                 </div>
+
+                {/* New Spender Field */}
+                {currentUserRole === 'manager' && (
+                  <div className="flex items-center">
+                    <input
+                      type="checkbox"
+                      id="spender"
+                      checked={formData.spender}
+                      onChange={(e) => setFormData({ ...formData, spender: e.target.checked })}
+                      className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700"
+                    />
+                    <label htmlFor="spender" className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
+                      Spender
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
 
