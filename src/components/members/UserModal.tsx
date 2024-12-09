@@ -7,7 +7,7 @@ interface User {
   name: string;
   role: 'rider' | 'co-rider' | 'manager';
   approved: boolean;
-  spender?: boolean; // New property
+  spender?: boolean; // Neues Feld
 }
 
 interface UserModalProps {
@@ -15,22 +15,20 @@ interface UserModalProps {
   onClose: () => void;
   onSave: (userData: Partial<User>) => void;
   user: User | null;
-  currentUserRole: 'rider' | 'co-rider' | 'manager'; // New prop
 }
 
 export const UserModal: React.FC<UserModalProps> = ({
   isOpen,
   onClose,
   onSave,
-  user,
-  currentUserRole // New prop
+  user
 }) => {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    role: 'rider' as const,
+    role: 'rider' as 'rider' | 'co-rider' | 'manager',
     approved: false,
-    spender: false // New field
+    spender: false // Neues Feld initialisiert
   });
   const [isMobile, setIsMobile] = useState(window.innerWidth < 640);
 
@@ -61,7 +59,7 @@ export const UserModal: React.FC<UserModalProps> = ({
         email: user.email || '',
         role: user.role || 'rider',
         approved: user.approved || false,
-        spender: user.spender || false // Initialize spender
+        spender: user.spender || false // Initialisieren des Spender-Feldes
       });
     } else {
       setFormData({
@@ -69,10 +67,11 @@ export const UserModal: React.FC<UserModalProps> = ({
         email: '',
         role: 'rider',
         approved: false,
-        spender: false // Reset spender when creating a new user
+        spender: false // Zurücksetzen beim Erstellen eines neuen Benutzers
       });
     }
-  }, [user]);
+    console.log('FormData initialized:', formData);
+  }, [user, isOpen]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,21 +161,19 @@ export const UserModal: React.FC<UserModalProps> = ({
                   </label>
                 </div>
 
-                {/* New Spender Field */}
-                {currentUserRole === 'manager' && (
-                  <div className="flex items-center">
-                    <input
-                      type="checkbox"
-                      id="spender"
-                      checked={formData.spender}
-                      onChange={(e) => setFormData({ ...formData, spender: e.target.checked })}
-                      className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700"
-                    />
-                    <label htmlFor="spender" className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
-                      Spender
-                    </label>
-                  </div>
-                )}
+                {/* Neues Spender-Feld immer anzeigen */}
+                <div className="flex items-center" style={{ backgroundColor: 'yellow' }}> {/* Temporäre Hintergrundfarbe für Debugging */}
+                  <input
+                    type="checkbox"
+                    id="spender"
+                    checked={formData.spender}
+                    onChange={(e) => setFormData({ ...formData, spender: e.target.checked })}
+                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700"
+                  />
+                  <label htmlFor="spender" className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
+                    Spender
+                  </label>
+                </div>
               </div>
             </div>
 
