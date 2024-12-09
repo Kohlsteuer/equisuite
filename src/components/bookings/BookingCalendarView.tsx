@@ -393,31 +393,45 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, [selectedTimeSlot, facility, user, facilityId, isManager]);
 
-  // Handle für die Bestätigung einer Buchung, memoisiert mit useCallback
-  const handleConfirmBooking = useCallback(async (booking: Booking) => {
-    if (!isManager) return;
+const handleConfirmBooking = useCallback(async (booking: Booking) => {
+  console.log('handleConfirmBooking aufgerufen für Buchung:', booking.id);
 
-    try {
-      await updateDoc(doc(db, 'bookings', booking.id), {
-        status: 'confirmed'
-      });
+  // Berechtigungsprüfung: Manager oder der Benutzer, der die Buchung übernehmen möchte
+  if (!isManager && booking.userId !== user?.uid) {
+    console.log('Berechtigung verweigert für Buchung:', booking.id);
+    setError('Sie haben keine Berechtigung, diese Buchung zu bestätigen.');
+    return;
+  }
 
-      await createNotification({
-        recipientId: booking.userId,
-        priority: 'high',
-        metadata: {
-          type: 'BOOKING_CONFIRMED',
-          bookingId: booking.id,
-          facilityName: facility.name,
-          horseName: booking.horseName,
-          startTime: booking.startTime
-        }
-      });
-    } catch (error: any) {
-      console.error('Error confirming booking:', error);
-      setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
-    }
-  }, [isManager, facility]);
+  try {
+    console.log('Buchung wird bestätigt:', booking.id);
+    await updateDoc(doc(db, 'bookings', booking.id), {
+      status: 'confirmed',
+      confirmationDeadline: null // Frist entfernen
+    });
+
+    // Benachrichtigung senden
+    await createNotification({
+      recipientId: booking.userId,
+      priority: 'high',
+      metadata: {
+        type: 'BOOKING_CONFIRMED',
+        bookingId: booking.id,
+        facilityName: facility.name,
+        horseName: booking.horseName,
+        startTime: booking.startTime
+      }
+    });
+
+    console.log('Buchung erfolgreich bestätigt:', booking.id);
+    setSuccess('Buchung erfolgreich bestätigt.');
+    setError(null);
+  } catch (error: any) {
+    console.error('Error confirming booking:', error);
+    setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
+  }
+}, [isManager, facility, user]);
+
 
   // Handle für das Stornieren einer Buchung, memoisiert mit useCallback
   const handleCancelBooking = useCallback(async (booking: Booking) => {
