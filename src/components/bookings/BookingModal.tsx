@@ -405,6 +405,21 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, []);
 
+  // Funktion zur Bestimmung, ob ein Wartelisten-Eintrag vom Nutzer storniert werden kann
+  const canCancelWaitlistEntry = useCallback((entry: WaitlistEntry) => {
+    if (isManager) return true;
+    if (entry.userId === user?.uid) return true;
+
+    const horse = horses.find(h => h.id === entry.horseId);
+    if (!horse) return false;
+
+    // Prüfen, ob der Nutzer das Pferd besitzt oder approvierter Co-Rider ist
+    if (horse.owner.id === user?.uid) return true;
+    if (horse.coRiders && horse.coRiders[user.uid]?.status === 'approved') return true;
+
+    return false;
+  }, [isManager, user, horses]);
+
   // Filtere die Pferde basierend auf dem Suchbegriff
   useEffect(() => {
     if (searchTerm) {
@@ -606,26 +621,37 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <div className="mt-6">
                   <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
                   <ul className="mt-2 space-y-2 max-h-40 overflow-y-auto">
-                    {waitlistEntries.map(entry => (
-                      <li key={entry.id} className="flex justify-between items-center p-3 bg-yellow-100 dark:bg-yellow-800 rounded-md">
-                        <div className="flex flex-col">
-                          <span className="font-semibold text-gray-900 dark:text-white">{entry.userDisplayName}</span>
-                          <span className="text-sm text-gray-700 dark:text-gray-300">
-                            Pferd: {entry.horseName}
-                          </span>
-                          <span className="text-sm text-gray-500 dark:text-gray-400">
-                            Zeit: {entry.startTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => handleCancelWaitlistEntry(entry.id)}
-                          className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
-                          title="Wartelistenplatz stornieren"
-                        >
-                          Stornieren
-                        </button>
-                      </li>
-                    ))}
+                    {waitlistEntries.map(entry => {
+                      // Find the corresponding horse for the waitlist entry
+                      const horse = horses.find(h => h.id === entry.horseId);
+
+                      // Determine if the user can cancel this waitlist entry
+                      const canCancel = canCancelWaitlistEntry(entry);
+
+                      return (
+                        <li key={entry.id} className="flex justify-between items-center p-3 bg-yellow-100 dark:bg-yellow-800 rounded-md">
+                          <div className="flex flex-col">
+                            <span className="font-semibold text-gray-900 dark:text-white">{entry.userDisplayName}</span>
+                            <span className="text-sm text-gray-700 dark:text-gray-300">
+                              Pferd: {entry.horseName}
+                            </span>
+                            <span className="text-sm text-gray-500 dark:text-gray-400">
+                              Zeit: {entry.startTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr
+                            </span>
+                          </div>
+                          {/* **Stornieren Button nur anzeigen, wenn der Nutzer den Eintrag stornieren darf** */}
+                          {canCancel && (
+                            <button
+                              onClick={() => handleCancelWaitlistEntry(entry.id)}
+                              className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
+                              title="Wartelistenplatz stornieren"
+                            >
+                              Stornieren
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}
