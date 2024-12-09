@@ -343,13 +343,13 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         createdAt: Timestamp.now(),
         status: facility.bookingSettings.autoConfirm ? 'confirmed' : 'pending',
         confirmationDeadline: facility.bookingSettings.minBookingNotice
-          ? Timestamp.fromDate(subMinutes(selectedTimeSlot.start, facility.bookingSettings.minBookingNotice)) // Korrekt gesetzt
-          : undefined, // Hinzugefügt
+          ? Timestamp.fromDate(subMinutes(selectedTimeSlot.start, facility.bookingSettings.minBookingNotice))
+          : undefined,
       };
 
       const bookingRef = await addDoc(collection(db, 'bookings'), bookingData);
-      setSelectedTimeSlot(null);
-      setIsBookingModalOpen(false);
+      // setSelectedTimeSlot(null); // Entfernen
+      // setIsBookingModalOpen(false); // Entfernen
 
       const horseDoc = await getDoc(doc(db, 'horses', horseId));
       const horseData = horseDoc.exists() ? horseDoc.data() : null;
@@ -387,51 +387,53 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             )
         );
       }
+
+      setSuccess('Buchung erfolgreich erstellt.'); // Erfolgsmeldung hinzufügen
     } catch (error: any) {
       console.error('Error creating booking:', error);
       setError(error.message || 'Die Buchung konnte nicht erstellt werden.');
     }
   }, [selectedTimeSlot, facility, user, facilityId, isManager]);
 
-const handleConfirmBooking = useCallback(async (booking: Booking) => {
-  console.log('handleConfirmBooking aufgerufen für Buchung:', booking.id);
+  // Handle für die Bestätigung einer Buchung, memoisiert mit useCallback
+  const handleConfirmBooking = useCallback(async (booking: Booking) => {
+    console.log('handleConfirmBooking aufgerufen für Buchung:', booking.id);
 
-  // Berechtigungsprüfung: Manager oder der Benutzer, der die Buchung übernehmen möchte
-  if (!isManager && booking.userId !== user?.uid) {
-    console.log('Berechtigung verweigert für Buchung:', booking.id);
-    setError('Sie haben keine Berechtigung, diese Buchung zu bestätigen.');
-    return;
-  }
+    // Berechtigungsprüfung: Manager oder der Benutzer, der die Buchung übernehmen möchte
+    if (!isManager && booking.userId !== user?.uid) {
+      console.log('Berechtigung verweigert für Buchung:', booking.id);
+      setError('Sie haben keine Berechtigung, diese Buchung zu bestätigen.');
+      return;
+    }
 
-  try {
-    console.log('Buchung wird bestätigt:', booking.id);
-    await updateDoc(doc(db, 'bookings', booking.id), {
-      status: 'confirmed',
-      confirmationDeadline: null // Frist entfernen
-    });
+    try {
+      console.log('Buchung wird bestätigt:', booking.id);
+      await updateDoc(doc(db, 'bookings', booking.id), {
+        status: 'confirmed',
+        confirmationDeadline: null // Frist entfernen
+      });
 
-    // Benachrichtigung senden
-    await createNotification({
-      recipientId: booking.userId,
-      priority: 'high',
-      metadata: {
-        type: 'BOOKING_CONFIRMED',
-        bookingId: booking.id,
-        facilityName: facility.name,
-        horseName: booking.horseName,
-        startTime: booking.startTime
-      }
-    });
+      // Benachrichtigung senden
+      await createNotification({
+        recipientId: booking.userId,
+        priority: 'high',
+        metadata: {
+          type: 'BOOKING_CONFIRMED',
+          bookingId: booking.id,
+          facilityName: facility.name,
+          horseName: booking.horseName,
+          startTime: booking.startTime
+        }
+      });
 
-    console.log('Buchung erfolgreich bestätigt:', booking.id);
-    setSuccess('Buchung erfolgreich bestätigt.');
-    setError(null);
-  } catch (error: any) {
-    console.error('Error confirming booking:', error);
-    setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
-  }
-}, [isManager, facility, user]);
-
+      console.log('Buchung erfolgreich bestätigt:', booking.id);
+      setSuccess('Buchung erfolgreich bestätigt.');
+      setError(null);
+    } catch (error: any) {
+      console.error('Error confirming booking:', error);
+      setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
+    }
+  }, [isManager, facility, user]);
 
   // Handle für das Stornieren einer Buchung, memoisiert mit useCallback
   const handleCancelBooking = useCallback(async (booking: Booking) => {
@@ -466,6 +468,8 @@ const handleConfirmBooking = useCallback(async (booking: Booking) => {
           startTime: booking.startTime
         }
       });
+
+      setSuccess('Buchung erfolgreich storniert.');
     } catch (error: any) {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Die Buchung konnte nicht storniert werden.');
@@ -550,7 +554,7 @@ const handleConfirmBooking = useCallback(async (booking: Booking) => {
       });
 
       setSuccess('Sie wurden erfolgreich zur Warteliste hinzugefügt.');
-      setIsBookingModalOpen(false);
+      // setIsBookingModalOpen(false); // Entfernen
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
