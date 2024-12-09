@@ -233,7 +233,7 @@ export const DashboardHome: React.FC = () => {
 
         {/* Spenderbereich */}
         <div className="w-full lg:w-1/3">
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Spender</h2>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Danke für eure Spende</h2>
 
           {/* Fehleranzeige für Spender */}
           {spenderError && (
