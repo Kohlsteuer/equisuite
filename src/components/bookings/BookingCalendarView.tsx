@@ -28,6 +28,13 @@ import { ErrorModal } from '../common/ErrorModal';
 import { BlockedTimeModal } from './BlockedTimeModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
 
+// **Helper-Funktion zum Runden von Datumsobjekten auf Minuten**
+const roundDateToMinute = (date: Date): Date => {
+  const roundedDate = new Date(date);
+  roundedDate.setSeconds(0, 0); // Setzt Sekunden und Millisekunden auf 0
+  return roundedDate;
+};
+
 interface BookingCalendarViewProps {
   facilityId: string;
   onBack: () => void;
@@ -80,18 +87,14 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [loadingBookings, setLoadingBookings] = useState<boolean>(false);
   const [loadingWaitlist, setLoadingWaitlist] = useState<boolean>(false);
 
-  // Hilfsfunktion zum Vergleichen von Slots bis zur Minute
+  // **Helper-Funktion zum Vergleichen von Slots bis zur Minute**
   const isSameSlot = (date1: Date, date2: Date) => {
-    return (
-      date1.getFullYear() === date2.getFullYear() &&
-      date1.getMonth() === date2.getMonth() &&
-      date1.getDate() === date2.getDate() &&
-      date1.getHours() === date2.getHours() &&
-      date1.getMinutes() === date2.getMinutes()
-    );
+    const roundedDate1 = roundDateToMinute(date1);
+    const roundedDate2 = roundDateToMinute(date2);
+    return roundedDate1.getTime() === roundedDate2.getTime();
   };
 
-  // Überwache die Fenstergröße für responsives Design
+  // **Überwache die Fenstergröße für responsives Design**
   useEffect(() => {
     const handleResize = () => {
       const width = window.innerWidth;
@@ -105,14 +108,14 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Passe die Ansicht basierend auf der Fenstergröße an
+  // **Passe die Ansicht basierend auf der Fenstergröße an**
   useEffect(() => {
     if (windowWidth < 768 && view === 'week') {
       setView('day');
     }
   }, [windowWidth, view]);
 
-  // Funktion zum Laden der Buchungen, memoisiert mit useCallback
+  // **Funktion zum Laden der Buchungen, memoisiert mit useCallback**
   const loadBookings = useCallback(() => {
     setLoadingBookings(true);
     const bookingsQuery = query(
@@ -135,8 +138,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             return {
               id: docSnapshot.id,
               ...bookingData,
-              startTime: bookingData.startTime.toDate(),
-              endTime: bookingData.endTime.toDate(),
+              startTime: roundDateToMinute(bookingData.startTime.toDate()),
+              endTime: roundDateToMinute(bookingData.endTime.toDate()),
               horseName: horseData?.name || 'Unbekanntes Pferd',
               userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer',
               horseOwnerId: horseData?.owner?.id || '',
@@ -158,7 +161,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     return unsubscribe;
   }, [facilityId]);
 
-  // Funktion zum Laden der Warteliste, memoisiert mit useCallback
+  // **Funktion zum Laden der Warteliste, memoisiert mit useCallback**
   const loadWaitlist = useCallback(() => {
     setLoadingWaitlist(true);
     const waitlistQuery = query(
@@ -181,9 +184,9 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           return {
             id: docSnapshot.id,
             ...data,
-            startTime: data.startTime.toDate(),
-            endTime: data.endTime.toDate(),
-            createdAt: data.createdAt.toDate(),
+            startTime: roundDateToMinute(data.startTime.toDate()),
+            endTime: roundDateToMinute(data.endTime.toDate()),
+            createdAt: roundDateToMinute(data.createdAt.toDate()),
             status: data.status,
             userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer',
             horseName: horseData?.name || 'Unbekanntes Pferd'
@@ -198,7 +201,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     return unsubscribe;
   }, [facilityId]);
 
-  // Funktion zum Überprüfen der Stornierungsberechtigungen, memoisiert mit useCallback
+  // **Funktion zum Überprüfen der Stornierungsberechtigungen, memoisiert mit useCallback**
   const canCancelBooking = useCallback(async (booking: Booking): Promise<boolean> => {
     if (!user) {
       console.log('No user logged in');
@@ -257,7 +260,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, [user, isManager]);
 
-  // useEffect zum Laden der Buchungen beim Mounten und bei Änderung der facilityId
+  // **useEffect zum Laden der Buchungen beim Mounten und bei Änderung der facilityId**
   useEffect(() => {
     console.log("useEffect: Lade bookings für facilityId:", facilityId);
     const unsubscribe = loadBookings();
@@ -265,7 +268,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     return () => unsubscribe();
   }, [loadBookings, facilityId]);
 
-  // useEffect zum Laden der Warteliste beim Mounten und bei Änderung der facilityId
+  // **useEffect zum Laden der Warteliste beim Mounten und bei Änderung der facilityId**
   useEffect(() => {
     console.log("useEffect: Lade waitlist entries für facilityId:", facilityId);
     const unsubscribe = loadWaitlist();
@@ -273,7 +276,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     return () => unsubscribe();
   }, [loadWaitlist, facilityId]);
 
-  // useEffect zum Laden der Facility-Daten
+  // **useEffect zum Laden der Facility-Daten**
   useEffect(() => {
     console.log("useEffect: Lade facility Daten für facilityId:", facilityId);
     const unsubscribe = onSnapshot(
@@ -307,7 +310,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     return () => unsubscribe();
   }, [facilityId]);
 
-  // useEffect zum Öffnen des Buchungsmodals, wenn ein Zeit-Slot ausgewählt wird
+  // **useEffect zum Öffnen des Buchungsmodals, wenn ein Zeit-Slot ausgewählt wird**
   useEffect(() => {
     if (selectedTimeSlot) {
       console.log("useEffect: Öffne Buchungsmodal für ausgewählten Zeit-Slot:", selectedTimeSlot);
@@ -317,7 +320,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, [selectedTimeSlot]);
 
-  // Handle für die Buchung, memoisiert mit useCallback
+  // **Handle für die Buchung, memoisiert mit useCallback**
   const handleBooking = useCallback(async (horseId: string) => {
     if (!selectedTimeSlot || !facility || !user) return;
 
@@ -387,7 +390,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, [selectedTimeSlot, facility, user, facilityId, isManager]);
 
-  // Handle für die Bestätigung einer Buchung, memoisiert mit useCallback
+  // **Handle für die Bestätigung einer Buchung, memoisiert mit useCallback**
   const handleConfirmBooking = useCallback(async (booking: Booking) => {
     if (!isManager) return;
 
@@ -413,7 +416,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, [isManager, facility]);
 
-  // Handle für das Stornieren einer Buchung, memoisiert mit useCallback
+  // **Handle für das Stornieren einer Buchung, memoisiert mit useCallback**
   const handleCancelBooking = useCallback(async (booking: Booking) => {
     try {
       console.log('Attempting to cancel booking:', {
@@ -452,15 +455,20 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, [canCancelBooking, facility, user, isManager]);
 
-  // Handle für die Auswahl eines Zeit-Slots, memoisiert mit useCallback
+  // **Handle für die Auswahl eines Zeit-Slots, memoisiert mit useCallback**
   const handleTimeSlotSelect = useCallback((slot: { start: Date; end: Date } | null) => {
-    setSelectedTimeSlot(slot);
     if (slot) {
-      console.log("handleTimeSlotSelect:", slot);
+      const roundedStart = roundDateToMinute(slot.start);
+      const duration = slot.end.getTime() - slot.start.getTime();
+      const roundedEnd = new Date(roundedStart.getTime() + duration);
+      setSelectedTimeSlot({ start: roundedStart, end: roundedEnd });
+      console.log("handleTimeSlotSelect:", { start: roundedStart, end: roundedEnd });
+    } else {
+      setSelectedTimeSlot(null);
     }
   }, []);
 
-  // Handle für das Stornieren eines Wartelisten-Eintrags, memoisiert mit useCallback
+  // **Handle für das Stornieren eines Wartelisten-Eintrags, memoisiert mit useCallback**
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {
     try {
       await deleteDoc(doc(db, 'waitlist', entryId));
@@ -472,11 +480,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, []);
 
-  // Handle für das Hinzufügen zur Warteliste, memoisiert mit useCallback
+  // **Handle für das Hinzufügen zur Warteliste, memoisiert mit useCallback**
   const handleJoinWaitlist = useCallback(async (horseId: string) => {
     if (!selectedTimeSlot || !facility || !user) return;
 
-    // Überprüfe, ob bereits ein Wartelistenplatz existiert
+    // **Überprüfe, ob bereits ein Wartelistenplatz existiert**
     const existingWaitlist = waitlistEntries.find(entry => 
       entry.horseId === horseId && 
       isSameSlot(entry.startTime, selectedTimeSlot.start)
@@ -487,7 +495,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       return;
     }
 
-    // Überprüfe, ob die Slot-Kapazität erreicht ist
+    // **Überprüfe, ob die Slot-Kapazität erreicht ist**
     const bookingsForSlot = bookings.filter(booking => 
       isSameSlot(booking.startTime, selectedTimeSlot.start)
     );
@@ -537,19 +545,21 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, [selectedTimeSlot, facility, user, waitlistEntries, bookings, isSameSlot]);
 
-  // Initialisiere die Daten, sobald die Komponente gemountet wird
+  // **Initialisiere die Daten, sobald die Komponente gemountet wird**
   // Dieser Schritt ist optional, da die useEffect-Hooks bereits die Daten laden
   // Sie können diesen Abschnitt entfernen, wenn er redundant ist
+  /*
   useEffect(() => {
     loadBookings();
     loadWaitlist();
   }, [loadBookings, loadWaitlist]);
+  */
 
   if (!facility) return null;
 
   return (
     <div className="space-y-4">
-      {/* Header mit Zurück-Button und Facility-Name */}
+      {/* **Header mit Zurück-Button und Facility-Name** */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <button
           onClick={onBack}
@@ -561,7 +571,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{facility.name}</h2>
       </div>
 
-      {/* Fehler- und Erfolgsmeldungen */}
+      {/* **Fehler- und Erfolgsmeldungen** */}
       {error && (
         <div className="rounded-md bg-red-50 dark:bg-red-900/50 p-4">
           <p className="text-sm text-red-700 dark:text-red-200">{error}</p>
@@ -574,7 +584,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         </div>
       )}
 
-      {/* Buchungskalender */}
+      {/* **Buchungskalender** */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
           <div className="flex items-center space-x-2">
@@ -614,7 +624,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onDateChange={setSelectedDate}
             facility={facility}
             existingBookings={bookings}
-            waitlistEntries={waitlistEntries} // Hinzugefügt
+            waitlistEntries={waitlistEntries} // Alle Einträge übergeben
             onTimeSlotSelect={handleTimeSlotSelect}
             selectedTimeSlot={selectedTimeSlot}
             view={view}
@@ -627,7 +637,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         </div>
       </div>
 
-      {/* Buchungsmodal */}
+      {/* **Buchungsmodal** */}
       <BookingModal
         isOpen={isBookingModalOpen}
         onClose={() => {
@@ -652,7 +662,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         )} // Hinzugefügt
       />
 
-      {/* Fehler- und Erfolgsmeldungen als Modal */}
+      {/* **Fehler- und Erfolgsmeldungen als Modal** */}
       <ErrorModal
         isOpen={!!error || !!success}
         onClose={() => {
