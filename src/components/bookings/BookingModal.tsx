@@ -310,6 +310,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         await computeCancelPermissions();
       }
 
+      setSuccess('Buchung erfolgreich storniert.');
     } catch (error: any) {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Buchung konnte nicht storniert werden.');
@@ -374,12 +375,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       });
 
       setSuccess('Sie wurden erfolgreich zur Warteliste hinzugefügt.');
-      onClose(); // **Modal nach erfolgreicher Wartelistenanmeldung schließen**
+      // onClose(); // Entfernen, damit das Modal geöffnet bleibt
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
     }
-  }, [selectedSlot, facility, user, waitlistEntries, existingBookings, onClose, isSameSlot]);
+  }, [selectedSlot, facility, user, waitlistEntries, existingBookings, isSameSlot]);
 
   // Funktion zum Entfernen eines Wartelisten-Eintrags
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {
