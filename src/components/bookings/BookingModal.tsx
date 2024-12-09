@@ -7,7 +7,7 @@ import {
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
-import { isSameDay, subMinutes, setSeconds, setMilliseconds } from 'date-fns';
+import { subMinutes } from 'date-fns';
 
 interface Booking {
   id: string;
@@ -19,7 +19,7 @@ interface Booking {
   endTime: Date;
   horseName?: string;
   createdAt?: Date;
-  confirmationDeadline?: Date; // Hinzugefügt
+  confirmationDeadline?: Date;
 }
 
 interface WaitlistEntry {
@@ -43,6 +43,7 @@ interface Horse {
     id: string;
     email: string;
   };
+  coRiders?: { [userId: string]: { status: string } }; // **Aktualisierte Eigenschaft für Co-Rider**
   booking: Booking | null;
   waitlist: WaitlistEntry[];
 }
@@ -53,13 +54,13 @@ interface BookingModalProps {
   onBook: (horseId: string) => Promise<void>;
   onConfirmBooking: (booking: Booking) => Promise<void>;
   onCancelBooking: (booking: Booking) => Promise<void>;
-  onJoinWaitlist?: (horseId: string) => Promise<void>; // **Hinzugefügt**
+  onJoinWaitlist?: (horseId: string) => Promise<void>;
   selectedSlot: { start: Date; end: Date } | null;
   isManager: boolean;
   facility: any;
   canCancelBooking: (booking: Booking) => boolean;
-  existingBookings: Booking[]; // Bereits vorhanden
-  waitlistEntries: WaitlistEntry[]; // **Hinzugefügt**
+  existingBookings: Booking[];
+  waitlistEntries: WaitlistEntry[];
 }
 
 export const BookingModal: React.FC<BookingModalProps> = ({
@@ -68,13 +69,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onBook,
   onConfirmBooking,
   onCancelBooking,
-  onJoinWaitlist, // **Hinzugefügt**
+  onJoinWaitlist,
   selectedSlot,
   isManager,
   facility,
   canCancelBooking,
   existingBookings,
-  waitlistEntries, // **Hinzugefügt**
+  waitlistEntries,
 }) => {
   const { user } = useAuth();
   const [horses, setHorses] = useState<Horse[]>([]);
@@ -86,8 +87,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 640);
   const [isSlotFull, setIsSlotFull] = useState<boolean>(false);
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
-  const [hasWaitlistEntry, setHasWaitlistEntry] = useState<boolean>(false); // Neue State-Variable
-  const [success, setSuccess] = useState<string | null>(null); // Erfolgsmeldung
+  const [hasWaitlistEntry, setHasWaitlistEntry] = useState<boolean>(false);
+  const [success, setSuccess] = useState<string | null>(null);
 
   // Hilfsfunktion zum Vergleichen von Slots bis zur Minute
   const isSameSlot = (date1: Date, date2: Date) => {
@@ -133,25 +134,65 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       computeCancelPermissions();
       setHasWaitlistEntry(waitlistEntries.length >= 1);
     }
-  }, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings]); // **Added existingBookings**
+  }, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings]);
 
   // Lade alle Pferde aus Firestore
   const loadHorses = useCallback(async () => {
     setLoading(true);
     try {
-      const horsesSnap = await getDocs(collection(db, 'horses'));
-      const horsesData = horsesSnap.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as any[];
+      let horsesData: any[] = [];
 
+      if (isManager) {
+        // **Für Manager: Alle Pferde abrufen**
+        const horsesSnap = await getDocs(collection(db, 'horses'));
+        horsesData = horsesSnap.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+      } else if (user) {
+        // **Für reguläre Nutzer: Pferde abrufen, die sie besitzen oder bei denen sie approvierter Co-Rider sind**
+
+        // Abfrage für Pferde, die der Nutzer besitzt
+        const ownerQuery = query(
+          collection(db, 'horses'),
+          where('owner.id', '==', user.uid)
+        );
+
+        // Dynamischer Feldpfad für approvierte Co-Rider
+        const coRiderStatusField = `coRiders.${user.uid}.status`;
+        const coRiderApprovedQuery = query(
+          collection(db, 'horses'),
+          where(coRiderStatusField, '==', 'approved')
+        );
+
+        // Beide Abfragen parallel ausführen
+        const [ownerSnap, coRiderSnap] = await Promise.all([
+          getDocs(ownerQuery),
+          getDocs(coRiderApprovedQuery)
+        ]);
+
+        // Ergebnisse kombinieren und Duplikate entfernen
+        const ownerHorses = ownerSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const coRiderHorses = coRiderSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+        const combinedHorses = [...ownerHorses];
+        coRiderHorses.forEach(horse => {
+          if (!combinedHorses.find(h => h.id === horse.id)) {
+            combinedHorses.push(horse);
+          }
+        });
+
+        horsesData = combinedHorses;
+      }
+
+      // **Pferde in das gewünschte Format bringen**
       const horsesList: Horse[] = horsesData.map(h => ({
         ...h,
         booking: null,
         waitlist: []
       }));
 
-      // Weise Buchungen und Wartelisten-Einträge den Pferden zu
+      // **Buchungen und Wartelisten-Einträge zuweisen**
       existingBookings.forEach(booking => {
         const horse = horsesList.find(h => h.id === booking.horseId);
         if (horse) {
@@ -175,7 +216,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setError(err.message || 'Pferde konnten nicht geladen werden');
     }
     setLoading(false);
-  }, [existingBookings, waitlistEntries]);
+  }, [isManager, user, existingBookings, waitlistEntries]);
 
   // Überprüfe die Kapazität des Slots
   const checkCapacity = useCallback(async () => {
@@ -223,16 +264,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     try {
       await onCancelBooking(booking);
 
-      // Aktualisiere die Kapazität und Berechtigungen
+      // **Kapazität und Berechtigungen aktualisieren**
       await checkCapacity();
       await computeCancelPermissions();
 
-      // Prüfe, ob Warteliste vorhanden ist und bearbeite entsprechend
+      // **Warteliste prüfen und bearbeiten**
       if (waitlistEntries.length > 0) {
         const nextInLine = waitlistEntries[0];
         const minBookingNotice = facility.bookingSettings.minBookingNotice; // in Minuten
 
-        // Berechne die confirmationDeadline als slot.start - minBookingNotice
+        // **Bestätigungsfrist berechnen**
         const confirmationDeadline = subMinutes(selectedSlot!.start, minBookingNotice);
         console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
         console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
@@ -262,7 +303,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         await deleteDoc(doc(db, 'waitlist', nextInLine.id));
 
-        // Aktualisiere die Kapazität und Berechtigungen erneut
+        // **Kapazität und Berechtigungen erneut aktualisieren**
         await checkCapacity();
         await computeCancelPermissions();
       } else {
@@ -273,13 +314,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       console.error('Error canceling booking:', error);
       setError(error.message || 'Buchung konnte nicht storniert werden.');
     }
-  }, [onCancelBooking, checkCapacity, computeCancelPermissions, waitlistEntries, facility, selectedSlot, isSameSlot]);
+  }, [onCancelBooking, checkCapacity, computeCancelPermissions, waitlistEntries, facility, selectedSlot]);
 
   // Handle für das Hinzufügen zur Warteliste
   const handleJoinWaitlistInternal = useCallback(async (horseId: string) => {
     if (!selectedSlot || !facility || !user) return;
 
-    // Überprüfe, ob bereits ein Wartelistenplatz existiert
+    // **Überprüfen, ob bereits ein Wartelistenplatz existiert**
     const existingWaitlist = waitlistEntries.find(entry => 
       entry.horseId === horseId && 
       isSameSlot(entry.startTime, selectedSlot.start)
@@ -290,7 +331,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
-    // Überprüfe, ob die Slot-Kapazität erreicht ist
+    // **Überprüfen, ob die Slot-Kapazität erreicht ist**
     const bookingsForSlot = existingBookings.filter(booking => 
       isSameSlot(booking.startTime, selectedSlot.start)
     );
@@ -333,7 +374,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       });
 
       setSuccess('Sie wurden erfolgreich zur Warteliste hinzugefügt.');
-      onClose(); // Schließe das Modal nach erfolgreicher Wartelistenanmeldung
+      onClose(); // **Modal nach erfolgreicher Wartelistenanmeldung schließen**
     } catch (error: any) {
       console.error('Error joining waitlist:', error);
       setError(error.message || 'Wartelistenplatz konnte nicht erstellt werden.');
@@ -345,7 +386,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     try {
       await deleteDoc(doc(db, 'waitlist', entryId));
 
-      // Aktualisiere die Pferde-Liste
+      // **Pferde-Liste aktualisieren**
       setHorses(prevHorses => prevHorses.map(horse => {
         if (horse.waitlist.some(entry => entry.id === entryId)) {
           return {
@@ -356,7 +397,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         return horse;
       }));
 
-      // Aktualisiere die Erfolgsmeldung
+      // **Erfolgsmeldung aktualisieren**
       setSuccess('Wartelistenplatz wurde erfolgreich storniert.');
     } catch (error: any) {
       console.error('Error canceling waitlist entry:', error);
@@ -469,12 +510,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     let cancelButton = null;
 
                     if (booking) {
-                      // pending-confirmation Logik
+                      // **pending-confirmation Logik**
                       if (booking.status === 'pending-confirmation') {
                         if (booking.confirmationDeadline && new Date() <= booking.confirmationDeadline) {
                           const deadlineFormatted = booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
                           statusText = `(Nachrückend, bitte bis ${deadlineFormatted} übernehmen)`;
-                          // Nur der betreffende Nutzer darf übernehmen
+                          // **Nur der betreffende Nutzer darf übernehmen**
                           if (user?.uid === booking.userId) {
                             actionButton = (
                               <button
@@ -504,7 +545,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         statusText = `(Gebucht von ${booking.userDisplayName})`;
                       }
 
-                      // X Button immer zeigen, wenn eine Buchung existiert
+                      // **X Button immer zeigen, wenn eine Buchung existiert**
                       cancelButton = (
                         <button
                           onClick={() => handleCancelBookingInternal(booking)}
