@@ -27,8 +27,13 @@ import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
 import { BlockedTimeModal } from './BlockedTimeModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
+import { subMinutes } from 'date-fns'; // **WICHTIGER IMPORT**
 
-// Erweiterung des Booking-Interfaces um confirmationDeadline
+interface BookingCalendarViewProps {
+  facilityId: string;
+  onBack: () => void;
+}
+
 interface Booking {
   id: string;
   facilityId: string;
@@ -338,7 +343,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         createdAt: Timestamp.now(),
         status: facility.bookingSettings.autoConfirm ? 'confirmed' : 'pending',
         confirmationDeadline: facility.bookingSettings.minBookingNotice
-          ? Timestamp.fromDate(subMinutes(selectedTimeSlot.start, facility.bookingSettings.minBookingNotice))
+          ? Timestamp.fromDate(subMinutes(selectedTimeSlot.start, facility.bookingSettings.minBookingNotice)) // Korrekt gesetzt
           : undefined, // Hinzugefügt
       };
 
