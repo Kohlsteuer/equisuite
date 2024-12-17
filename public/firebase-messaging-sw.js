@@ -17,18 +17,19 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message:', payload);
 
-  // Always show a simple notification
-  const notificationTitle = 'Neue Benachrichtigung';
+  const notificationTitle = payload.notification?.title || 'Neue Benachrichtigung';
   const notificationOptions = {
-    body: 'Sie haben eine neue Benachrichtigung erhalten',
+    body: payload.notification?.body || 'Sie haben eine neue Benachrichtigung erhalten',
     icon: '/icon-192x192.png',
     badge: '/badge-96x96.png',
-    tag: 'notification',
+    tag: payload.data?.notificationId || 'notification',
     renotify: true,
     data: {
-      url: '/dashboard/notifications'
+      ...payload.data,
+      url: payload.data?.url || '/dashboard/notifications'
     },
-    actions: [
+    requireInteraction: true,
+    actions: payload.notification?.actions || [
       {
         action: 'open',
         title: 'Öffnen'
@@ -45,24 +46,42 @@ self.addEventListener('notificationclick', (event) => {
   
   event.notification.close();
 
-  // Get the notification data
-  const data = event.notification.data;
-  const urlToOpen = new URL(data?.url || '/dashboard/notifications', self.location.origin).href + '?mode=pwa';
+  const notificationData = event.notification.data;
+  
+  // Bestimme die zu öffnende URL
+  let urlToOpen;
+  if (event.action === 'confirm' && notificationData?.type === 'BOOKING_PENDING_CONFIRMATION') {
+    urlToOpen = `/dashboard/bookings/confirm/${notificationData.bookingId}`;
+  } else if (event.action === 'cancel' && notificationData?.type === 'BOOKING_PENDING_CONFIRMATION') {
+    urlToOpen = `/dashboard/bookings/cancel/${notificationData.bookingId}`;
+  } else {
+    urlToOpen = notificationData?.url || '/dashboard/notifications';
+  }
 
-  // This ensures the app opens in the correct tab/window
-  event.waitUntil(
-    clients.matchAll({
-      type: 'window',
-      includeUncontrolled: true
-    }).then((windowClients) => {
-      // Check if there is already a window/tab open with the target URL
-      for (const client of windowClients) {
-        if (client.url === urlToOpen) {
-          return client.focus();
-        }
+  // Füge Parameter für PWA-Modus hinzu
+  const fullUrl = new URL(urlToOpen, self.location.origin).href + '?mode=pwa';
+
+  // Öffne die URL im richtigen Fenster/Tab
+  const promiseChain = clients.matchAll({
+    type: 'window',
+    includeUncontrolled: true
+  }).then((windowClients) => {
+    // Suche nach einem bereits geöffneten Fenster/Tab mit der Ziel-URL
+    for (const client of windowClients) {
+      if (client.url === fullUrl) {
+        return client.focus();
       }
-      // If no window/tab is open, open a new one
-      return clients.openWindow(urlToOpen);
-    })
-  );
+    }
+    // Wenn kein passendes Fenster gefunden wurde, öffne ein neues
+    return clients.openWindow(fullUrl);
+  });
+
+  // Stelle sicher, dass der Browser wartet, bis das Fenster geöffnet ist
+  event.waitUntil(promiseChain);
+});
+
+// Optional: Handle push subscription change
+self.addEventListener('pushsubscriptionchange', (event) => {
+  console.log('[firebase-messaging-sw.js] Push subscription changed:', event);
+  // Hier könnte die Logik zum Aktualisieren des Push-Tokens implementiert werden
 });
