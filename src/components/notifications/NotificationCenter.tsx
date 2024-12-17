@@ -4,7 +4,7 @@ import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { NotificationItem } from './NotificationItem';
-import { Bell, Loader2, AlertTriangle, Trash2, X } from 'lucide-react';
+import { Bell, Loader2, AlertTriangle, Trash2 } from 'lucide-react';
 import type { NotificationType } from '../../types/notifications';
 
 const convertFirebaseTimestamp = (timestamp: any): Date | null => {
@@ -76,8 +76,6 @@ export const NotificationCenter: React.FC = () => {
             try {
               const notificationsData = snapshot.docs.map(doc => {
                 const data = doc.data();
-                console.log('Processing notification:', data);
-
                 return {
                   id: doc.id,
                   metadata: data.metadata,
@@ -96,7 +94,6 @@ export const NotificationCenter: React.FC = () => {
                 return isValid;
               });
 
-              console.log('Setting notifications:', validNotifications);
               setNotifications(validNotifications);
               setError(null);
               setInitialized(true);
@@ -115,7 +112,6 @@ export const NotificationCenter: React.FC = () => {
         );
 
         return () => {
-          console.log('Cleaning up notification listener');
           unsubscribe();
           setInitialized(false);
         };
@@ -256,26 +252,16 @@ export const NotificationCenter: React.FC = () => {
       ) : (
         <div className="space-y-4">
           {notifications.map((notification) => (
-            <div
+            <NotificationItem
               key={notification.id}
-              className="relative group"
-            >
-              <NotificationItem
-                id={notification.id}
-                metadata={notification.metadata}
-                createdAt={notification.createdAt}
-                readAt={notification.readAt}
-                priority={notification.priority}
-                onMarkAsRead={markAsRead}
-              />
-              <button
-                onClick={() => deleteNotification(notification.id)}
-                className="absolute top-2 right-2 p-1.5 rounded-full text-gray-400 hover:text-red-600 dark:text-gray-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/50 opacity-0 group-hover:opacity-100 transition-opacity"
-                title="Benachrichtigung löschen"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+              id={notification.id}
+              metadata={notification.metadata}
+              createdAt={notification.createdAt}
+              readAt={notification.readAt}
+              priority={notification.priority}
+              onMarkAsRead={markAsRead}
+              onDelete={deleteNotification}
+            />
           ))}
         </div>
       )}
