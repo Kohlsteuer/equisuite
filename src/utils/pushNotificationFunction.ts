@@ -1,43 +1,193 @@
-// src/utils/pushNotificationFunction.ts
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 
 export const sendPushNotification = functions.firestore
   .document('notifications/{notificationId}')
   .onCreate(async (snap, context) => {
-    const notification = snap.data();
-    const userId = notification.recipientId;
-
     try {
+      const notification = snap.data();
+      const userId = notification.recipientId;
+
+      console.log('Neue Benachrichtigung empfangen:', { notification, userId });
+
+      // Benutzer abrufen
       const userDoc = await admin.firestore()
         .doc(`users/${userId}`)
         .get();
 
-      if (!userDoc.exists) return;
+      if (!userDoc.exists) {
+        console.log(`User ${userId} nicht gefunden`);
+        return;
+      }
 
       const userData = userDoc.data();
       const fcmToken = userData?.fcmToken;
       const preferences = userData?.notificationPreferences;
 
-      if (!fcmToken || !preferences?.enabled) return;
+      if (!fcmToken || !preferences?.enabled) {
+        console.log('FCM Token nicht gefunden oder Benachrichtigungen deaktiviert');
+        return;
+      }
 
-      await admin.messaging().send({
+      // Nachrichteninhalt basierend auf dem Notification-Typ erstellen
+      const messageContent = getNotificationContent(notification.metadata);
+
+      // Push-Nachricht senden
+      const message = {
         token: fcmToken,
         notification: {
-          title: 'Neue Benachrichtigung',
-          body: 'Sie haben eine neue Benachrichtigung erhalten'
+          title: messageContent.title,
+          body: messageContent.body,
+        },
+        data: {
+          notificationId: context.params.notificationId,
+          type: notification.metadata.type,
+          url: messageContent.url || '/dashboard/notifications'
         },
         webpush: {
           notification: {
             icon: '/icon-192x192.png',
-            badge: '/badge-96x96.png'
+            badge: '/badge-96x96.png',
+            renotify: true,
+            requireInteraction: true,
+            tag: notification.metadata.type, // Gruppierung ähnlicher Benachrichtigungen
+            actions: messageContent.actions
           },
           fcmOptions: {
-            link: '/dashboard/notifications'
+            link: messageContent.url || '/dashboard/notifications'
+          }
+        },
+        apns: {
+          payload: {
+            aps: {
+              'mutable-content': 1,
+              'content-available': 1,
+              alert: {
+                title: messageContent.title,
+                body: messageContent.body,
+              },
+              sound: 'default',
+              badge: 1
+            }
+          },
+          fcmOptions: {
+            imageUrl: '/icon-192x192.png'
+          }
+        },
+        android: {
+          notification: {
+            icon: '/icon-192x192.png',
+            color: '#4B5563',
+            priority: 'high',
+            defaultSound: true
           }
         }
+      };
+
+      const response = await admin.messaging().send(message);
+      console.log('Push-Benachrichtigung erfolgreich gesendet:', response);
+
+      // Benachrichtigungsstatus aktualisieren
+      await snap.ref.update({
+        pushSent: true,
+        pushSentAt: admin.firestore.FieldValue.serverTimestamp()
       });
+
     } catch (error) {
-      console.error('Error sending push notification:', error);
+      console.error('Fehler beim Senden der Push-Benachrichtigung:', error);
+      // Fehler im Dokument vermerken
+      await snap.ref.update({
+        pushError: {
+          message: error.message,
+          timestamp: admin.firestore.FieldValue.serverTimestamp()
+        }
+      });
     }
 });
+
+function getNotificationContent(metadata: any) {
+  switch (metadata.type) {
+    case 'BOOKING_CANCELLED':
+      return {
+        title: 'Buchung storniert',
+        body: `Die Buchung für ${metadata.horseName} in ${metadata.facilityName} wurde storniert.`,
+        url: '/dashboard/bookings',
+        actions: [{
+          action: 'open',
+          title: 'Öffnen'
+        }]
+      };
+
+    case 'BOOKING_CREATED':
+      return {
+        title: 'Neue Buchung',
+        body: `Neue Buchung für ${metadata.horseName} in ${metadata.facilityName}`,
+        url: '/dashboard/bookings',
+        actions: [{
+          action: 'open',
+          title: 'Öffnen'
+        }]
+      };
+
+    case 'BOOKING_CONFIRMED':
+      return {
+        title: 'Buchung bestätigt',
+        body: `Ihre Buchung für ${metadata.horseName} wurde bestätigt.`,
+        url: '/dashboard/bookings',
+        actions: [{
+          action: 'open',
+          title: 'Öffnen'
+        }]
+      };
+
+    case 'BOOKING_PENDING_CONFIRMATION':
+      return {
+        title: 'Buchung wartet auf Bestätigung',
+        body: `Ein Platz für ${metadata.horseName} ist nun verfügbar.`,
+        url: '/dashboard/bookings',
+        actions: [
+          {
+            action: 'confirm',
+            title: 'Bestätigen'
+          },
+          {
+            action: 'cancel',
+            title: 'Ablehnen'
+          }
+        ]
+      };
+
+    case 'HORSE_CREATED':
+      return {
+        title: 'Neues Pferd registriert',
+        body: `Ein neues Pferd "${metadata.horseName}" wurde registriert.`,
+        url: '/dashboard/horses',
+        actions: [{
+          action: 'open',
+          title: 'Öffnen'
+        }]
+      };
+
+    case 'FACILITY_MAINTENANCE':
+      return {
+        title: 'Anlagenwartung',
+        body: metadata.details?.reason || 'Eine Anlage wird gewartet.',
+        url: '/dashboard/facilities',
+        actions: [{
+          action: 'open',
+          title: 'Details'
+        }]
+      };
+
+    default:
+      return {
+        title: 'Neue Benachrichtigung',
+        body: 'Sie haben eine neue Benachrichtigung erhalten.',
+        url: '/dashboard/notifications',
+        actions: [{
+          action: 'open',
+          title: 'Öffnen'
+        }]
+      };
+  }
+}
