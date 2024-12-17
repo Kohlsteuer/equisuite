@@ -11,19 +11,19 @@
   "categories": ["business", "productivity"],
   "icons": [
     {
-      "src": "/badge-96x96.png",
+      "src": "https://beckmann.equisuite.de/badge-96x96.png",
       "sizes": "96x96",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-192x192.png",
+      "src": "https://beckmann.equisuite.de/icon-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icon-512x512.png",
+      "src": "https://beckmann.equisuite.de/icon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
@@ -33,12 +33,12 @@
     {
       "name": "Buchungen",
       "url": "/dashboard/bookings?mode=pwa",
-      "icons": [{ "src": "/badge-96x96.png", "sizes": "96x96" }]
+      "icons": [{ "src": "https://beckmann.equisuite.de/badge-96x96.png", "sizes": "96x96" }]
     },
     {
       "name": "Pferde",
       "url": "/dashboard/horses?mode=pwa",
-      "icons": [{ "src": "/badge-96x96.png", "sizes": "96x96" }]
+      "icons": [{ "src": "https://beckmann.equisuite.de/badge-96x96.png", "sizes": "96x96" }]
     }
   ],
   "prefer_related_applications": false,
@@ -46,5 +46,8 @@
   "scope": "/",
   "launch_handler": {
     "client_mode": "focus-existing"
-  }
+  },
+  "apple-mobile-web-app-capable": "yes",
+  "apple-mobile-web-app-status-bar-style": "default",
+  "apple-mobile-web-app-title": "Equisuite"
 }
