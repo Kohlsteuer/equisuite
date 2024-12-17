@@ -1,41 +1,40 @@
-// src/utils/pushNotifications.ts
 import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
-// VAPID key from Firebase Console (Cloud Messaging > Web Push certificates)
+// VAPID key aus Firebase Console (Cloud Messaging > Web Push certificates)
 const VAPID_KEY = 'BAdjapIYdcIaRRMxzyCmBTMNT3wZaccKLYjjJ6d54QsjnsQmDjkwyuxC4LUBgwVH7j2c2lJRflbrrJeJvS3__7k';
 
 export const initializePushNotifications = async (userId: string): Promise<boolean> => {
   try {
-    console.log('Initializing push notifications for user:', userId);
+    console.log('Initialisiere Push-Benachrichtigungen für Benutzer:', userId);
 
-    // 1. Check if push notifications are supported
+    // 1. Prüfen ob Push-Benachrichtigungen unterstützt werden
     if (!('Notification' in window)) {
-      console.log('Push notifications are not supported');
+      console.log('Push-Benachrichtigungen werden nicht unterstützt');
       return false;
     }
 
-    // 2. Check service worker registration
+    // 2. Service Worker Registrierung prüfen
     if (!('serviceWorker' in navigator)) {
-      console.log('Service workers are not supported');
+      console.log('Service Worker werden nicht unterstützt');
       return false;
     }
 
-    // 3. Request permission
+    // 3. Berechtigung anfragen
     const permission = await Notification.requestPermission();
-    console.log('Notification permission status:', permission);
+    console.log('Benachrichtigungsberechtigung Status:', permission);
     
     if (permission !== 'granted') {
-      console.log('Notification permission denied');
+      console.log('Benachrichtigungsberechtigung verweigert');
       return false;
     }
 
-    // 4. Get messaging instance
+    // 4. Messaging Instanz holen
     const messaging = getMessaging();
-    console.log('Firebase Messaging initialized');
+    console.log('Firebase Messaging initialisiert');
 
-    // 5. Get FCM token
+    // 5. FCM Token generieren
     try {
       const currentToken = await getToken(messaging, {
         vapidKey: VAPID_KEY,
@@ -43,13 +42,13 @@ export const initializePushNotifications = async (userId: string): Promise<boole
       });
 
       if (!currentToken) {
-        console.log('No FCM token available');
+        console.log('Kein FCM Token verfügbar');
         return false;
       }
 
-      console.log('FCM Token obtained:', currentToken);
+      console.log('FCM Token erhalten:', currentToken);
 
-      // 6. Store token in Firestore
+      // 6. Token in Firestore speichern
       const userDeviceRef = doc(db, 'users', userId, 'devices', currentToken);
       await setDoc(userDeviceRef, {
         token: currentToken,
@@ -60,7 +59,7 @@ export const initializePushNotifications = async (userId: string): Promise<boole
         userAgent: navigator.userAgent
       });
 
-      // 7. Update user preferences
+      // 7. Benutzereinstellungen aktualisieren
       const userRef = doc(db, 'users', userId);
       await updateDoc(userRef, {
         fcmToken: currentToken,
@@ -70,11 +69,11 @@ export const initializePushNotifications = async (userId: string): Promise<boole
         }
       });
 
-      console.log('Token stored in Firestore');
+      console.log('Token in Firestore gespeichert');
 
-      // 8. Handle foreground messages
+      // 8. Vordergrund-Nachrichten behandeln
       onMessage(messaging, (payload) => {
-        console.log('Received foreground message:', payload);
+        console.log('Vordergrund-Nachricht erhalten:', payload);
         
         if (!payload.notification) return;
 
@@ -85,10 +84,14 @@ export const initializePushNotifications = async (userId: string): Promise<boole
           tag: payload.data?.notificationId || 'notification',
           data: payload.data,
           renotify: true,
-          requireInteraction: true
+          requireInteraction: true,
+          actions: payload.notification.actions || [{
+            action: 'open',
+            title: 'Öffnen'
+          }]
         };
 
-        // Show notification even when app is in foreground
+        // Benachrichtigung auch anzeigen, wenn App im Vordergrund ist
         navigator.serviceWorker.ready.then(registration => {
           registration.showNotification(
             payload.notification.title || 'Neue Benachrichtigung',
@@ -100,17 +103,17 @@ export const initializePushNotifications = async (userId: string): Promise<boole
       return true;
 
     } catch (tokenError) {
-      console.error('Error getting FCM token:', tokenError);
+      console.error('Fehler beim Abrufen des FCM Tokens:', tokenError);
       return false;
     }
 
   } catch (error) {
-    console.error('Error initializing push notifications:', error);
+    console.error('Fehler bei der Initialisierung der Push-Benachrichtigungen:', error);
     return false;
   }
 };
 
-// Helper functions
+// Hilfsfunktionen
 const detectDeviceType = () => {
   const ua = navigator.userAgent;
   if (/iPad|iPhone|iPod/.test(ua)) return 'ios';
@@ -128,18 +131,18 @@ const detectPlatform = () => {
   return 'unknown';
 };
 
-// Add this to your app initialization code (e.g., _app.tsx or similar)
+// Setup-Funktion für die App-Initialisierung
 export const setupPushNotifications = async (user: any) => {
   if (!user) return;
   
   try {
     const success = await initializePushNotifications(user.uid);
     if (success) {
-      console.log('Push notifications successfully initialized');
+      console.log('Push-Benachrichtigungen erfolgreich initialisiert');
     } else {
-      console.log('Failed to initialize push notifications');
+      console.log('Initialisierung der Push-Benachrichtigungen fehlgeschlagen');
     }
   } catch (error) {
-    console.error('Error setting up push notifications:', error);
+    console.error('Fehler beim Setup der Push-Benachrichtigungen:', error);
   }
 };
