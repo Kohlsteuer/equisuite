@@ -35,14 +35,14 @@ const convertFirebaseTimestamp = (timestamp: any): Date | null => {
 
 interface Notification {
   id: string;
-  metadata: NotificationType;
+  metadata: NotificationType['metadata'];
   createdAt: Date;
   readAt: Date | null;
   priority: string;
   recipientId: string;
 }
 
-export const NotificationCenter = () => {
+export const NotificationCenter: React.FC = () => {
   const { user } = useAuth();
   const { features } = useFeatureFlags();
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -68,12 +68,16 @@ export const NotificationCenter = () => {
           orderBy('createdAt', 'desc')
         );
 
+        console.log('Starting notification listener for user:', user.uid);
+
         const unsubscribe = onSnapshot(
           q,
           (snapshot) => {
             try {
               const notificationsData = snapshot.docs.map(doc => {
                 const data = doc.data();
+                console.log('Processing notification:', data);
+
                 return {
                   id: doc.id,
                   metadata: data.metadata,
@@ -85,9 +89,14 @@ export const NotificationCenter = () => {
               });
 
               const validNotifications = notificationsData.filter(notification => {
-                return notification.metadata && typeof notification.metadata === 'object' && 'type' in notification.metadata;
+                const isValid = notification.metadata && typeof notification.metadata === 'object' && 'type' in notification.metadata;
+                if (!isValid) {
+                  console.warn('Invalid notification found:', notification);
+                }
+                return isValid;
               });
 
+              console.log('Setting notifications:', validNotifications);
               setNotifications(validNotifications);
               setError(null);
               setInitialized(true);
@@ -106,6 +115,7 @@ export const NotificationCenter = () => {
         );
 
         return () => {
+          console.log('Cleaning up notification listener');
           unsubscribe();
           setInitialized(false);
         };
@@ -123,6 +133,7 @@ export const NotificationCenter = () => {
     if (!user || !initialized) return;
 
     try {
+      console.log('Marking notification as read:', notificationId);
       await updateDoc(doc(db, 'notifications', notificationId), {
         readAt: new Date()
       });
