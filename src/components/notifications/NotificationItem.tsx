@@ -39,6 +39,7 @@ interface NotificationItemProps {
   readAt?: Date | null;
   priority: string;
   onMarkAsRead: (id: string) => void;
+  onDelete: (id: string) => void; // Neue prop für die Löschfunktion
 }
 
 export const NotificationItem: React.FC<NotificationItemProps> = ({
@@ -47,7 +48,8 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
   createdAt,
   readAt,
   priority,
-  onMarkAsRead
+  onMarkAsRead,
+  onDelete
 }) => {
   const getNotificationContent = (metadata: NotificationType) => {
     switch (metadata.type) {
@@ -166,11 +168,11 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
           message: metadata.message
         };
 
-      // Neuer Benachrichtigungstyp für pending-confirmation Buchungen
+      // Benachrichtigungstyp für pending-confirmation Buchungen
       case 'BOOKING_PENDING_CONFIRMATION':
         const pendingBookingTime = formatDateTime(metadata.startTime);
         return {
-          icon: Calendar, // Du kannst ein anderes Icon wählen, falls gewünscht
+          icon: Calendar,
           title: 'Buchung ausstehend',
           message: `Ihre Buchung für "${metadata.horseName}" am ${pendingBookingTime.date} um ${pendingBookingTime.time} Uhr in "${metadata.facilityName}" wartet auf Ihre Bestätigung.`
         };
@@ -228,14 +230,22 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
             <span className="text-xs text-gray-500 dark:text-gray-400">
               {format(createdAt, 'PPp', { locale: de })}
             </span>
-            {!readAt && (
+            <div className="flex items-center space-x-4">
+              {!readAt && (
+                <button
+                  onClick={() => onMarkAsRead(id)}
+                  className="text-xs text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+                >
+                  Als gelesen markieren
+                </button>
+              )}
               <button
-                onClick={() => onMarkAsRead(id)}
-                className="text-xs text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+                onClick={() => onDelete(id)}
+                className="text-xs text-red-600 hover:text-red-500 dark:text-red-400 dark:hover:text-red-300"
               >
-                Als gelesen markieren
+                Löschen
               </button>
-            )}
+            </div>
           </div>
         </div>
       </div>
