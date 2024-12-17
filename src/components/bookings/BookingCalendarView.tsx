@@ -448,8 +448,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       });
 
       const hasPermission = await canCancelBooking(booking);
-      console.log('Cancel permission check result:', hasPermission);
-
       if (!hasPermission) {
         setError('Sie haben keine Berechtigung, diese Buchung zu stornieren.');
         return;
@@ -458,10 +456,12 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       // Lösche die Buchung
       await deleteDoc(doc(db, 'bookings', booking.id));
 
-      // Benachrichtigung senden
+      // Erstelle die Benachrichtigung im korrekten Format
       await createNotification({
         recipientId: booking.userId,
+        type: 'BOOKING_CANCELLED',
         priority: 'high',
+        createdAt: new Date(),
         metadata: {
           type: 'BOOKING_CANCELLED',
           bookingId: booking.id,
@@ -474,15 +474,9 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       // Warteliste überprüfen und gegebenenfalls aktualisieren
       if (waitlistEntries.length > 0) {
         const nextInLine = waitlistEntries[0];
-        const minBookingNotice = facility.bookingSettings.minBookingNotice; // in Minuten
-
-        // Bestätigungsfrist berechnen
+        const minBookingNotice = facility.bookingSettings.minBookingNotice;
         const confirmationDeadline = subMinutes(booking.startTime, minBookingNotice);
         const now = new Date();
-
-        console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
-        console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
-        console.log(`Now: ${now}`);
 
         if (now > confirmationDeadline) {
           setError('Die Frist zur Bestätigung ist bereits abgelaufen.');
@@ -502,15 +496,16 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         };
 
         const bookingRef = await addDoc(collection(db, 'bookings'), newBookingData);
-        console.log('Buchung als pending-confirmation erstellt:', newBookingData);
 
         // Lösche den Wartelisten-Eintrag
         await deleteDoc(doc(db, 'waitlist', nextInLine.id));
 
-        // Benachrichtigung an den nächsten Wartelisten-Eintrag senden
+        // Benachrichtigung für den Wartelisten-Nutzer
         await createNotification({
           recipientId: nextInLine.userId,
+          type: 'BOOKING_PENDING_CONFIRMATION',
           priority: 'high',
+          createdAt: new Date(),
           metadata: {
             type: 'BOOKING_PENDING_CONFIRMATION',
             bookingId: bookingRef.id,
