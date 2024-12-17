@@ -11,9 +11,9 @@ const PRECACHE_URLS = [
   '/index.html',
   '/manifest.json',
   '/offline.html',
-  '/icon-192x192.png',
-  '/icon-512x512.png',
-  '/badge-96x96.png'
+  '/icon-192.svg',
+  '/icon-512.svg',
+  '/badge.svg'
 ];
 
 // Initialize Firebase
