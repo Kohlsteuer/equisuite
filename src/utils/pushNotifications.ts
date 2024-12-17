@@ -4,7 +4,7 @@ import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
 // VAPID key from Firebase Console (Cloud Messaging > Web Push certificates)
-const VAPID_KEY = 'BMJBOGt0yNuTbQJ3n6JgGGi07hVHoCZsA7H04cPHI4tIo1nO3NQh-4h7sqMtj2dXp6azkZACMZVrEL2zGnWrn0U';
+const VAPID_KEY = 'BAdjapIYdcIaRRMxzyCmBTMNT3wZaccKLYjjJ6d54QsjnsQmDjkwyuxC4LUBgwVH7j2c2lJRflbrrJeJvS3__7k';
 
 export const initializePushNotifications = async (userId: string): Promise<boolean> => {
   try {
