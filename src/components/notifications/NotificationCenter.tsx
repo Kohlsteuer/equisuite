@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, orderBy, onSnapshot, updateDoc, doc } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot, updateDoc, doc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { NotificationItem } from './NotificationItem';
-import { Bell, Loader2, AlertTriangle } from 'lucide-react';
+import { Bell, Loader2, AlertTriangle, Trash2, X } from 'lucide-react';
 import type { NotificationType } from '../../types/notifications';
 
 const convertFirebaseTimestamp = (timestamp: any): Date | null => {
@@ -143,6 +143,36 @@ export const NotificationCenter: React.FC = () => {
     }
   };
 
+  const deleteNotification = async (notificationId: string) => {
+    if (!user) return;
+
+    try {
+      await deleteDoc(doc(db, 'notifications', notificationId));
+      console.log('Benachrichtigung gelöscht:', notificationId);
+    } catch (error) {
+      console.error('Fehler beim Löschen der Benachrichtigung:', error);
+      setError('Benachrichtigung konnte nicht gelöscht werden');
+    }
+  };
+
+  const deleteAllNotifications = async () => {
+    if (!user || notifications.length === 0) return;
+
+    try {
+      const batch = writeBatch(db);
+      notifications.forEach((notification) => {
+        const notificationRef = doc(db, 'notifications', notification.id);
+        batch.delete(notificationRef);
+      });
+
+      await batch.commit();
+      console.log('Alle Benachrichtigungen gelöscht');
+    } catch (error) {
+      console.error('Fehler beim Löschen aller Benachrichtigungen:', error);
+      setError('Benachrichtigungen konnten nicht gelöscht werden');
+    }
+  };
+
   if (!features.notifications) {
     return (
       <div className="rounded-md bg-yellow-50 dark:bg-yellow-900/50 p-4">
@@ -206,6 +236,16 @@ export const NotificationCenter: React.FC = () => {
             </span>
           )}
         </h2>
+        {notifications.length > 0 && (
+          <button
+            onClick={deleteAllNotifications}
+            className="px-3 py-1.5 text-sm text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 flex items-center"
+            title="Alle Benachrichtigungen löschen"
+          >
+            <Trash2 className="h-4 w-4 mr-1" />
+            Alle löschen
+          </button>
+        )}
       </div>
 
       {notifications.length === 0 ? (
@@ -216,15 +256,26 @@ export const NotificationCenter: React.FC = () => {
       ) : (
         <div className="space-y-4">
           {notifications.map((notification) => (
-            <NotificationItem
+            <div
               key={notification.id}
-              id={notification.id}
-              metadata={notification.metadata}
-              createdAt={notification.createdAt}
-              readAt={notification.readAt}
-              priority={notification.priority}
-              onMarkAsRead={markAsRead}
-            />
+              className="relative group"
+            >
+              <NotificationItem
+                id={notification.id}
+                metadata={notification.metadata}
+                createdAt={notification.createdAt}
+                readAt={notification.readAt}
+                priority={notification.priority}
+                onMarkAsRead={markAsRead}
+              />
+              <button
+                onClick={() => deleteNotification(notification.id)}
+                className="absolute top-2 right-2 p-1.5 rounded-full text-gray-400 hover:text-red-600 dark:text-gray-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/50 opacity-0 group-hover:opacity-100 transition-opacity"
+                title="Benachrichtigung löschen"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           ))}
         </div>
       )}
