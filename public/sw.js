@@ -1,7 +1,3 @@
-// Service worker for PWA functionality and Firebase Cloud Messaging
-importScripts('https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging-compat.js');
-
 const CACHE_NAME = 'stallmanagement-v1';
 const OFFLINE_URL = '/offline.html';
 
@@ -16,77 +12,6 @@ const PRECACHE_URLS = [
   '/icon-512.svg',
   '/badge.svg'
 ];
-
-// Initialize Firebase
-firebase.initializeApp({
-  apiKey: "AIzaSyAWagtsVI0M9foqwFVxt7hpUFkFDW_Tl9k",
-  authDomain: "ybis-6cb46.firebaseapp.com",
-  projectId: "ybis-6cb46",
-  storageBucket: "ybis-6cb46.firebasestorage.app",
-  messagingSenderId: "120784602870",
-  appId: "1:120784602870:web:a4e1794043c28a4f90ced7"
-});
-
-const messaging = firebase.messaging();
-
-// Handle background messages
-messaging.onBackgroundMessage((payload) => {
-  console.log('[sw.js] Received background message:', payload);
-
-  const notificationTitle = payload.notification?.title || 'Neue Benachrichtigung';
-  const notificationOptions = {
-    body: payload.notification?.body || 'Sie haben eine neue Benachrichtigung erhalten',
-    icon: '/icon-192.svg',
-    badge: '/badge.svg',
-    tag: payload.data?.notificationId || 'notification',
-    renotify: true,
-    requireInteraction: true,
-    data: {
-      ...payload.data,
-      url: payload.data?.url || '/dashboard/notifications'
-    },
-    actions: payload.notification?.actions || [
-      {
-        action: 'open',
-        title: 'Öffnen'
-      }
-    ]
-  };
-
-  self.registration.showNotification(notificationTitle, notificationOptions);
-});
-
-// Handle notification click
-self.addEventListener('notificationclick', (event) => {
-  console.log('[sw.js] Notification clicked:', event);
-  
-  event.notification.close();
-
-  const notificationData = event.notification.data;
-  let urlToOpen = notificationData?.url || '/dashboard/notifications';
-
-  if (event.action === 'confirm' && notificationData?.type === 'BOOKING_PENDING_CONFIRMATION') {
-    urlToOpen = `/dashboard/bookings/confirm/${notificationData.bookingId}`;
-  } else if (event.action === 'cancel' && notificationData?.type === 'BOOKING_PENDING_CONFIRMATION') {
-    urlToOpen = `/dashboard/bookings/cancel/${notificationData.bookingId}`;
-  }
-
-  const fullUrl = new URL(urlToOpen, self.location.origin).href + '?mode=pwa';
-
-  event.waitUntil(
-    clients.matchAll({
-      type: 'window',
-      includeUncontrolled: true
-    }).then((windowClients) => {
-      for (const client of windowClients) {
-        if (client.url === fullUrl) {
-          return client.focus();
-        }
-      }
-      return clients.openWindow(fullUrl);
-    })
-  );
-});
 
 // Install event
 self.addEventListener('install', (event) => {
