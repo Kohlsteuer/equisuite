@@ -46,11 +46,11 @@ export const sendPushNotification = functions.firestore
         },
         webpush: {
           notification: {
-            icon: '/icon-192x192.png',
-            badge: '/badge-96x96.png',
+            icon: '/icon-192.svg',
+            badge: '/badge.svg',
             renotify: true,
             requireInteraction: true,
-            tag: notification.metadata.type, // Gruppierung ähnlicher Benachrichtigungen
+            tag: notification.metadata.type,
             actions: messageContent.actions
           },
           fcmOptions: {
@@ -58,28 +58,38 @@ export const sendPushNotification = functions.firestore
           }
         },
         apns: {
+          headers: {
+            'apns-priority': '10',
+            'apns-push-type': 'alert'
+          },
           payload: {
             aps: {
-              'mutable-content': 1,
-              'content-available': 1,
               alert: {
                 title: messageContent.title,
                 body: messageContent.body,
+                'launch-image': '/icon-512.svg'
               },
+              'mutable-content': 1,
+              'content-available': 1,
               sound: 'default',
-              badge: 1
-            }
+              badge: 1,
+              category: notification.metadata.type
+            },
+            notificationId: context.params.notificationId,
+            type: notification.metadata.type,
+            url: messageContent.url || '/dashboard/notifications'
           },
           fcmOptions: {
-            imageUrl: '/icon-192x192.png'
+            imageUrl: '/icon-192.svg'
           }
         },
         android: {
           notification: {
-            icon: '/icon-192x192.png',
-            color: '#4B5563',
+            icon: '/icon-192.svg',
+            color: '#4f46e5',
             priority: 'high',
-            defaultSound: true
+            defaultSound: true,
+            channelId: 'default'
           }
         }
       };
