@@ -16,12 +16,12 @@ const messaging = firebase.messaging();
 // Handle background messages
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message:', payload);
-
+  
   const notificationTitle = payload.notification?.title || 'Neue Benachrichtigung';
   const notificationOptions = {
     body: payload.notification?.body || 'Sie haben eine neue Benachrichtigung erhalten',
-    icon: '/icon-192x192.png',
-    badge: '/badge-96x96.png',
+    icon: '/icon-192.svg',
+    badge: '/icon-96.svg',
     tag: payload.data?.notificationId || 'notification',
     renotify: true,
     data: {
@@ -45,7 +45,6 @@ self.addEventListener('notificationclick', (event) => {
   console.log('[firebase-messaging-sw.js] Notification clicked:', event);
   
   event.notification.close();
-
   const notificationData = event.notification.data;
   
   // Bestimme die zu öffnende URL
@@ -59,7 +58,11 @@ self.addEventListener('notificationclick', (event) => {
   }
 
   // Füge Parameter für PWA-Modus hinzu
-  const fullUrl = new URL(urlToOpen, self.location.origin).href + '?mode=pwa';
+  const url = new URL(urlToOpen, self.location.origin);
+  if (!url.searchParams.has('mode')) {
+    url.searchParams.append('mode', 'pwa');
+  }
+  const fullUrl = url.href;
 
   // Öffne die URL im richtigen Fenster/Tab
   const promiseChain = clients.matchAll({
@@ -80,7 +83,7 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(promiseChain);
 });
 
-// Optional: Handle push subscription change
+// Handle push subscription change
 self.addEventListener('pushsubscriptionchange', (event) => {
   console.log('[firebase-messaging-sw.js] Push subscription changed:', event);
   // Hier könnte die Logik zum Aktualisieren des Push-Tokens implementiert werden
