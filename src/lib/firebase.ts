@@ -45,41 +45,57 @@ export let messaging: any = null;
 // VAPID key for web push notifications
 const VAPID_KEY = 'BAdjapIYdcIaRRMxzyCmBTMNT3wZaccKLYjjJ6d54QsjnsQmDjkwyuxC4LUBgwVH7j2c2lJRflbrrJeJvS3__7k';
 
-// Initialize messaging if supported
+// Initialize messaging with debugging
 const initializeMessaging = async () => {
   try {
+    console.log('Starting messaging initialization...');
+    
     const isMessagingSupported = await isSupported();
+    console.log('FCM supported:', isMessagingSupported);
+    
     if (!isMessagingSupported) {
-      console.log('Firebase Cloud Messaging is not supported');
+      console.error('Firebase Cloud Messaging is not supported');
       return false;
     }
 
     if (!('serviceWorker' in navigator)) {
-      console.log('Service Workers are not supported');
+      console.error('Service Workers are not supported');
       return false;
     }
 
-    // Register service worker - Geändert zu firebase-messaging-sw.js
-    const swRegistration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
-      scope: '/',
-      updateViaCache: 'none'
-    });
-    console.log('Firebase Messaging Service Worker registered:', swRegistration);
+    try {
+      // Überprüfe existierende Service Worker Registrierungen
+      const existingRegistrations = await navigator.serviceWorker.getRegistrations();
+      console.log('Existing SW registrations:', existingRegistrations);
 
-    // Wait for the service worker to be ready
-    await navigator.serviceWorker.ready;
-    console.log('Firebase Messaging Service Worker is ready');
+      // Registriere firebase-messaging-sw.js
+      const swRegistration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
+        scope: '/',
+        updateViaCache: 'none'
+      });
+      console.log('Firebase Messaging SW registered successfully:', swRegistration);
 
-    // Initialize messaging
-    messaging = getMessaging(app);
-    
-    // Handle foreground messages
-    onMessage(messaging, (payload) => {
-      console.log('Received foreground message:', payload);
-      
-      if (Notification.permission === 'granted' && 'serviceWorker' in navigator) {
-        navigator.serviceWorker.ready.then(registration => {
-          registration.showNotification(
+      // Warte auf Service Worker Aktivierung
+      await swRegistration.active;
+      console.log('Firebase Messaging SW is active');
+
+      // Initialize messaging
+      messaging = getMessaging(app);
+      console.log('Messaging initialized');
+
+      // Get FCM Token
+      const currentToken = await getToken(messaging, {
+        vapidKey: VAPID_KEY,
+        serviceWorkerRegistration: swRegistration
+      });
+      console.log('FCM Token generated:', currentToken);
+
+      // Handle foreground messages
+      onMessage(messaging, (payload) => {
+        console.log('Received foreground message:', payload);
+        
+        if (Notification.permission === 'granted') {
+          swRegistration.showNotification(
             payload.notification?.title || 'Neue Benachrichtigung',
             {
               body: payload.notification?.body || 'Sie haben eine neue Benachrichtigung erhalten',
@@ -98,13 +114,16 @@ const initializeMessaging = async () => {
               }]
             }
           );
-        });
-      }
-    });
+        }
+      });
 
-    return true;
+      return true;
+    } catch (error) {
+      console.error('Error setting up service worker:', error);
+      return false;
+    }
   } catch (error) {
-    console.error('Error initializing messaging:', error);
+    console.error('Error in initializeMessaging:', error);
     return false;
   }
 };
@@ -151,23 +170,18 @@ export const initializeNotifications = async (userId: string) => {
       return true;
     }
 
-    console.log('FCM token received:', token);
+    console.log('New FCM token received:', token);
     
     // Create batch
     const batch = writeBatch(db);
 
-    // Bestimme Device Typ und PWA Status
-    const userAgent = navigator.userAgent;
-    const deviceData = {
-      token,
-      type: /iPad|iPhone|iPod/.test(userAgent) ? 'ios' : 
-            /Android/.test(userAgent) ? 'android' : 'web',
-      pwa: window.matchMedia('(display-mode: standalone)').matches,
-      browser: /Safari/.test(userAgent) ? 'Safari' :
-               /Firefox/.test(userAgent) ? 'Firefox' :
-               /Chrome/.test(userAgent) ? 'Chrome' : 'unknown',
-      lastActive: new Date(),
-      lastTokenUpdate: new Date()
+    const deviceInfo = {
+      type: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios' : 
+            /Android/.test(navigator.userAgent) ? 'android' : 'web',
+      browser: /Safari/.test(navigator.userAgent) ? 'Safari' :
+               /Firefox/.test(navigator.userAgent) ? 'Firefox' :
+               /Chrome/.test(navigator.userAgent) ? 'Chrome' : 'unknown',
+      pwa: window.matchMedia('(display-mode: standalone)').matches
     };
 
     // User Document Update
@@ -176,6 +190,13 @@ export const initializeNotifications = async (userId: string) => {
       'notificationPreferences.enabled': true,
       'notificationPreferences.lastUpdated': new Date(),
       'notificationPreferences.permission': permission
+    };
+
+    const deviceData = {
+      token,
+      ...deviceInfo,
+      lastActive: new Date(),
+      lastTokenUpdate: new Date()
     };
 
     // User Document updaten
