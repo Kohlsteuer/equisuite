@@ -11,6 +11,7 @@ const PRECACHE_URLS = [
   '/index.html',
   '/manifest.json',
   '/offline.html',
+  '/icon-96.svg',
   '/icon-192.svg',
   '/icon-512.svg',
   '/badge.svg'
@@ -32,18 +33,19 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   console.log('[sw.js] Received background message:', payload);
 
-  // Always show a simple notification
-  const notificationTitle = 'Neue Benachrichtigung';
+  const notificationTitle = payload.notification?.title || 'Neue Benachrichtigung';
   const notificationOptions = {
-    body: 'Sie haben eine neue Benachrichtigung erhalten',
-    icon: '/icon-192x192.png',
-    badge: '/badge-96x96.png',
-    tag: 'notification',
+    body: payload.notification?.body || 'Sie haben eine neue Benachrichtigung erhalten',
+    icon: '/icon-192.svg',
+    badge: '/badge.svg',
+    tag: payload.data?.notificationId || 'notification',
     renotify: true,
     data: {
-      url: '/dashboard/notifications'
+      ...payload.data,
+      url: payload.data?.url || '/dashboard/notifications'
     },
-    actions: [
+    requireInteraction: true,
+    actions: payload.notification?.actions || [
       {
         action: 'open',
         title: 'Öffnen'
@@ -61,8 +63,20 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   // Get the notification data
-  const data = event.notification.data;
-  const urlToOpen = new URL(data?.url || '/dashboard/notifications', self.location.origin).href + '?mode=pwa';
+  const notificationData = event.notification.data;
+  
+  // Determine the URL to open
+  let urlToOpen;
+  if (event.action === 'confirm' && notificationData?.type === 'BOOKING_PENDING_CONFIRMATION') {
+    urlToOpen = `/dashboard/bookings/confirm/${notificationData.bookingId}`;
+  } else if (event.action === 'cancel' && notificationData?.type === 'BOOKING_PENDING_CONFIRMATION') {
+    urlToOpen = `/dashboard/bookings/cancel/${notificationData.bookingId}`;
+  } else {
+    urlToOpen = notificationData?.url || '/dashboard/notifications';
+  }
+
+  // Add PWA mode parameter
+  const fullUrl = new URL(urlToOpen, self.location.origin).href + '?mode=pwa';
 
   // This ensures the app opens in the correct tab/window
   event.waitUntil(
@@ -72,12 +86,12 @@ self.addEventListener('notificationclick', (event) => {
     }).then((windowClients) => {
       // Check if there is already a window/tab open with the target URL
       for (const client of windowClients) {
-        if (client.url === urlToOpen) {
+        if (client.url === fullUrl) {
           return client.focus();
         }
       }
       // If no window/tab is open, open a new one
-      return clients.openWindow(urlToOpen);
+      return clients.openWindow(fullUrl);
     })
   );
 });
