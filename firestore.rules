@@ -39,10 +39,14 @@ service cloud.firestore {
       return request.time > booking.startTime;
     }
 
-    // Neue Device Collection Rules
+    // Device Collection Rules
     match /users/{userId}/devices/{deviceId} {
       allow read: if request.auth != null && request.auth.uid == userId;
-      allow create, update: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update: if request.auth != null && request.auth.uid == userId && (
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['lastActive', 'token', 'platform', 'userAgent', 'type'])
+      );
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
@@ -57,7 +61,8 @@ service cloud.firestore {
         resource.data.recipientId == request.auth.uid ||
         isManager()
       ) && (
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['readAt', 'pushSent', 'pushError', 'pushSentAt', 'pushErrorAt']) ||
         isManager()
       );
       
@@ -103,18 +108,16 @@ service cloud.firestore {
       allow create, update, delete: if isManager();
     }
 
-    // Users Collection Rules mit FCM Token Support
+    // Users Collection Rules
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create: if true;
       allow update: if isManager() || 
         (isAuthenticated() && request.auth.uid == userId && (
-          // Erlaube normale Updates wie bisher
           (isManager() || request.auth.uid == userId)
           ||
-          // Erlaube spezifische Updates für FCM Token und Notification Preferences
           request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['fcmToken', 'notificationPreferences'])
+            .hasOnly(['fcmToken', 'notificationPreferences', 'lastActive', 'platform', 'userAgent'])
         ));
       allow delete: if isManager();
     }
