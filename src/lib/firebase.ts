@@ -141,33 +141,32 @@ export const initializeNotifications = async (userId: string) => {
     }
 
     console.log('FCM token received:', token);
-
-    // Save token to user's document and devices collection
-    const userRef = doc(db, 'users', userId);
-    const deviceRef = doc(db, 'users', userId, 'devices', token);
-
-    const batch = writeBatch(db);
     
-    batch.set(userRef, {
-      fcmToken: token,
-      notificationPreferences: {
-        enabled: true,
-        lastUpdated: new Date()
-      }
-    }, { merge: true });
+    // Create batch
+    const batch = writeBatch(db);
 
-    batch.set(deviceRef, {
+    // User Document Update
+    const userUpdate = {
+      fcmToken: token,
+      'notificationPreferences.enabled': true,
+      'notificationPreferences.lastUpdated': new Date()
+    };
+
+    const deviceData = {
       token,
       type: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios' : 
             /Android/.test(navigator.userAgent) ? 'android' : 'web',
-      platform: navigator.platform,
-      userAgent: navigator.userAgent,
-      lastActive: new Date(),
-      createdAt: new Date()
-    });
+      lastActive: new Date()
+    };
 
+    // User Document updaten
+    batch.set(doc(db, 'users', userId), userUpdate, { merge: true });
+    
+    // Device Document updaten
+    batch.set(doc(db, `users/${userId}/devices`, token), deviceData, { merge: true });
+    
     await batch.commit();
-    console.log('FCM token saved to user document and devices collection');
+    console.log('FCM token saved successfully');
     return true;
 
   } catch (error) {
