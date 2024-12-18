@@ -41,13 +41,12 @@ service cloud.firestore {
 
     // Device Collection Rules
     match /users/{userId}/devices/{deviceId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
-      allow create: if request.auth != null && request.auth.uid == userId;
-      allow update: if request.auth != null && request.auth.uid == userId && (
+      allow read: if request.auth.uid == userId;
+      allow create, update: if request.auth.uid == userId && (
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['lastActive', 'token', 'platform', 'userAgent', 'type'])
+          .hasOnly(['token', 'type', 'lastActive', 'platform', 'userAgent'])
       );
-      allow delete: if request.auth != null && request.auth.uid == userId;
+      allow delete: if request.auth.uid == userId;
     }
 
     // Notifications Collection Rules
@@ -114,10 +113,9 @@ service cloud.firestore {
       allow create: if true;
       allow update: if isManager() || 
         (isAuthenticated() && request.auth.uid == userId && (
-          (isManager() || request.auth.uid == userId)
-          ||
+          // Erlaube Updates für FCM Token und Notification Preferences
           request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['fcmToken', 'notificationPreferences', 'lastActive', 'platform', 'userAgent'])
+            .hasOnly(['fcmToken', 'notificationPreferences', 'lastActive'])
         ));
       allow delete: if isManager();
     }
