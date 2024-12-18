@@ -59,16 +59,16 @@ const initializeMessaging = async () => {
       return false;
     }
 
-    // Register service worker
-    const swRegistration = await navigator.serviceWorker.register('/sw.js', {
+    // Register service worker - Geändert zu firebase-messaging-sw.js
+    const swRegistration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
       scope: '/',
       updateViaCache: 'none'
     });
-    console.log('Service Worker registered:', swRegistration);
+    console.log('Firebase Messaging Service Worker registered:', swRegistration);
 
     // Wait for the service worker to be ready
     await navigator.serviceWorker.ready;
-    console.log('Service Worker is ready');
+    console.log('Firebase Messaging Service Worker is ready');
 
     // Initialize messaging
     messaging = getMessaging(app);
@@ -84,13 +84,13 @@ const initializeMessaging = async () => {
             {
               body: payload.notification?.body || 'Sie haben eine neue Benachrichtigung erhalten',
               icon: '/icon-192.svg',
-              badge: '/badge.svg',
+              badge: '/icon-96.svg',
               tag: payload.data?.notificationId || 'notification',
               renotify: true,
               requireInteraction: true,
               data: {
                 ...payload.data,
-                url: payload.data?.url || '/dashboard/notifications'
+                url: payload.data?.url || '/dashboard/notifications?mode=pwa'
               },
               actions: payload.notification?.actions || [{
                 action: 'open',
@@ -109,7 +109,7 @@ const initializeMessaging = async () => {
   }
 };
 
-// Initialize notifications
+// Initialize notifications with improved error handling
 export const initializeNotifications = async (userId: string) => {
   try {
     // Initialize messaging if not already initialized
@@ -121,6 +121,10 @@ export const initializeNotifications = async (userId: string) => {
       }
     }
 
+    // Check if notifications are already enabled
+    const userDoc = await getDoc(doc(db, 'users', userId));
+    const currentToken = userDoc.data()?.fcmToken;
+
     // Request notification permission
     const permission = await Notification.requestPermission();
     console.log('Notification permission:', permission);
@@ -129,10 +133,11 @@ export const initializeNotifications = async (userId: string) => {
       return false;
     }
 
-    // Get FCM token
+    // Get FCM token with firebase-messaging-sw.js registration
+    const swRegistration = await navigator.serviceWorker.getRegistration('/firebase-messaging-sw.js');
     const token = await getToken(messaging, {
       vapidKey: VAPID_KEY,
-      serviceWorkerRegistration: await navigator.serviceWorker.getRegistration()
+      serviceWorkerRegistration: swRegistration
     });
 
     if (!token) {
@@ -140,23 +145,37 @@ export const initializeNotifications = async (userId: string) => {
       return false;
     }
 
+    // Nur updaten wenn sich der Token geändert hat
+    if (token === currentToken) {
+      console.log('Token already up to date');
+      return true;
+    }
+
     console.log('FCM token received:', token);
     
     // Create batch
     const batch = writeBatch(db);
 
+    // Bestimme Device Typ und PWA Status
+    const userAgent = navigator.userAgent;
+    const deviceData = {
+      token,
+      type: /iPad|iPhone|iPod/.test(userAgent) ? 'ios' : 
+            /Android/.test(userAgent) ? 'android' : 'web',
+      pwa: window.matchMedia('(display-mode: standalone)').matches,
+      browser: /Safari/.test(userAgent) ? 'Safari' :
+               /Firefox/.test(userAgent) ? 'Firefox' :
+               /Chrome/.test(userAgent) ? 'Chrome' : 'unknown',
+      lastActive: new Date(),
+      lastTokenUpdate: new Date()
+    };
+
     // User Document Update
     const userUpdate = {
       fcmToken: token,
       'notificationPreferences.enabled': true,
-      'notificationPreferences.lastUpdated': new Date()
-    };
-
-    const deviceData = {
-      token,
-      type: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios' : 
-            /Android/.test(navigator.userAgent) ? 'android' : 'web',
-      lastActive: new Date()
+      'notificationPreferences.lastUpdated': new Date(),
+      'notificationPreferences.permission': permission
     };
 
     // User Document updaten
@@ -164,6 +183,11 @@ export const initializeNotifications = async (userId: string) => {
     
     // Device Document updaten
     batch.set(doc(db, `users/${userId}/devices`, token), deviceData, { merge: true });
+    
+    // Alten Token entfernen falls vorhanden
+    if (currentToken && currentToken !== token) {
+      batch.delete(doc(db, `users/${userId}/devices`, currentToken));
+    }
     
     await batch.commit();
     console.log('FCM token saved successfully');
