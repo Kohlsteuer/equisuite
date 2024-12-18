@@ -86,5 +86,4 @@ self.addEventListener('notificationclick', (event) => {
 // Handle push subscription change
 self.addEventListener('pushsubscriptionchange', (event) => {
   console.log('[firebase-messaging-sw.js] Push subscription changed:', event);
-  // Hier könnte die Logik zum Aktualisieren des Push-Tokens implementiert werden
 });
