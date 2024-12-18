@@ -76,22 +76,29 @@ const initializeMessaging = async () => {
     // Handle foreground messages
     onMessage(messaging, (payload) => {
       console.log('Received foreground message:', payload);
-      if (Notification.permission === 'granted') {
-        const notification = new Notification('Neue Benachrichtigung', {
-          body: 'Sie haben eine neue Benachrichtigung erhalten',
-          icon: '/icon-192x192.png',
-          badge: '/badge-96x96.png',
-          tag: 'notification',
-          renotify: true,
-          data: {
-            url: '/dashboard/notifications'
-          }
+      
+      if (Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.ready.then(registration => {
+          registration.showNotification(
+            payload.notification?.title || 'Neue Benachrichtigung',
+            {
+              body: payload.notification?.body || 'Sie haben eine neue Benachrichtigung erhalten',
+              icon: '/icon-192.svg',
+              badge: '/badge.svg',
+              tag: payload.data?.notificationId || 'notification',
+              renotify: true,
+              requireInteraction: true,
+              data: {
+                ...payload.data,
+                url: payload.data?.url || '/dashboard/notifications'
+              },
+              actions: payload.notification?.actions || [{
+                action: 'open',
+                title: 'Öffnen'
+              }]
+            }
+          );
         });
-
-        notification.onclick = () => {
-          window.focus();
-          window.location.href = '/dashboard/notifications';
-        };
       }
     });
 
@@ -125,7 +132,7 @@ export const initializeNotifications = async (userId: string) => {
     // Get FCM token
     const token = await getToken(messaging, {
       vapidKey: VAPID_KEY,
-      serviceWorkerRegistration: await navigator.serviceWorker.getRegistration('/sw.js')
+      serviceWorkerRegistration: await navigator.serviceWorker.getRegistration()
     });
 
     if (!token) {
@@ -135,43 +142,34 @@ export const initializeNotifications = async (userId: string) => {
 
     console.log('FCM token received:', token);
 
-    // Save token to user's document
+    // Save token to user's document and devices collection
     const userRef = doc(db, 'users', userId);
-    await setDoc(userRef, {
+    const deviceRef = doc(db, 'users', userId, 'devices', token);
+
+    const batch = writeBatch(db);
+    
+    batch.set(userRef, {
       fcmToken: token,
-      notificationsEnabled: true,
       notificationPreferences: {
         enabled: true,
-        bookings: {
-          newBookings: true,
-          bookingConfirmations: true,
-          bookingCancellations: true,
-          bookingReminders: true,
-          reminderHours: 24
-        },
-        horses: {
-          coRiderRequests: true,
-          coRiderUpdates: true,
-          vetReminders: true,
-          farrierReminders: true,
-          reminderDays: 3
-        },
-        facilities: {
-          maintenance: true,
-          availability: true,
-          blockedTimes: true
-        },
-        system: {
-          announcements: true,
-          featureUpdates: true,
-          maintenanceMode: true
-        }
-      },
-      lastLoginAt: new Date()
+        lastUpdated: new Date()
+      }
     }, { merge: true });
 
-    console.log('FCM token saved to user document');
+    batch.set(deviceRef, {
+      token,
+      type: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios' : 
+            /Android/.test(navigator.userAgent) ? 'android' : 'web',
+      platform: navigator.platform,
+      userAgent: navigator.userAgent,
+      lastActive: new Date(),
+      createdAt: new Date()
+    });
+
+    await batch.commit();
+    console.log('FCM token saved to user document and devices collection');
     return true;
+
   } catch (error) {
     console.error('Error initializing notifications:', error);
     return false;
