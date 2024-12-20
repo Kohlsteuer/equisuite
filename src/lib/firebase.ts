@@ -45,90 +45,64 @@ export let messaging: any = null;
 // VAPID key for web push notifications
 const VAPID_KEY = 'BAdjapIYdcIaRRMxzyCmBTMNT3wZaccKLYjjJ6d54QsjnsQmDjkwyuxC4LUBgwVH7j2c2lJRflbrrJeJvS3__7k';
 
-// Initialize messaging with debugging
+// Initialize messaging if supported
 const initializeMessaging = async () => {
   try {
-    console.log('Starting messaging initialization...');
-    
     const isMessagingSupported = await isSupported();
-    console.log('FCM supported:', isMessagingSupported);
-    
     if (!isMessagingSupported) {
-      console.error('Firebase Cloud Messaging is not supported');
+      console.log('Firebase Cloud Messaging is not supported');
       return false;
     }
 
     if (!('serviceWorker' in navigator)) {
-      console.error('Service Workers are not supported');
+      console.log('Service Workers are not supported');
       return false;
     }
 
-    try {
-      // Überprüfe existierende Service Worker Registrierungen
-      const existingRegistrations = await navigator.serviceWorker.getRegistrations();
-      console.log('Existing SW registrations:', existingRegistrations);
+    // Register service worker
+    const swRegistration = await navigator.serviceWorker.register('/sw.js', {
+      scope: '/',
+      updateViaCache: 'none'
+    });
+    console.log('Service Worker registered:', swRegistration);
 
-      // Registriere firebase-messaging-sw.js
-      const swRegistration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
-        scope: '/',
-        updateViaCache: 'none'
-      });
-      console.log('Firebase Messaging SW registered successfully:', swRegistration);
+    // Wait for the service worker to be ready
+    await navigator.serviceWorker.ready;
+    console.log('Service Worker is ready');
 
-      // Warte auf Service Worker Aktivierung
-      await swRegistration.active;
-      console.log('Firebase Messaging SW is active');
+    // Initialize messaging
+    messaging = getMessaging(app);
+    
+    // Handle foreground messages
+    onMessage(messaging, (payload) => {
+      console.log('Received foreground message:', payload);
+      if (Notification.permission === 'granted') {
+        const notification = new Notification('Neue Benachrichtigung', {
+          body: 'Sie haben eine neue Benachrichtigung erhalten',
+          icon: '/icon-192x192.png',
+          badge: '/badge-96x96.png',
+          tag: 'notification',
+          renotify: true,
+          data: {
+            url: '/dashboard/notifications'
+          }
+        });
 
-      // Initialize messaging
-      messaging = getMessaging(app);
-      console.log('Messaging initialized');
+        notification.onclick = () => {
+          window.focus();
+          window.location.href = '/dashboard/notifications';
+        };
+      }
+    });
 
-      // Get FCM Token
-      const currentToken = await getToken(messaging, {
-        vapidKey: VAPID_KEY,
-        serviceWorkerRegistration: swRegistration
-      });
-      console.log('FCM Token generated:', currentToken);
-
-      // Handle foreground messages
-      onMessage(messaging, (payload) => {
-        console.log('Received foreground message:', payload);
-        
-        if (Notification.permission === 'granted') {
-          swRegistration.showNotification(
-            payload.notification?.title || 'Neue Benachrichtigung',
-            {
-              body: payload.notification?.body || 'Sie haben eine neue Benachrichtigung erhalten',
-              icon: '/icon-192.svg',
-              badge: '/icon-96.svg',
-              tag: payload.data?.notificationId || 'notification',
-              renotify: true,
-              requireInteraction: true,
-              data: {
-                ...payload.data,
-                url: payload.data?.url || '/dashboard/notifications?mode=pwa'
-              },
-              actions: payload.notification?.actions || [{
-                action: 'open',
-                title: 'Öffnen'
-              }]
-            }
-          );
-        }
-      });
-
-      return true;
-    } catch (error) {
-      console.error('Error setting up service worker:', error);
-      return false;
-    }
+    return true;
   } catch (error) {
-    console.error('Error in initializeMessaging:', error);
+    console.error('Error initializing messaging:', error);
     return false;
   }
 };
 
-// Initialize notifications with improved error handling
+// Initialize notifications
 export const initializeNotifications = async (userId: string) => {
   try {
     // Initialize messaging if not already initialized
@@ -140,10 +114,6 @@ export const initializeNotifications = async (userId: string) => {
       }
     }
 
-    // Check if notifications are already enabled
-    const userDoc = await getDoc(doc(db, 'users', userId));
-    const currentToken = userDoc.data()?.fcmToken;
-
     // Request notification permission
     const permission = await Notification.requestPermission();
     console.log('Notification permission:', permission);
@@ -152,11 +122,10 @@ export const initializeNotifications = async (userId: string) => {
       return false;
     }
 
-    // Get FCM token with firebase-messaging-sw.js registration
-    const swRegistration = await navigator.serviceWorker.getRegistration('/firebase-messaging-sw.js');
+    // Get FCM token
     const token = await getToken(messaging, {
       vapidKey: VAPID_KEY,
-      serviceWorkerRegistration: swRegistration
+      serviceWorkerRegistration: await navigator.serviceWorker.getRegistration('/sw.js')
     });
 
     if (!token) {
@@ -164,56 +133,45 @@ export const initializeNotifications = async (userId: string) => {
       return false;
     }
 
-    // Nur updaten wenn sich der Token geändert hat
-    if (token === currentToken) {
-      console.log('Token already up to date');
-      return true;
-    }
+    console.log('FCM token received:', token);
 
-    console.log('New FCM token received:', token);
-    
-    // Create batch
-    const batch = writeBatch(db);
-
-    const deviceInfo = {
-      type: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios' : 
-            /Android/.test(navigator.userAgent) ? 'android' : 'web',
-      browser: /Safari/.test(navigator.userAgent) ? 'Safari' :
-               /Firefox/.test(navigator.userAgent) ? 'Firefox' :
-               /Chrome/.test(navigator.userAgent) ? 'Chrome' : 'unknown',
-      pwa: window.matchMedia('(display-mode: standalone)').matches
-    };
-
-    // User Document Update
-    const userUpdate = {
+    // Save token to user's document
+    const userRef = doc(db, 'users', userId);
+    await setDoc(userRef, {
       fcmToken: token,
-      'notificationPreferences.enabled': true,
-      'notificationPreferences.lastUpdated': new Date(),
-      'notificationPreferences.permission': permission
-    };
+      notificationsEnabled: true,
+      notificationPreferences: {
+        enabled: true,
+        bookings: {
+          newBookings: true,
+          bookingConfirmations: true,
+          bookingCancellations: true,
+          bookingReminders: true,
+          reminderHours: 24
+        },
+        horses: {
+          coRiderRequests: true,
+          coRiderUpdates: true,
+          vetReminders: true,
+          farrierReminders: true,
+          reminderDays: 3
+        },
+        facilities: {
+          maintenance: true,
+          availability: true,
+          blockedTimes: true
+        },
+        system: {
+          announcements: true,
+          featureUpdates: true,
+          maintenanceMode: true
+        }
+      },
+      lastLoginAt: new Date()
+    }, { merge: true });
 
-    const deviceData = {
-      token,
-      ...deviceInfo,
-      lastActive: new Date(),
-      lastTokenUpdate: new Date()
-    };
-
-    // User Document updaten
-    batch.set(doc(db, 'users', userId), userUpdate, { merge: true });
-    
-    // Device Document updaten
-    batch.set(doc(db, `users/${userId}/devices`, token), deviceData, { merge: true });
-    
-    // Alten Token entfernen falls vorhanden
-    if (currentToken && currentToken !== token) {
-      batch.delete(doc(db, `users/${userId}/devices`, currentToken));
-    }
-    
-    await batch.commit();
-    console.log('FCM token saved successfully');
+    console.log('FCM token saved to user document');
     return true;
-
   } catch (error) {
     console.error('Error initializing notifications:', error);
     return false;
