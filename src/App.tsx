@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -26,7 +26,6 @@ import { PrivacyPage } from './components/legal/PrivacyPage';
 import { Footer } from './components/common/Footer';
 import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt';
 import { EmailVerificationHandler } from './components/auth/EmailVerificationHandler';
-import { setupPushNotifications } from './utils/pushNotifications';
 
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading, needsTermsAcceptance, acceptTerms, declineTerms } = useAuth();
@@ -82,16 +81,6 @@ const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
 
 const RequireAuth = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuth();
-
-  // Push-Benachrichtigungen initialisieren
-  useEffect(() => {
-    if (user && !loading) {
-      setupPushNotifications(user)
-        .catch(error => {
-          console.error('Fehler beim Setup der Push-Benachrichtigungen:', error);
-        });
-    }
-  }, [user, loading]);
 
   if (loading) {
     return <div>Lädt...</div>;
