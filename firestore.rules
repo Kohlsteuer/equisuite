@@ -39,51 +39,47 @@ service cloud.firestore {
       return request.time > booking.startTime;
     }
 
-    // Device Collection Rules
-    match /users/{userId}/devices/{deviceId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
-      allow create: if request.auth != null && request.auth.uid == userId;
-      allow update: if request.auth != null && request.auth.uid == userId && (
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['lastActive', 'token', 'platform', 'userAgent', 'type'])
-      );
-      allow delete: if request.auth != null && request.auth.uid == userId;
-    }
-
     // Notifications Collection Rules
     match /notifications/{notificationId} {
+      // Lesen von eigenen Benachrichtigungen oder, wenn Manager, alle Benachrichtigungen
       allow read: if isAuthenticated() && 
         (resource.data.recipientId == request.auth.uid || isManager());
       
+      // Erstellen von Benachrichtigungen durch authentifizierte Benutzer
       allow create: if isAuthenticated();
       
+      // Aktualisieren (z.B. Markieren als gelesen) eigener Benachrichtigungen oder durch Manager
       allow update: if isAuthenticated() && (
         resource.data.recipientId == request.auth.uid ||
         isManager()
       ) && (
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['readAt', 'pushSent', 'pushError', 'pushSentAt', 'pushErrorAt']) ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
         isManager()
       );
       
+      // Löschen von Benachrichtigungen durch Manager
       allow delete: if isManager();
     }
 
     // Waitlist Collection Rules
     match /waitlist/{waitlistId} {
+      // Lesen von Wartelisten-Einträgen für alle authentifizierten Benutzer
       allow read: if isAuthenticated();
       
+      // Erstellen von Wartelisten-Einträgen durch berechtigte Benutzer (Besitzer, genehmigte Co-Rider)
       allow create: if isAuthenticated() && (
         isManager() ||
         hasHorseAccess(request.resource.data.horseId)
       );
       
+      // Aktualisieren von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
       allow update: if isAuthenticated() && (
         isManager() ||
         resource.data.userId == request.auth.uid || 
         hasHorseAccess(resource.data.horseId)
       );
       
+      // Löschen von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
       allow delete: if isAuthenticated() && (
         isManager() ||
         resource.data.userId == request.auth.uid || 
@@ -93,8 +89,8 @@ service cloud.firestore {
 
     // Settings Collection Rules
     match /settings/features {
-      allow read: if true;
-      allow write: if isManager();
+      allow read: if true;  // Alle dürfen Features lesen
+      allow write: if isManager();  // Nur Manager dürfen Features schreiben
     }
 
     match /settings/{settingId} {
@@ -112,13 +108,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create: if true;
-      allow update: if isManager() || 
-        (isAuthenticated() && request.auth.uid == userId && (
-          (isManager() || request.auth.uid == userId)
-          ||
-          request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['fcmToken', 'notificationPreferences', 'lastActive', 'platform', 'userAgent'])
-        ));
+      allow update: if isManager() || (isAuthenticated() && request.auth.uid == userId);
       allow delete: if isManager();
     }
 
