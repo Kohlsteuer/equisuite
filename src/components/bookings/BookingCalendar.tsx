@@ -390,135 +390,138 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return null;
   };
 
-  const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
-    const slotStart = setMinutes(setHours(date, hour), minute);
-    const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
-    const bookings = getBookingsForSlot(date, hour, minute);
-    const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
-    const blockedTime = getBlockedTime(date, hour, minute);
-    const isWithinHours = isSlotWithinOpeningHours(date, hour, minute);
-    const canBook = isSlotBookable(slotStart);
-    const isSelected =
-      selectedTimeSlot &&
-      isSameSlot(selectedTimeSlot.start, slotStart);
+const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
+  const slotStart = setMinutes(setHours(date, hour), minute);
+  const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
+  const bookings = getBookingsForSlot(date, hour, minute);
+  const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
+  const blockedTime = getBlockedTime(date, hour, minute);
+  const isSelected = selectedTimeSlot && isSameSlot(selectedTimeSlot.start, slotStart);
 
-    const slotClasses = `
-      relative border-b border-gray-200 dark:border-gray-700 
-      ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
-      ${getSlotBackgroundColor(date, hour, minute)}
-      ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
-      cursor-pointer
-      transition-colors duration-200
-    `;
+  const slotClasses = `
+    relative border-b border-gray-200 dark:border-gray-700 
+    ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
+    ${getSlotBackgroundColor(date, hour, minute)}
+    ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
+    cursor-pointer
+    transition-colors duration-200
+  `;
 
-    const handleSlotClick = () => {
-      if (blockedTime) {
-        setSelectedBlockedTime(blockedTime);
-        setBlockedTimeModalOpen(true);
-        return;
-      }
-
-      // Slot-Auswahl zulassen
-      const adjustedStart = setSeconds(setMilliseconds(slotStart, 0), 0);
-      const adjustedEnd = setSeconds(setMilliseconds(slotEnd, 0), 0);
-
-      onTimeSlotSelect({
-        start: adjustedStart,
-        end: adjustedEnd,
-      });
-    };
-
-    return (
-      <div
-        key={`${date.toISOString()}-${hour}-${minute}`}
-        className={slotClasses}
-        onClick={handleSlotClick}
-      >
-        {view === 'week' ? (
-          <div className="absolute inset-0 flex items-center justify-center p-1">
-            <div className="text-center text-sm">
-              {getSlotStatus(date, hour, minute)}
-            </div>
-            {renderWaitlistIndicator(date, hour, minute)}
-          </div>
-        ) : (
-          <div className="h-full flex flex-col p-2">
-            {/* Slot-Status einmalig anzeigen */}
-            <div className="text-center mb-2">
-              {getSlotStatus(date, hour, minute)}
-            </div>
-
-            {/* Buchungen und Warteliste (beides übereinander) */}
-            <div className="space-y-1 flex-1 relative">
-              {/* Buchungen */}
-              {bookings.map((booking) => (
-                <div
-                  key={booking.id}
-                  className="flex items-center justify-between bg-white/50 dark:bg-gray-800/50 rounded px-2 py-1"
-                >
-                  <div className="flex flex-col min-w-0 flex-1">
-                    <div className="flex items-center justify-center space-x-1">
-                      <span className="font-medium text-sm truncate dark:text-gray-200">
-                        {booking.horseName}
-                      </span>
-                      {renderBookingStatus(booking)}
-                    </div>
-                    <span className="text-xs text-center text-gray-600 dark:text-gray-400 truncate">
-                      {booking.userDisplayName}
-                    </span>
-                  </div>
-                  {canCancelBooking(booking) && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCancelBooking(booking);
-                      }}
-                      className="ml-2 p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors hidden"
-                      title="Buchung stornieren"
-                    >
-                      <X className="h-4 w-4 text-red-600 dark:text-red-400" />
-                    </button>
-                  )}
-                </div>
-              ))}
-
-              {/* Warteliste-Einträge (gelb hinterlegt) */}
-              {waitlists.map((waitlistEntry) => (
-                <div
-                  key={waitlistEntry.id}
-                  className="flex items-center justify-between
-                             bg-yellow-50 dark:bg-yellow-900/50
-                             rounded px-2 py-1"
-                >
-                  <div className="flex flex-col min-w-0 flex-1">
-                    <div className="flex items-center justify-center space-x-1">
-                      <span className="font-medium text-sm truncate dark:text-gray-200">
-                        {waitlistEntry.horseName}
-                      </span>
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium 
-                                       bg-yellow-100 text-yellow-800 
-                                       dark:bg-yellow-900 dark:text-yellow-200"
-                      >
-                        Warteliste
-                      </span>
-                    </div>
-                    <span className="text-xs text-center text-gray-600 dark:text-gray-400 truncate">
-                      {waitlistEntry.userDisplayName}
-                    </span>
-                  </div>
-                </div>
-              ))}
-
-              {/* Hinweis: 
-                  Wir haben den zusätzlichen Fallback entfernt, um Doppelungen 
-                  (z.B. "Verfügbar") zu vermeiden.
-              */}
-            </div>
-          </div>
-        )}
-      </div>
-    );
+  const handleSlotClick = () => {
+    if (blockedTime) {
+      setSelectedBlockedTime(blockedTime);
+      setBlockedTimeModalOpen(true);
+      return;
+    }
+    const adjustedStart = setSeconds(setMilliseconds(slotStart, 0), 0);
+    const adjustedEnd = setSeconds(setMilliseconds(slotEnd, 0), 0);
+    onTimeSlotSelect({ start: adjustedStart, end: adjustedEnd });
   };
+
+  // Hilfsvariable, um "Verfügbar", "1 Wartelisten-Eintrag" etc. zu bekommen
+  const slotStatus = getSlotStatus(date, hour, minute);
+
+  return (
+    <div
+      key={`${date.toISOString()}-${hour}-${minute}`}
+      className={slotClasses}
+      onClick={handleSlotClick}
+    >
+      {view === 'week' ? (
+        // Wochen-Ansicht
+        <div className="absolute inset-0 flex items-center justify-center p-1">
+          <div className="text-center text-sm">{slotStatus}</div>
+          {renderWaitlistIndicator(date, hour, minute)}
+        </div>
+      ) : (
+        // Tages-Ansicht
+        <div className="h-full flex flex-col p-2">
+          {/* 
+            Bedingte Ausgabe:
+            - Keine Bookings + Keine Warteliste -> zentriert
+            - Sonst Status-Zeile und darunter Buchungen/Warteliste 
+          */}
+          {bookings.length === 0 && waitlists.length === 0 ? (
+            // Keine Buchungen, keine Wartelisten -> Text in der Mitte zentrieren
+            <div className="flex flex-col items-center justify-center h-full">
+              <div className="text-center">{slotStatus}</div>
+              {renderWaitlistIndicator(date, hour, minute)}
+            </div>
+          ) : (
+            <>
+              {/* Oben kurz den Status (z.B. "2 Wartelisten-Einträge") anzeigen */}
+              <div className="text-center mb-2">{slotStatus}</div>
+
+              {/* Bookings und Warteliste */}
+              <div className="space-y-1 flex-1 relative">
+                {/* Buchungen */}
+                {bookings.map((booking) => (
+                  <div
+                    key={booking.id}
+                    className="flex items-center justify-between bg-white/50 dark:bg-gray-800/50 rounded px-2 py-1"
+                  >
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <div className="flex items-center justify-center space-x-1">
+                        <span className="font-medium text-sm truncate dark:text-gray-200">
+                          {booking.horseName}
+                        </span>
+                        {renderBookingStatus(booking)}
+                      </div>
+                      <span className="text-xs text-center text-gray-600 dark:text-gray-400 truncate">
+                        {booking.userDisplayName}
+                      </span>
+                    </div>
+                    {canCancelBooking(booking) && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCancelBooking(booking);
+                        }}
+                        className="ml-2 p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors hidden"
+                        title="Buchung stornieren"
+                      >
+                        <X className="h-4 w-4 text-red-600 dark:text-red-400" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+
+                {/* Warteliste-Einträge (gelb hinterlegt) */}
+                {waitlists.map((waitlistEntry) => (
+                  <div
+                    key={waitlistEntry.id}
+                    className="flex items-center justify-between
+                               bg-yellow-50 dark:bg-yellow-900/50
+                               rounded px-2 py-1"
+                  >
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <div className="flex items-center justify-center space-x-1">
+                        <span className="font-medium text-sm truncate dark:text-gray-200">
+                          {waitlistEntry.horseName}
+                        </span>
+                        <span className="inline-flex items-center px-1.5 py-0.5 
+                                         rounded-full text-xs font-medium
+                                         bg-yellow-100 text-yellow-800 
+                                         dark:bg-yellow-900 dark:text-yellow-200"
+                        >
+                          Warteliste
+                        </span>
+                      </div>
+                      <span className="text-xs text-center text-gray-600 dark:text-gray-400 truncate">
+                        {waitlistEntry.userDisplayName}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 
   // Tagesansicht
   const renderDayView = () => {
