@@ -396,13 +396,32 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   }, [selectedTimeSlot, facility, user, facilityId, isManager]);
 
   // Handle für die Bestätigung einer Buchung, memoisiert mit useCallback
-  const handleConfirmBooking = useCallback(async (booking: Booking) => {
+ const handleConfirmBooking = useCallback(async (booking: Booking) => {
     console.log('handleConfirmBooking aufgerufen für Buchung:', booking.id);
 
-    // Berechtigungsprüfung: Manager oder der Benutzer, der die Buchung übernehmen möchte
+    // Nur Status 'pending-confirmation' kann bestätigt werden
+    if (booking.status !== 'pending-confirmation') {
+      setError('Diese Buchung kann nicht bestätigt werden.');
+      return;
+    }
+
+    // Berechtigungsprüfung: Nur der ursprüngliche Wartelistenbenutzer darf bestätigen
     if (!isManager && booking.userId !== user?.uid) {
       console.log('Berechtigung verweigert für Buchung:', booking.id);
-      setError('Sie haben keine Berechtigung, diese Buchung zu bestätigen.');
+      setError('Nur der ursprüngliche Wartelistenplatz-Inhaber kann diese Buchung bestätigen.');
+      return;
+    }
+
+    // Prüfen ob es noch andere aktive Buchungen für dieses Pferd im gleichen Slot gibt
+    const hasOtherBooking = bookings.some(otherBooking => 
+      otherBooking.horseId === booking.horseId && 
+      otherBooking.id !== booking.id && 
+      isSameSlot(otherBooking.startTime, booking.startTime) &&
+      ['confirmed', 'pending'].includes(otherBooking.status)
+    );
+
+    if (hasOtherBooking) {
+      setError('Die ursprüngliche Buchung wurde noch nicht storniert.');
       return;
     }
 
@@ -433,7 +452,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       console.error('Error confirming booking:', error);
       setError(error.message || 'Die Buchung konnte nicht bestätigt werden.');
     }
-  }, [isManager, facility, user]);
+  }, [isManager, facility, user, bookings, isSameSlot]);
 
   // Handle für das Stornieren einer Buchung, memoisiert mit useCallback
   const handleCancelBooking = useCallback(async (booking: Booking) => {
