@@ -66,12 +66,12 @@ interface BookingCalendarProps {
       defaultDuration: number;
       minBookingNotice: number;
       maxAdvanceBooking: number;
-      autoConfirm?: boolean; // Falls verwendet
+      autoConfirm?: boolean;
     };
     blockedTimes?: BlockedTime[];
   };
   existingBookings: Booking[];
-  waitlistEntries: WaitlistEntry[]; 
+  waitlistEntries: WaitlistEntry[];
   onTimeSlotSelect: (slot: { start: Date; end: Date } | null) => void;
   selectedTimeSlot: { start: Date; end: Date } | null;
   view: 'day' | 'week';
@@ -109,9 +109,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
   };
 
-  // Funktion zum Abrufen der Öffnungs- und Schließzeiten für ein bestimmtes Datum
+  // Öffnungs-/Schließzeiten für einen Tag
   const getOpeningAndClosingTimes = (date: Date) => {
-    const dayOfWeek = (date.getDay() + 6) % 7; 
+    const dayOfWeek = (date.getDay() + 6) % 7;
     const dayHours = facility.openingHours[dayOfWeek];
     if (dayHours.closed) return null;
 
@@ -126,9 +126,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     };
   };
 
+  // Ermittelt die früheste Öffnungszeit in einer Liste von Tagen (für Wochenansicht)
   const getEarliestOpeningTime = (dates: Date[]) => {
     let earliestTimeInMinutes = Infinity;
-
     dates.forEach((date) => {
       const times = getOpeningAndClosingTimes(date);
       if (times) {
@@ -138,20 +138,17 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         }
       }
     });
-
-    if (earliestTimeInMinutes === Infinity) {
-      return null;
-    }
-
-    return {
-      hour: Math.floor(earliestTimeInMinutes / 60),
-      minute: earliestTimeInMinutes % 60,
-    };
+    return earliestTimeInMinutes === Infinity
+      ? null
+      : {
+          hour: Math.floor(earliestTimeInMinutes / 60),
+          minute: earliestTimeInMinutes % 60,
+        };
   };
 
+  // Ermittelt die späteste Schließzeit in einer Liste von Tagen (für Wochenansicht)
   const getLatestClosingTime = (dates: Date[]) => {
     let latestTimeInMinutes = -Infinity;
-
     dates.forEach((date) => {
       const times = getOpeningAndClosingTimes(date);
       if (times) {
@@ -161,17 +158,15 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         }
       }
     });
-
-    if (latestTimeInMinutes === -Infinity) {
-      return null;
-    }
-
-    return {
-      hour: Math.floor(latestTimeInMinutes / 60),
-      minute: latestTimeInMinutes % 60,
-    };
+    return latestTimeInMinutes === -Infinity
+      ? null
+      : {
+          hour: Math.floor(latestTimeInMinutes / 60),
+          minute: latestTimeInMinutes % 60,
+        };
   };
 
+  // Zeitslots in Schritten von facility.bookingSettings.defaultDuration
   const getTimeSlots = (
     startHour: number,
     startMinute: number,
@@ -193,21 +188,22 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return slots;
   };
 
-  const isSlotWithinOpeningHours = (date: Date, hour: number, minute: number = 0) => {
+  const isSlotWithinOpeningHours = (date: Date, hour: number, minute = 0) => {
     const dayOfWeek = (date.getDay() + 6) % 7;
     const dayHours = facility.openingHours[dayOfWeek];
     if (dayHours.closed) return false;
 
-    const [openHour, openMinute = '0'] = dayHours.start.split(':').map(Number);
-    const [closeHour, closeMinute = '0'] = dayHours.end.split(':').map(Number);
+    const [openHour, openMinute = 0] = dayHours.start.split(':').map(Number);
+    const [closeHour, closeMinute = 0] = dayHours.end.split(':').map(Number);
 
     const slotTime = hour * 60 + minute;
-    const openTime = openHour * 60 + Number(openMinute);
-    const closeTime = closeHour * 60 + Number(closeMinute);
+    const openTime = openHour * 60 + openMinute;
+    const closeTime = closeHour * 60 + closeMinute;
 
     return slotTime >= openTime && slotTime < closeTime;
   };
 
+  // BlockedTimes prüfen
   const getBlockedTime = (date: Date, hour: number, minute: number = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
     const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
@@ -223,6 +219,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     });
   };
 
+  // Prüft, ob der Slot gebucht werden kann (Zeithorizont / Vorlauf)
   const isSlotBookable = (slotStart: Date) => {
     const now = new Date();
     const noticeMinutes = differenceInMinutes(slotStart, now);
@@ -235,6 +232,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
   };
 
+  // Fehlermeldung, wenn nicht buchbar
   const getBookingRestrictionMessage = (slotStart: Date) => {
     const now = new Date();
     const noticeMinutes = differenceInMinutes(slotStart, now);
@@ -244,34 +242,26 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     if (noticeMinutes < facility.bookingSettings.minBookingNotice) {
       return `Mindestens ${facility.bookingSettings.minBookingNotice} Min. Vorlauf`;
     }
-
     if (advanceDays > facility.bookingSettings.maxAdvanceBooking) {
       return `Max. ${facility.bookingSettings.maxAdvanceBooking} Tage im Voraus`;
     }
-
     return '';
   };
 
-  const getBookingsForSlot = (date: Date, hour: number, minute: number = 0) => {
+  // Buchungen für einen Slot
+  const getBookingsForSlot = (date: Date, hour: number, minute = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
-    return existingBookings.filter((booking) => {
-      return isSameSlot(booking.startTime, slotStart);
-    });
+    return existingBookings.filter((booking) => isSameSlot(booking.startTime, slotStart));
   };
 
-  const getWaitlistEntriesForSlot = (date: Date, hour: number, minute: number = 0) => {
+  // Warteliste für einen Slot
+  const getWaitlistEntriesForSlot = (date: Date, hour: number, minute = 0) => {
     const slotStart = setMinutes(setHours(date, hour), minute);
-    return waitlistEntries.filter((entry) => {
-      return isSameSlot(entry.startTime, slotStart);
-    });
+    return waitlistEntries.filter((entry) => isSameSlot(entry.startTime, slotStart));
   };
 
-  const hasWaitlist = (date: Date, hour: number, minute: number = 0) => {
-    const entries = getWaitlistEntriesForSlot(date, hour, minute);
-    return entries.length > 0;
-  };
-
-  const getSlotBackgroundColor = (date: Date, hour: number, minute: number = 0) => {
+  // Hintergrundfarbe abhängig von Öffnung, Buchungen, Warteliste ...
+  const getSlotBackgroundColor = (date: Date, hour: number, minute = 0) => {
     const isWithinHours = isSlotWithinOpeningHours(date, hour, minute);
     const isBlocked = getBlockedTime(date, hour, minute);
     const canBook = isSlotBookable(setMinutes(setHours(date, hour), minute));
@@ -281,38 +271,34 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     if (!isWithinHours) {
       return 'bg-gray-100 dark:bg-gray-700';
     }
-
     if (isBlocked) {
       return 'bg-pink-100 hover:bg-pink-200 dark:bg-pink-900 dark:hover:bg-pink-800 cursor-pointer';
     }
-
     if (!canBook) {
       return 'bg-gray-100 dark:bg-gray-700';
     }
-
     if (bookings.length >= facility.capacity) {
       return 'bg-red-100 hover:bg-red-200 dark:bg-red-900 dark:hover:bg-red-800';
     }
-
     if (waitlists.length > 0) {
       return 'bg-yellow-200 hover:bg-yellow-300 dark:bg-yellow-800 dark:hover:bg-yellow-700';
     }
-
     if (bookings.length === 0) {
       return 'bg-green-100 hover:bg-green-200 dark:bg-green-900 dark:hover:bg-green-800';
     }
-
     return 'bg-yellow-100 hover:bg-yellow-200 dark:bg-yellow-900 dark:hover:bg-yellow-800';
   };
 
+  // Textstatus (z. B. "Verfügbar", "2 Wartelisten-Einträge", etc.)
   const getSlotStatus = (date: Date, hour: number, minute: number = 0) => {
     if (!isSlotWithinOpeningHours(date, hour, minute)) return 'Geschlossen';
-
     const blockedTime = getBlockedTime(date, hour, minute);
     if (blockedTime) return `Gesperrt (${blockedTime.reason})`;
 
-    const canBook = isSlotBookable(setMinutes(setHours(date, hour), minute));
-    if (!canBook) return getBookingRestrictionMessage(setMinutes(setHours(date, hour), minute));
+    const slotStart = setMinutes(setHours(date, hour), minute);
+    if (!isSlotBookable(slotStart)) {
+      return getBookingRestrictionMessage(slotStart);
+    }
 
     const bookings = getBookingsForSlot(date, hour, minute);
     const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
@@ -320,14 +306,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     if (bookings.length >= facility.capacity) {
       return `${bookings.length}/${facility.capacity} belegt`;
     }
-
     if (waitlists.length > 0) {
       return `${waitlists.length} Wartelisten-Eintrag(e)`;
     }
-
     return 'Verfügbar';
   };
 
+  // kleines Icon oben rechts, wenn Warteliste vorhanden
   const renderWaitlistIndicator = (date: Date, hour: number, minute: number = 0) => {
     const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
     if (waitlists.length > 0) {
@@ -340,6 +325,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return null;
   };
 
+  // Darstellung der Buchung (Badge)
   const renderBookingStatus = (booking: Booking) => {
     if (booking.status === 'pending') {
       return (
@@ -390,75 +376,75 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return null;
   };
 
-const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
-  const slotStart = setMinutes(setHours(date, hour), minute);
-  const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
-  const bookings = getBookingsForSlot(date, hour, minute);
-  const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
-  const blockedTime = getBlockedTime(date, hour, minute);
-  const isSelected = selectedTimeSlot && isSameSlot(selectedTimeSlot.start, slotStart);
+  // --------------------------------
+  // WICHTIGER TEIL: TAGESANSICHT-ZELLE
+  // --------------------------------
+  const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
+    const slotStart = setMinutes(setHours(date, hour), minute);
+    const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
 
-  const slotClasses = `
-    relative border-b border-gray-200 dark:border-gray-700 
-    ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
-    ${getSlotBackgroundColor(date, hour, minute)}
-    ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
-    cursor-pointer
-    transition-colors duration-200
-  `;
+    const bookings = getBookingsForSlot(date, hour, minute);
+    const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
 
-  const handleSlotClick = () => {
-    if (blockedTime) {
-      setSelectedBlockedTime(blockedTime);
-      setBlockedTimeModalOpen(true);
-      return;
-    }
-    const adjustedStart = setSeconds(setMilliseconds(slotStart, 0), 0);
-    const adjustedEnd = setSeconds(setMilliseconds(slotEnd, 0), 0);
-    onTimeSlotSelect({ start: adjustedStart, end: adjustedEnd });
-  };
+    const blockedTime = getBlockedTime(date, hour, minute);
 
-  // Hilfsvariable, um "Verfügbar", "1 Wartelisten-Eintrag" etc. zu bekommen
-  const slotStatus = getSlotStatus(date, hour, minute);
+    const isSelected = selectedTimeSlot && isSameSlot(selectedTimeSlot.start, slotStart);
+    const slotClasses = `
+      relative border-b border-gray-200 dark:border-gray-700
+      ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
+      ${getSlotBackgroundColor(date, hour, minute)}
+      ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
+      cursor-pointer
+      transition-colors duration-200
+    `;
 
-  return (
-    <div
-      key={`${date.toISOString()}-${hour}-${minute}`}
-      className={slotClasses}
-      onClick={handleSlotClick}
-    >
-      {view === 'week' ? (
-        // Wochen-Ansicht
-        <div className="absolute inset-0 flex items-center justify-center p-1">
-          <div className="text-center text-sm">{slotStatus}</div>
-          {renderWaitlistIndicator(date, hour, minute)}
-        </div>
-      ) : (
-        // Tages-Ansicht
-        <div className="h-full flex flex-col p-2">
-          {/* 
-            Bedingte Ausgabe:
-            - Keine Bookings + Keine Warteliste -> zentriert
-            - Sonst Status-Zeile und darunter Buchungen/Warteliste 
-          */}
-          {bookings.length === 0 && waitlists.length === 0 ? (
-            // Keine Buchungen, keine Wartelisten -> Text in der Mitte zentrieren
-            <div className="flex flex-col items-center justify-center h-full">
-              <div className="text-center">{slotStatus}</div>
-              {renderWaitlistIndicator(date, hour, minute)}
-            </div>
-          ) : (
-            <>
-              {/* Oben kurz den Status (z.B. "2 Wartelisten-Einträge") anzeigen */}
-              <div className="text-center mb-2">{slotStatus}</div>
+    const slotStatus = getSlotStatus(date, hour, minute);
 
-              {/* Bookings und Warteliste */}
-              <div className="space-y-1 flex-1 relative">
+    const handleSlotClick = () => {
+      if (blockedTime) {
+        setSelectedBlockedTime(blockedTime);
+        setBlockedTimeModalOpen(true);
+        return;
+      }
+      const adjustedStart = setSeconds(setMilliseconds(slotStart, 0), 0);
+      const adjustedEnd = setSeconds(setMilliseconds(slotEnd, 0), 0);
+      onTimeSlotSelect({ start: adjustedStart, end: adjustedEnd });
+    };
+
+    return (
+      <div
+        key={`${date.toISOString()}-${hour}-${minute}`}
+        className={slotClasses}
+        onClick={handleSlotClick}
+      >
+        {/* Wenn Wochenansicht, bleibt das Layout wie gehabt */}
+        {view === 'week' ? (
+          <div className="absolute inset-0 flex items-center justify-center p-1">
+            <div className="text-center text-sm">{slotStatus}</div>
+            {renderWaitlistIndicator(date, hour, minute)}
+          </div>
+        ) : (
+          // Tagesansicht
+          <div className="h-full relative">
+            {/* Zwei Fälle:
+                1) Keine Buchungen & Keine Wartelisten -> zentriert "Verfügbar" (oder was slotStatus sagt)
+                2) Es gibt Buchungen oder Wartelisten -> normale Darstellung mit p-2 etc.
+            */}
+            {bookings.length === 0 && waitlists.length === 0 ? (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="text-center">{slotStatus}</span>
+                {renderWaitlistIndicator(date, hour, minute)}
+              </div>
+            ) : (
+              <div className="h-full flex flex-col p-2">
+                {/* Statuszeile oben */}
+                <div className="text-center mb-2">{slotStatus}</div>
+
                 {/* Buchungen */}
                 {bookings.map((booking) => (
                   <div
                     key={booking.id}
-                    className="flex items-center justify-between bg-white/50 dark:bg-gray-800/50 rounded px-2 py-1"
+                    className="flex items-center justify-between bg-white/50 dark:bg-gray-800/50 rounded px-2 py-1 mb-1"
                   >
                     <div className="flex flex-col min-w-0 flex-1">
                       <div className="flex items-center justify-center space-x-1">
@@ -486,22 +472,21 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
                   </div>
                 ))}
 
-                {/* Warteliste-Einträge (gelb hinterlegt) */}
+                {/* Warteliste (gelb hinterlegt) */}
                 {waitlists.map((waitlistEntry) => (
                   <div
                     key={waitlistEntry.id}
                     className="flex items-center justify-between
                                bg-yellow-50 dark:bg-yellow-900/50
-                               rounded px-2 py-1"
+                               rounded px-2 py-1 mb-1"
                   >
                     <div className="flex flex-col min-w-0 flex-1">
                       <div className="flex items-center justify-center space-x-1">
                         <span className="font-medium text-sm truncate dark:text-gray-200">
                           {waitlistEntry.horseName}
                         </span>
-                        <span className="inline-flex items-center px-1.5 py-0.5 
-                                         rounded-full text-xs font-medium
-                                         bg-yellow-100 text-yellow-800 
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium 
+                                         bg-yellow-100 text-yellow-800
                                          dark:bg-yellow-900 dark:text-yellow-200"
                         >
                           Warteliste
@@ -513,15 +498,16 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
                     </div>
                   </div>
                 ))}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
 
+                {/* Wartelisten-Indicator, falls du ihn oben rechts haben willst */}
+                {renderWaitlistIndicator(date, hour, minute)}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // Tagesansicht
   const renderDayView = () => {
@@ -565,7 +551,6 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
   // Wochenansicht
   const renderWeekView = () => {
     const days = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i));
-
     const earliestOpeningTime = getEarliestOpeningTime(days);
     const latestClosingTime = getLatestClosingTime(days);
 
@@ -621,7 +606,7 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
     );
   };
 
-  // Swipe-Gesten
+  // Navigation (zurück / vor)
   const handlePrevious = () => {
     onDateChange(view === 'week' ? addWeeks(selectedDate, -1) : addDays(selectedDate, -1));
   };
@@ -639,7 +624,7 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
 
   return (
     <div className="w-full relative" {...handlers}>
-      {/* Kopfbereich mit Buttons */}
+      {/* Kopfbereich mit Navigationsbuttons */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center space-x-2">
           <button
@@ -670,7 +655,7 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
         </div>
       </div>
 
-      {/* Kalenderansicht mit animierten Übergängen */}
+      {/* Kalender mit animierten Übergängen */}
       <AnimatePresence mode="wait">
         <motion.div
           key={`${view}-${selectedDate.toDateString()}`}
@@ -684,7 +669,7 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
         </motion.div>
       </AnimatePresence>
 
-      {/* Floating Action Button (optional) */}
+      {/* Optionaler Button "Heute" (Handy) */}
       <button
         className="fixed bottom-4 right-4 bg-indigo-600 text-white p-4 rounded-full shadow-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 block md:hidden"
         onClick={() => onDateChange(new Date())}
