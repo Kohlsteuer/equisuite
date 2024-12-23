@@ -71,7 +71,7 @@ interface BookingCalendarProps {
     blockedTimes?: BlockedTime[];
   };
   existingBookings: Booking[];
-  waitlistEntries: WaitlistEntry[]; // **Neu für Warteliste**
+  waitlistEntries: WaitlistEntry[]; 
   onTimeSlotSelect: (slot: { start: Date; end: Date } | null) => void;
   selectedTimeSlot: { start: Date; end: Date } | null;
   view: 'day' | 'week';
@@ -111,7 +111,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   // Funktion zum Abrufen der Öffnungs- und Schließzeiten für ein bestimmtes Datum
   const getOpeningAndClosingTimes = (date: Date) => {
-    const dayOfWeek = (date.getDay() + 6) % 7; // Umrechnung, falls Sonntag als 0 dargestellt wird
+    const dayOfWeek = (date.getDay() + 6) % 7; 
     const dayHours = facility.openingHours[dayOfWeek];
     if (dayHours.closed) return null;
 
@@ -398,7 +398,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const blockedTime = getBlockedTime(date, hour, minute);
     const isWithinHours = isSlotWithinOpeningHours(date, hour, minute);
     const canBook = isSlotBookable(slotStart);
-    const bookingRestrictionMessage = getBookingRestrictionMessage(slotStart);
     const isSelected =
       selectedTimeSlot &&
       isSameSlot(selectedTimeSlot.start, slotStart);
@@ -419,7 +418,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         return;
       }
 
-      // Slot-Auswahl zulassen, z.B. zum Anzeigen/Verwalten von Buchungen
+      // Slot-Auswahl zulassen
       const adjustedStart = setSeconds(setMilliseconds(slotStart, 0), 0);
       const adjustedEnd = setSeconds(setMilliseconds(slotEnd, 0), 0);
 
@@ -444,12 +443,12 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           </div>
         ) : (
           <div className="h-full flex flex-col p-2">
-            {/* Statuszeile */}
+            {/* Slot-Status einmalig anzeigen */}
             <div className="text-center mb-2">
               {getSlotStatus(date, hour, minute)}
             </div>
 
-            {/* Buchungen und Warteliste */}
+            {/* Buchungen und Warteliste (beides übereinander) */}
             <div className="space-y-1 flex-1 relative">
               {/* Buchungen */}
               {bookings.map((booking) => (
@@ -510,13 +509,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                 </div>
               ))}
 
-              {/* Falls keine Buchungen und keine Wartelisten-Einträge existieren */}
-              {bookings.length === 0 && waitlists.length === 0 && (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  {getSlotStatus(date, hour, minute)}
-                  {renderWaitlistIndicator(date, hour, minute)}
-                </div>
-              )}
+              {/* Hinweis: 
+                  Wir haben den zusätzlichen Fallback entfernt, um Doppelungen 
+                  (z.B. "Verfügbar") zu vermeiden.
+              */}
             </div>
           </div>
         )}
@@ -524,7 +520,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
   };
 
-  // Funktion zum Rendern der Tagesansicht
+  // Tagesansicht
   const renderDayView = () => {
     const times = getOpeningAndClosingTimes(selectedDate);
     if (!times) {
@@ -563,7 +559,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     );
   };
 
-  // Funktion zum Rendern der Wochenansicht
+  // Wochenansicht
   const renderWeekView = () => {
     const days = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i));
 
@@ -640,7 +636,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   return (
     <div className="w-full relative" {...handlers}>
-      {/* Kopfbereich */}
+      {/* Kopfbereich mit Buttons */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center space-x-2">
           <button
@@ -685,7 +681,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         </motion.div>
       </AnimatePresence>
 
-      {/* Floating Action Button (Beispiel) */}
+      {/* Floating Action Button (optional) */}
       <button
         className="fixed bottom-4 right-4 bg-indigo-600 text-white p-4 rounded-full shadow-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 block md:hidden"
         onClick={() => onDateChange(new Date())}
