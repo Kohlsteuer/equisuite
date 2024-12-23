@@ -381,7 +381,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {
     try {
       await deleteDoc(doc(db, 'waitlist', entryId));
-      setWaitlistEntries(prevEntries => prevEntries.filter(entry => entry.id !== entryId));
       setSuccess('Wartelistenplatz wurde erfolgreich storniert.');
     } catch (error: any) {
       console.error('Error canceling waitlist entry:', error);
