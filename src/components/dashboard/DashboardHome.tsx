@@ -180,6 +180,10 @@ export const DashboardHome: React.FC = () => {
         onClose={() => setSelectedNews(null)}
         news={selectedNews}
         onEdit={isManager ? setEditingNews : undefined}
+        onDelete={isManager ? (news) => {
+          setSelectedNews(null);
+          handleDeleteNews(news.id);
+        } : undefined}
       />
 
       <CreateNewsModal
