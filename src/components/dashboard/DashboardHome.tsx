@@ -149,9 +149,18 @@ export const DashboardHome: React.FC = () => {
             <div className="p-4">
               <div className="flex items-start justify-between">
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-medium text-gray-900 dark:text-white">
-                    {item.title}
-                  </h3>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-medium text-gray-900 dark:text-white">
+                      {item.title}
+                    </h3>
+                    <span className="text-lg text-gray-500 dark:text-gray-400">
+                      {item.createdAt.toLocaleDateString('de-DE', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric'
+                      })}
+                    </span>
+                  </div>
                   <div className="mt-1 flex items-center space-x-2">
                     {item.important && (
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
