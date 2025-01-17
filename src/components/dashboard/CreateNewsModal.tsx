@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { Editor } from './Editor';
 import { Trash2 } from 'lucide-react';
@@ -33,14 +33,31 @@ export const CreateNewsModal: React.FC<CreateNewsModalProps> = ({
   onDelete
 }) => {
   const [formData, setFormData] = useState({
-    title: initialData?.title || '',
-    content: initialData?.content || '',
-    important: initialData?.important || false,
-    pinned: initialData?.pinned || false
+    title: '',
+    content: '',
+    important: false,
+    pinned: false
   });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (initialData) {
+      setFormData({
+        title: initialData.title || '',
+        content: initialData.content || '',
+        important: initialData.important || false,
+        pinned: initialData.pinned || false
+      });
+    } else {
+      setFormData({
+        title: '',
+        content: '',
+        important: false,
+        pinned: false
+      });
+    }
+  }, [initialData]);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
@@ -136,7 +153,7 @@ export const CreateNewsModal: React.FC<CreateNewsModalProps> = ({
             Inhalt
           </label>
           <Editor
-            content={formData.content}
+            content={initialData?.content || formData.content}
             onChange={(content) => setFormData(prev => ({ ...prev, content }))}
             placeholder="Schreiben Sie hier Ihre Nachricht..."
           />
