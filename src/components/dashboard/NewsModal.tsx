@@ -1,7 +1,7 @@
 import React from 'react';
 import { format } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { Edit2 } from 'lucide-react';
+import { Edit2, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import parse from 'html-react-parser';
 
@@ -24,13 +24,15 @@ interface NewsModalProps {
   onClose: () => void;
   news: News | null;
   onEdit?: (news: News) => void;
+  onDelete?: (news: News) => void;
 }
 
 export const NewsModal: React.FC<NewsModalProps> = ({
   isOpen,
   onClose,
   news,
-  onEdit
+  onEdit,
+  onDelete
 }) => {
   if (!news) return null;
 
@@ -65,13 +67,24 @@ export const NewsModal: React.FC<NewsModalProps> = ({
               </span>
             )}
             {onEdit && (
-              <button
-                onClick={() => onEdit(news)}
-                className="p-2 rounded-lg text-gray-400 hover:text-gray-500 dark:text-gray-500 dark:hover:text-gray-400"
-                title="Bearbeiten"
-              >
-                <Edit2 className="h-5 w-5" />
-              </button>
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => onEdit(news)}
+                  className="p-2 rounded-lg text-gray-400 hover:text-gray-500 dark:text-gray-500 dark:hover:text-gray-400"
+                  title="Bearbeiten"
+                >
+                  <Edit2 className="h-5 w-5" />
+                </button>
+                {onDelete && (
+                  <button
+                    onClick={() => onDelete(news)}
+                    className="p-2 rounded-lg text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                    title="Löschen"
+                  >
+                    <Trash2 className="h-5 w-5" />
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
