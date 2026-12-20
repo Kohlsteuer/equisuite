@@ -8,6 +8,7 @@ interface User {
   role: 'rider' | 'co-rider' | 'manager';
   approved: boolean;
   spender?: boolean; // Neues Feld
+  unlimitedAdvanceBooking?: boolean;
 }
 
 interface UserModalProps {
@@ -28,7 +29,8 @@ export const UserModal: React.FC<UserModalProps> = ({
     email: '',
     role: 'rider' as 'rider' | 'co-rider' | 'manager',
     approved: false,
-    spender: false // Neues Feld initialisiert
+    spender: false, // Neues Feld initialisiert
+    unlimitedAdvanceBooking: false
   });
   const [isMobile, setIsMobile] = useState(window.innerWidth < 640);
 
@@ -59,7 +61,8 @@ export const UserModal: React.FC<UserModalProps> = ({
         email: user.email || '',
         role: user.role || 'rider',
         approved: user.approved || false,
-        spender: user.spender || false // Initialisieren des Spender-Feldes
+        spender: user.spender || false, // Initialisieren des Spender-Feldes
+        unlimitedAdvanceBooking: user.unlimitedAdvanceBooking || false
       });
     } else {
       setFormData({
@@ -67,7 +70,8 @@ export const UserModal: React.FC<UserModalProps> = ({
         email: '',
         role: 'rider',
         approved: false,
-        spender: false // Zurücksetzen beim Erstellen eines neuen Benutzers
+        spender: false, // Zurücksetzen beim Erstellen eines neuen Benutzers
+        unlimitedAdvanceBooking: false
       });
     }
     console.log('FormData initialized:', formData);
@@ -172,6 +176,19 @@ export const UserModal: React.FC<UserModalProps> = ({
                   />
                   <label htmlFor="spender" className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
                     Spender
+                  </label>
+                </div>
+
+                <div className="flex items-center">
+                  <input
+                    type="checkbox"
+                    id="unlimitedAdvanceBooking"
+                    checked={formData.unlimitedAdvanceBooking}
+                    onChange={(e) => setFormData({ ...formData, unlimitedAdvanceBooking: e.target.checked })}
+                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700"
+                  />
+                  <label htmlFor="unlimitedAdvanceBooking" className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
+                    Beliebig weit im Voraus buchen (Buchungen außerhalb der Frist nur für diesen Nutzer sichtbar)
                   </label>
                 </div>
               </div>

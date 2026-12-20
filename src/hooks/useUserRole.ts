@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 interface UserData {
   role: 'rider' | 'co-rider' | 'manager';
   approved: boolean;
+  unlimitedAdvanceBooking?: boolean;
 }
 
 export const useUserRole = () => {
@@ -41,6 +42,7 @@ export const useUserRole = () => {
     isRider: userData?.role === 'rider',
     isCoRider: userData?.role === 'co-rider',
     isApproved: userData?.approved === true,
+    hasUnlimitedAdvanceBooking: userData?.unlimitedAdvanceBooking === true,
     loading
   };
 };

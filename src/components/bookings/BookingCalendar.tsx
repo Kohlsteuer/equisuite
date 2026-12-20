@@ -79,6 +79,7 @@ interface BookingCalendarProps {
   onConfirmBooking: (booking: Booking) => Promise<void>;
   isManager: boolean;
   canCancelBooking: (booking: Booking) => boolean;
+  unlimitedAdvance?: boolean;
 }
 
 export const BookingCalendar: React.FC<BookingCalendarProps> = ({
@@ -94,6 +95,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   onConfirmBooking,
   isManager,
   canCancelBooking,
+  unlimitedAdvance = false,
 }) => {
   const [blockedTimeModalOpen, setBlockedTimeModalOpen] = useState(false);
   const [selectedBlockedTime, setSelectedBlockedTime] = useState<BlockedTime | null>(null);
@@ -231,7 +233,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
     return (
       noticeMinutes >= facility.bookingSettings.minBookingNotice &&
-      advanceDays <= facility.bookingSettings.maxAdvanceBooking
+      (unlimitedAdvance || advanceDays <= facility.bookingSettings.maxAdvanceBooking)
     );
   };
 
