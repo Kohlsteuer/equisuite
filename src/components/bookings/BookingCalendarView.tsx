@@ -27,7 +27,7 @@ import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
 import { BlockedTimeModal } from './BlockedTimeModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
-import { subMinutes } from 'date-fns'; // **WICHTIGER IMPORT**
+import { subMinutes, differenceInMinutes } from 'date-fns'; // **WICHTIGER IMPORT**
 
 interface BookingCalendarViewProps {
   facilityId: string;
@@ -66,7 +66,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   onBack
 }) => {
   const { user } = useAuth();
-  const { isManager } = useUserRole();
+  const { isManager, hasUnlimitedAdvanceBooking } = useUserRole();
   const { canManageHorse } = useHorseAccess();
   const [facility, setFacility] = useState<any>(null);
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -74,7 +74,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [allBookings, setBookings] = useState<Booking[]>([]);
   const [waitlistEntries, setWaitlistEntries] = useState<WaitlistEntry[]>([]);
   const [view, setView] = useState<'day' | 'week'>('day');
   const [isMobile, setIsMobile] = useState(false);
@@ -92,6 +92,18 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       date1.getMinutes() === date2.getMinutes()
     );
   };
+
+  // Buchungen außerhalb des regulären Buchungsfensters sind nur für ihren Ersteller sichtbar
+  // (auch Verwalter sehen sie nicht).
+  const bookings = React.useMemo(() => {
+    const maxDays = facility?.bookingSettings?.maxAdvanceBooking;
+    if (typeof maxDays !== 'number') return allBookings;
+    const now = new Date();
+    return allBookings.filter(b =>
+      b.userId === user?.uid ||
+      differenceInMinutes(b.startTime, now) / (24 * 60) <= maxDays
+    );
+  }, [allBookings, facility, user]);
 
   // Überwache die Fenstergröße für responsives Design
   useEffect(() => {
@@ -331,8 +343,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         selectedTimeSlot.start,
         selectedTimeSlot.end,
         facility.bookingSettings,
-        isManager
+        isManager,
+        hasUnlimitedAdvanceBooking
       );
+
+      const outsideWindow = differenceInMinutes(selectedTimeSlot.start, new Date()) / (24 * 60) > facility.bookingSettings.maxAdvanceBooking;
 
       const bookingData = {
         facilityId,
@@ -353,6 +368,12 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       const horseDoc = await getDoc(doc(db, 'horses', horseId));
       const horseData = horseDoc.exists() ? horseDoc.data() : null;
+
+      // Außerhalb des Buchungsfensters: keine Benachrichtigung an andere
+      if (outsideWindow) {
+        setSuccess('Buchung erfolgreich erstellt.');
+        return;
+      }
 
       if (horseData?.owner?.id !== user.uid) {
         await createNotification({
@@ -393,7 +414,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       console.error('Error creating booking:', error);
       setError(error.message || 'Die Buchung konnte nicht erstellt werden.');
     }
-  }, [selectedTimeSlot, facility, user, facilityId, isManager]);
+  }, [selectedTimeSlot, facility, user, facilityId, isManager, hasUnlimitedAdvanceBooking]);
 
   // Handle für die Bestätigung einer Buchung, memoisiert mit useCallback
  const handleConfirmBooking = useCallback(async (booking: Booking) => {
@@ -716,6 +737,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             onConfirmBooking={handleConfirmBooking}
             isManager={isManager}
             canCancelBooking={canCancelBooking}
+            unlimitedAdvance={hasUnlimitedAdvanceBooking}
           />
         </div>
       </div>

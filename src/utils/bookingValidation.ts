@@ -16,7 +16,8 @@ export async function validateBooking(
   startTime: Date,
   endTime: Date,
   settings: BookingSettings,
-  isManager: boolean
+  isManager: boolean,
+  unlimitedAdvance: boolean = false
 ) {
   try {
     // Managers can bypass restrictions except capacity
@@ -33,7 +34,7 @@ export async function validateBooking(
 
       // Check maximum advance booking period
       const advanceDays = Math.floor(noticeMinutes / (24 * 60));
-      if (advanceDays > settings.maxAdvanceBooking) {
+      if (!unlimitedAdvance && advanceDays > settings.maxAdvanceBooking) {
         throw new Error(
           `Buchungen können maximal ${settings.maxAdvanceBooking} Tage im Voraus getätigt werden`
         );
