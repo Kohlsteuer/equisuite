@@ -179,18 +179,7 @@ export const UserModal: React.FC<UserModalProps> = ({
                   </label>
                 </div>
 
-                <div className="flex items-center">
-                  <input
-                    type="checkbox"
-                    id="unlimitedAdvanceBooking"
-                    checked={formData.unlimitedAdvanceBooking}
-                    onChange={(e) => setFormData({ ...formData, unlimitedAdvanceBooking: e.target.checked })}
-                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700"
-                  />
-                  <label htmlFor="unlimitedAdvanceBooking" className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
-                    Beliebig weit im Voraus buchen (Buchungen außerhalb der Frist nur für diesen Nutzer sichtbar)
-                  </label>
-                </div>
+                {/* unlimitedAdvanceBooking bewusst ohne UI: Wert bleibt in formData erhalten und wird beim Speichern unverändert zurückgeschrieben. */}
               </div>
             </div>
 
