@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, onSnapshot, updateDoc, doc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useUserRole } from '../../hooks/useUserRole';
-import { CheckCircle, XCircle, AlertTriangle, UserCog, Trash2, Edit } from 'lucide-react';
+import { CheckCircle, XCircle, AlertTriangle, UserCog, Trash2, Edit, Search, X } from 'lucide-react';
 import { UserModal } from './UserModal';
 import { ConfirmationModal } from '../common/ConfirmationModal';
 
@@ -24,6 +24,7 @@ export const MembersList = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
     const q = query(collection(db, 'users'));
@@ -117,7 +118,11 @@ const handleApprovalChange = async (userId: string, approved: boolean) => {
     const approvalMatch = approvalStatus === 'all' || 
       (approvalStatus === 'approved' && user.approved) ||
       (approvalStatus === 'pending' && !user.approved);
-    return roleMatch && approvalMatch;
+    const term = searchTerm.trim().toLowerCase();
+    const searchMatch = !term ||
+      (user.name || '').toLowerCase().includes(term) ||
+      (user.email || '').toLowerCase().includes(term);
+    return roleMatch && approvalMatch && searchMatch;
   });
 
   if (!isManager) {
@@ -142,6 +147,27 @@ const handleApprovalChange = async (userId: string, approved: boolean) => {
       <div className="sm:flex sm:items-center sm:justify-between">
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Benutzerverwaltung</h2>
         <div className="mt-4 sm:mt-0 flex flex-col sm:flex-row gap-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Name oder E-Mail suchen"
+              aria-label="Mitglieder suchen"
+              className="w-full sm:w-64 rounded-md border-gray-300 dark:border-gray-600 shadow-sm pl-9 pr-8 focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 active:bg-gray-200 dark:hover:bg-gray-600"
+                title="Suche zurücksetzen"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
           <select
             value={selectedRole}
             onChange={(e) => setSelectedRole(e.target.value as any)}
@@ -178,6 +204,9 @@ const handleApprovalChange = async (userId: string, approved: boolean) => {
       )}
 
       <div className="bg-white dark:bg-gray-800 shadow-sm rounded-lg overflow-hidden">
+        {filteredUsers.length === 0 && (
+          <p className="px-4 py-6 text-sm text-center text-gray-500 dark:text-gray-400">Keine Benutzer gefunden.</p>
+        )}
         <ul className="divide-y divide-gray-200 dark:divide-gray-700">
           {filteredUsers.map((user) => (
             <li key={user.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
