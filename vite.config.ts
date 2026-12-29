@@ -7,17 +7,11 @@ export default defineConfig({
     sourcemap: true,
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router-dom'],
-          firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/messaging'],
-          editor: [
-            '@tiptap/react',
-            '@tiptap/starter-kit',
-            '@tiptap/extension-link',
-            '@tiptap/extension-underline',
-            '@tiptap/extension-text-align',
-            '@tiptap/extension-highlight',
-            '@tiptap/extension-placeholder'
+        codeSplitting: {
+          groups: [
+            { name: 'vendor', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom)[\\/]/ },
+            { name: 'firebase', test: /node_modules[\\/](firebase|@firebase)[\\/]/ },
+            { name: 'editor', test: /node_modules[\\/](@tiptap|prosemirror-[^\\/]+)[\\/]/ }
           ]
         }
       }
