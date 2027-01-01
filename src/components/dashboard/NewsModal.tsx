@@ -3,7 +3,9 @@ import { format } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { Edit2, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import parse from 'html-react-parser';
+import parseModule from 'html-react-parser';
+import { unwrapDefault } from '../../lib/interop';
+const parse: typeof import('html-react-parser').default = unwrapDefault(parseModule);
 
 interface News {
   id: string;

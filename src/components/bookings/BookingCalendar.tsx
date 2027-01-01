@@ -17,7 +17,9 @@ import {
 import { de } from 'date-fns/locale';
 import { X, ChevronLeft, ChevronRight, Clock, CheckCircle } from 'lucide-react';
 import { BlockedTimeModal } from './BlockedTimeModal';
-import DatePicker from 'react-datepicker';
+import DatePickerModule from 'react-datepicker';
+import { unwrapDefault } from '../../lib/interop';
+const DatePicker: typeof import('react-datepicker').default = unwrapDefault(DatePickerModule);
 import 'react-datepicker/dist/react-datepicker.css';
 import { useSwipeable } from 'react-swipeable';
 import { motion, AnimatePresence } from 'framer-motion';
