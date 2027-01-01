@@ -1,197 +1,99 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { AlertCircle, Bell, CheckCircle, Loader2, Send } from 'lucide-react';
 import { useNotifications } from '../../../contexts/NotificationContext';
-import { useAuth } from '../../../contexts/AuthContext';
-import { Bell, AlertCircle, CheckCircle } from 'lucide-react';
-import { debugFCM } from '../../../utils/fcmDebug';
+import { isIosBrowser, sendTestPush } from '../../../lib/push';
 
 export const NotificationSettings = () => {
-  const { notificationsEnabled, enableNotifications } = useNotifications();
-  const { user } = useAuth();
-  const [debugInfo, setDebugInfo] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const { notificationsEnabled, enableNotifications, disableNotifications } = useNotifications();
+  const [busy, setBusy] = useState<'toggle' | 'test' | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const handleDebugCheck = async () => {
-    if (!user) return;
-    
-    setLoading(true);
+  const run = async (kind: 'toggle' | 'test', action: () => Promise<string>) => {
+    setBusy(kind);
+    setMessage(null);
     try {
-      const result = await debugFCM(user.uid);
-      setDebugInfo(result);
-      
-      // Log detailed debug information
-      if (result.success) {
-        console.log('Debug Details:', {
-          currentToken: result.details.currentToken,
-          storedToken: result.details.storedToken
-        });
-      }
+      setMessage({ ok: true, text: await action() });
     } catch (error) {
-      console.error('Debug check failed:', error);
-      setDebugInfo({ success: false, error: error.message });
+      setMessage({ ok: false, text: error instanceof Error ? error.message : 'Unbekannter Fehler' });
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   };
 
-  const handleResetNotifications = async () => {
-    if (!user) return;
-    
-    setLoading(true);
-    try {
-      // Unregister existing service worker
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(registrations.map(registration => registration.unregister()));
-      
-      // Clear browser cache
-      if ('caches' in window) {
-        const cacheNames = await caches.keys();
-        await Promise.all(cacheNames.map(name => caches.delete(name)));
-      }
-      
-      // Re-enable notifications
-      await enableNotifications();
-      
-      // Run debug check
-      await handleDebugCheck();
-      
-      alert('Benachrichtigungen wurden zurückgesetzt. Bitte laden Sie die Seite neu.');
-    } catch (error) {
-      console.error('Reset failed:', error);
-      setDebugInfo({ success: false, error: error.message });
-    } finally {
-      setLoading(false);
+  const toggle = () => run('toggle', async () => {
+    if (notificationsEnabled) {
+      await disableNotifications();
+      return 'Push ist auf diesem Gerät ausgeschaltet.';
     }
-  };
+    await enableNotifications();
+    return 'Push ist auf diesem Gerät eingeschaltet.';
+  });
+
+  const test = () => run('test', async () => {
+    const sent = await sendTestPush();
+    if (sent === 0) throw new Error('Es wurde kein angemeldetes Gerät erreicht. Bitte Push aus- und wieder einschalten.');
+    return sent === 1 ? 'Test-Push an 1 Gerät gesendet.' : `Test-Push an ${sent} Geräte gesendet.`;
+  });
 
   return (
     <div className="space-y-6">
-      <div>
-        <h3 className="text-lg font-medium text-gray-900 dark:text-white flex items-center">
-          <Bell className="h-5 w-5 mr-2" />
-          Benachrichtigungen
-        </h3>
-        
-        <div className="mt-6">
-          <div className="flex items-center justify-between">
-            <div className="flex-grow flex flex-col">
-              <span className="text-sm font-medium text-gray-900 dark:text-white">
-                Push-Benachrichtigungen
-              </span>
-              <span className="text-sm text-gray-500 dark:text-gray-400">
-                Erhalten Sie Push-Benachrichtigungen für wichtige Ereignisse
-              </span>
-            </div>
-            <button
-              onClick={() => enableNotifications()}
-              disabled={notificationsEnabled}
-              className={`
-                relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent 
-                transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2
-                ${notificationsEnabled ? 'bg-indigo-600' : 'bg-gray-200'}
-                ${notificationsEnabled ? 'cursor-not-allowed' : ''}
-              `}
-            >
-              <span
-                className={`
-                  pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 
-                  transition duration-200 ease-in-out
-                  ${notificationsEnabled ? 'translate-x-5' : 'translate-x-0'}
-                `}
-              />
-            </button>
-          </div>
+      <h3 className="text-lg font-medium text-gray-900 dark:text-white flex items-center">
+        <Bell className="h-5 w-5 mr-2" />
+        Benachrichtigungen
+      </h3>
 
-          <div className="mt-6 flex flex-wrap gap-4">
-            <button
-              onClick={handleDebugCheck}
-              disabled={loading}
-              className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
-            >
-              {loading ? 'Prüfe...' : 'Benachrichtigungen prüfen'}
-            </button>
-
-            <button
-              onClick={handleResetNotifications}
-              disabled={loading}
-              className="inline-flex items-center px-4 py-2 border border-red-300 dark:border-red-600 rounded-md shadow-sm text-sm font-medium text-red-700 dark:text-red-300 bg-white dark:bg-gray-800 hover:bg-red-50 dark:hover:bg-red-900/50"
-            >
-              Benachrichtigungen zurücksetzen
-            </button>
-          </div>
-
-          {debugInfo && (
-            <div className="mt-4 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
-              <h4 className="text-sm font-medium text-gray-900 dark:text-white mb-2">
-                Diagnose-Ergebnis
-              </h4>
-              
-              {debugInfo.success ? (
-                <div className="space-y-2">
-                  <div className="flex items-center">
-                    <CheckCircle className={`h-5 w-5 mr-2 ${
-                      debugInfo.details.fcmSupported ? 'text-green-500' : 'text-red-500'
-                    }`} />
-                    <span className="text-sm text-gray-600 dark:text-gray-400">
-                      FCM unterstützt: {debugInfo.details.fcmSupported ? 'Ja' : 'Nein'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center">
-                    <CheckCircle className={`h-5 w-5 mr-2 ${
-                      debugInfo.details.notificationPermission === 'granted' ? 'text-green-500' : 'text-red-500'
-                    }`} />
-                    <span className="text-sm text-gray-600 dark:text-gray-400">
-                      Benachrichtigungen erlaubt: {debugInfo.details.notificationPermission === 'granted' ? 'Ja' : 'Nein'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center">
-                    <CheckCircle className={`h-5 w-5 mr-2 ${
-                      debugInfo.details.serviceWorkerRegistered ? 'text-green-500' : 'text-red-500'
-                    }`} />
-                    <span className="text-sm text-gray-600 dark:text-gray-400">
-                      Service Worker registriert: {debugInfo.details.serviceWorkerRegistered ? 'Ja' : 'Nein'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center">
-                    <CheckCircle className={`h-5 w-5 mr-2 ${
-                      debugInfo.details.tokenGenerated ? 'text-green-500' : 'text-red-500'
-                    }`} />
-                    <span className="text-sm text-gray-600 dark:text-gray-400">
-                      FCM Token generiert: {debugInfo.details.tokenGenerated ? 'Ja' : 'Nein'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center">
-                    <CheckCircle className={`h-5 w-5 mr-2 ${
-                      debugInfo.details.tokensMatch ? 'text-green-500' : 'text-red-500'
-                    }`} />
-                    <span className="text-sm text-gray-600 dark:text-gray-400">
-                      Token korrekt gespeichert: {debugInfo.details.tokensMatch ? 'Ja' : 'Nein'}
-                    </span>
-                  </div>
-
-                  {/* Detaillierte Token-Informationen für Debugging */}
-                  <div className="mt-4 p-4 bg-gray-100 dark:bg-gray-700 rounded-lg text-xs font-mono overflow-x-auto">
-                    <p className="text-gray-700 dark:text-gray-300">Current Token:</p>
-                    <p className="text-gray-600 dark:text-gray-400 break-all">{debugInfo.details.currentToken}</p>
-                    <p className="mt-2 text-gray-700 dark:text-gray-300">Stored Token:</p>
-                    <p className="text-gray-600 dark:text-gray-400 break-all">{debugInfo.details.storedToken}</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center text-red-600 dark:text-red-400">
-                  <AlertCircle className="h-5 w-5 mr-2" />
-                  <span className="text-sm">
-                    Fehler bei der Prüfung: {debugInfo.error}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
+      {isIosBrowser() && (
+        <div className="rounded-md bg-yellow-50 dark:bg-yellow-900/50 p-4 text-sm text-yellow-800 dark:text-yellow-200">
+          Auf dem iPhone geht Push nur in der installierten App (ab iOS 16.4): In Safari auf „Teilen“, dann
+          „Zum Home-Bildschirm“. Danach die App vom Home-Bildschirm öffnen und Push hier einschalten.
         </div>
+      )}
+
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <span id="push-label" className="block text-sm font-medium text-gray-900 dark:text-white">
+            Push auf diesem Gerät
+          </span>
+          <span className="text-sm text-gray-500 dark:text-gray-400">
+            Meldet Buchungen, Stornierungen, freie Plätze und Reitbeteiligungen
+          </span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={notificationsEnabled}
+          aria-labelledby="push-label"
+          onClick={toggle}
+          disabled={busy !== null}
+          className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition
+            active:scale-90 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60
+            ${notificationsEnabled ? 'bg-indigo-600' : 'bg-gray-300 dark:bg-gray-600'}`}
+        >
+          <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full bg-white shadow transition-transform
+            ${notificationsEnabled ? 'translate-x-5' : 'translate-x-0'}`}>
+            {busy === 'toggle' && <Loader2 className="h-3 w-3 animate-spin text-indigo-600" />}
+          </span>
+        </button>
       </div>
+
+      <button
+        type="button"
+        onClick={test}
+        disabled={!notificationsEnabled || busy !== null}
+        className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm
+          font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700
+          transition active:scale-95 active:bg-gray-100 dark:active:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {busy === 'test' ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
+        {busy === 'test' ? 'Wird gesendet...' : 'Test-Push an mich senden'}
+      </button>
+
+      {message && (
+        <div role="status" className={`flex items-start text-sm ${message.ok ? 'text-green-700 dark:text-green-300' : 'text-red-600 dark:text-red-400'}`}>
+          {message.ok ? <CheckCircle className="h-5 w-5 mr-2 flex-shrink-0" /> : <AlertCircle className="h-5 w-5 mr-2 flex-shrink-0" />}
+          <span>{message.text}</span>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,6 +1,7 @@
 // src/utils/notifications.ts
 import { addDoc, collection } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { requestPush } from '../lib/push';
 
 export type NotificationPriority = 'urgent' | 'high' | 'medium' | 'low';
 
@@ -91,14 +92,14 @@ export const createNotification = async (notification: NotificationType): Promis
     // Empfänger und Priorität müssen auf oberster Ebene liegen: Danach filtern
     // Benachrichtigungscenter und Security Rules.
     const { recipientId, priority, metadata } = notification as any;
-    await addDoc(collection(db, 'notifications'), {
+    const notificationRef = await addDoc(collection(db, 'notifications'), {
       recipientId,
       priority,
       metadata,
       createdAt: notification.createdAt || new Date(), // Sicherstellen, dass createdAt gesetzt ist
     });
 
-    console.log('Benachrichtigung erfolgreich erstellt.');
+    requestPush(notificationRef.id);
   } catch (error) {
     console.error('Fehler beim Erstellen der Benachrichtigung:', error);
     throw new Error('Fehler beim Erstellen der Benachrichtigung');

@@ -1,95 +1,49 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { getMessaging, getToken, onMessage } from 'firebase/messaging';
-import { doc, setDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from './AuthContext';
+import { isPushOptedOut, registerPush, unregisterPush } from '../lib/push';
 
 interface NotificationContextType {
+  /** true, wenn dieses Gerät für Push angemeldet ist */
   notificationsEnabled: boolean;
-  enableNotifications: () => Promise<boolean>;
+  enableNotifications: () => Promise<void>;
+  disableNotifications: () => Promise<void>;
 }
 
 const NotificationContext = createContext<NotificationContextType>({
   notificationsEnabled: false,
-  enableNotifications: async () => false
+  enableNotifications: async () => {},
+  disableNotifications: async () => {}
 });
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuth();
+  const { user, needsTermsAcceptance } = useAuth();
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
 
+  // Nach dem Login im Hintergrund anmelden, ohne den Start der App aufzuhalten
   useEffect(() => {
-    if (!user) return;
-
-    // Check if notifications are already enabled
-    const checkNotificationStatus = async () => {
-      try {
-        if (!('Notification' in window)) return;
-        
-        const permission = await Notification.permission;
-        setNotificationsEnabled(permission === 'granted');
-      } catch (error) {
-        console.error('Error checking notification status:', error);
-      }
-    };
-
-    checkNotificationStatus();
-  }, [user]);
-
-  useEffect(() => {
-    if (!user || !notificationsEnabled) return;
-
-    // Handle foreground messages
-    const messaging = getMessaging();
-    const unsubscribe = onMessage(messaging, (payload) => {
-      console.log('Received foreground message:', payload);
-      
-      // Show custom notification
-      if (Notification.permission === 'granted') {
-        const { title, body } = payload.notification;
-        new Notification(title, {
-          body,
-          icon: '/icon-192x192.png',
-          badge: '/badge-96x96.png'
-        });
-      }
-    });
-
-    return () => unsubscribe();
-  }, [user, notificationsEnabled]);
+    setNotificationsEnabled(false);
+    if (!user || needsTermsAcceptance || isPushOptedOut()) return;
+    let active = true;
+    registerPush(user.uid)
+      .then(() => active && setNotificationsEnabled(true))
+      .catch(error => console.warn('Push nicht aktiv:', error.message));
+    return () => { active = false; };
+  }, [user, needsTermsAcceptance]);
 
   const enableNotifications = async () => {
-    if (!user || !('Notification' in window)) return false;
+    if (!user) return;
+    await registerPush(user.uid);
+    setNotificationsEnabled(true);
+  };
 
-    try {
-      const permission = await Notification.requestPermission();
-      if (permission === 'granted') {
-        const messaging = getMessaging();
-        const token = await getToken(messaging, {
-          vapidKey: 'BAdjapIYdcIaRRMxzyCmBTMNT3wZaccKLYjjJ6d54QsjnsQmDjkwyuxC4LUBgwVH7j2c2lJRflbrrJeJvS3__7k'
-        });
-
-        // Save token to user's document
-        await setDoc(doc(db, 'users', user.uid), {
-          fcmToken: token,
-          notificationsEnabled: true
-        }, { merge: true });
-
-        setNotificationsEnabled(true);
-        return true;
-      }
-      return false;
-    } catch (error) {
-      console.error('Error enabling notifications:', error);
-      return false;
-    }
+  const disableNotifications = async () => {
+    if (!user) return;
+    await unregisterPush(user.uid, true);
+    setNotificationsEnabled(false);
   };
 
   return (
-    <NotificationContext.Provider value={{ 
-      notificationsEnabled,
-      enableNotifications
-    }}>
+    <NotificationContext.Provider value={{ notificationsEnabled, enableNotifications, disableNotifications }}>
       {children}
     </NotificationContext.Provider>
   );
