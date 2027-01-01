@@ -9,6 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
 import { subMinutes } from 'date-fns';
 import { createNotification } from '../../utils/notifications';
+import { useHorsesStore } from '../../lib/dataCache';
 
 interface Booking {
   id: string;
@@ -79,6 +80,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   waitlistEntries,
 }) => {
   const { user } = useAuth();
+  const { horses: allHorses } = useHorsesStore(isOpen);
   const [horses, setHorses] = useState<Horse[]>([]);
   const [filteredHorses, setFilteredHorses] = useState<Horse[]>([]);
   const [selectedHorse, setSelectedHorse] = useState<Horse | null>(null);
@@ -141,43 +143,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const loadHorses = useCallback(async () => {
     setLoading(true);
     try {
-      let horsesData: any[] = [];
-
-      if (isManager) {
-        const horsesSnap = await getDocs(collection(db, 'horses'));
-        horsesData = horsesSnap.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        }));
-      } else if (user) {
-        const ownerQuery = query(
-          collection(db, 'horses'),
-          where('owner.id', '==', user.uid)
-        );
-
-        const coRiderStatusField = `coRiders.${user.uid}.status`;
-        const coRiderApprovedQuery = query(
-          collection(db, 'horses'),
-          where(coRiderStatusField, '==', 'approved')
-        );
-
-        const [ownerSnap, coRiderSnap] = await Promise.all([
-          getDocs(ownerQuery),
-          getDocs(coRiderApprovedQuery)
-        ]);
-
-        const ownerHorses = ownerSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        const coRiderHorses = coRiderSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
-        const combinedHorses = [...ownerHorses];
-        coRiderHorses.forEach(horse => {
-          if (!combinedHorses.find(h => h.id === horse.id)) {
-            combinedHorses.push(horse);
-          }
-        });
-
-        horsesData = combinedHorses;
-      }
+      // Pferde kommen aus dem geteilten Store (kein zusätzlicher Firestore-Zugriff)
+      const horsesData: any[] = isManager
+        ? allHorses
+        : user
+          ? allHorses.filter((h: any) =>
+              h.owner?.id === user.uid || h.coRiders?.[user.uid]?.status === 'approved')
+          : [];
 
       const horsesList: Horse[] = horsesData.map(h => ({
         ...h,
@@ -208,7 +180,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setError(err.message || 'Pferde konnten nicht geladen werden');
     }
     setLoading(false);
-  }, [isManager, user, existingBookings, waitlistEntries]);
+  }, [isManager, user, existingBookings, waitlistEntries, allHorses]);
 
   // Überprüfe die Kapazität des Slots
   const checkCapacity = useCallback(async () => {
