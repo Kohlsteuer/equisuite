@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import Select from 'react-select';
+import SelectModule from 'react-select';
+import { unwrapDefault } from '../../lib/interop';
+const Select: typeof import('react-select').default = unwrapDefault(SelectModule);
 import { Modal } from '../common/Modal';
 import { useAuth } from '../../contexts/AuthContext';
 import { CheckCircle, XCircle, UserMinus } from 'lucide-react';
