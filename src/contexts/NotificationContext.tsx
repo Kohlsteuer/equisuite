@@ -19,10 +19,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const { user, needsTermsAcceptance } = useAuth();
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
 
-  // Nach dem Login im Hintergrund anmelden, ohne den Start der App aufzuhalten
+  // Ist Push schon erlaubt, das Gerät nach dem Login im Hintergrund anmelden.
+  // Um Erlaubnis gefragt wird nur nach einem Tipp (PushPrompt oder Einstellungen).
   useEffect(() => {
     setNotificationsEnabled(false);
     if (!user || needsTermsAcceptance || isPushOptedOut()) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
     let active = true;
     registerPush(user.uid)
       .then(() => active && setNotificationsEnabled(true))
