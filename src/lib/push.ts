@@ -76,6 +76,7 @@ export function requestPush(notificationId: string): void {
 export async function sendTestPush(): Promise<number> {
   const res = await callPush({ test: true });
   const data = await res.json().catch(() => null);
-  if (!res.ok || !data) throw new Error(data?.error || 'Der Push-Dienst ist nicht erreichbar.');
+  if (!res.ok || !data) throw new Error(data?.error || `Der Push-Dienst antwortet nicht richtig (Status ${res.status}).`);
+  if (data.sent === 0 && data.errors?.length) throw new Error(`Der Push wurde nicht zugestellt (${data.errors.join(', ')}).`);
   return data.sent;
 }
