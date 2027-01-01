@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, where, orderBy, limit, onSnapshot, updateDoc, doc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { NotificationItem } from './NotificationItem';
 import { Bell, Loader2, AlertTriangle, Trash2 } from 'lucide-react';
@@ -45,6 +47,7 @@ interface Notification {
 export const NotificationCenter: React.FC = () => {
   const { user } = useAuth();
   const { features } = useFeatureFlags();
+  const { notificationsEnabled } = useNotifications();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -244,6 +247,15 @@ export const NotificationCenter: React.FC = () => {
           </button>
         )}
       </div>
+
+      {!notificationsEnabled && (
+        <Link
+          to="/dashboard/settings?section=notifications"
+          className="block rounded-md bg-indigo-50 dark:bg-indigo-900/50 p-4 text-sm text-indigo-700 dark:text-indigo-200 transition hover:bg-indigo-100 dark:hover:bg-indigo-900 active:scale-[0.98]"
+        >
+          Push ist auf diesem Gerät nicht aktiv. <span className="font-medium underline">Jetzt einschalten</span>
+        </Link>
+      )}
 
       {notifications.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-64 text-gray-500 dark:text-gray-400">

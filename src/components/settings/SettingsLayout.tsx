@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
   User, 
   Palette,
+  Bell,
   Shield,
   ChevronRight,
   Settings
 } from 'lucide-react';
 import { PersonalSettings } from './sections/PersonalSettings';
 import { AppearanceSettings } from './sections/AppearanceSettings';
+import { NotificationSettings } from './sections/NotificationSettings';
 import { UserPermissionsSettings } from './sections/UserPermissionsSettings';
 import { FeatureSettings } from './sections/FeatureSettings';
 import { useUserRole } from '../../hooks/useUserRole';
@@ -26,6 +29,12 @@ const SECTIONS = [
     component: AppearanceSettings
   },
   {
+    id: 'notifications',
+    label: 'Benachrichtigungen',
+    icon: Bell,
+    component: NotificationSettings
+  },
+  {
     id: 'permissions',
     label: 'Benutzerrechte',
     icon: Shield,
@@ -42,7 +51,8 @@ const SECTIONS = [
 ];
 
 export const SettingsLayout = () => {
-  const [activeSection, setActiveSection] = useState(SECTIONS[0].id);
+  const [searchParams] = useSearchParams();
+  const [activeSection, setActiveSection] = useState(searchParams.get('section') ?? SECTIONS[0].id);
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   const { isManager } = useUserRole();
   

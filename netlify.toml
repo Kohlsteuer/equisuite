@@ -5,6 +5,11 @@
 [build.environment]
   NODE_VERSION = "22"
 
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  external_node_modules = ["firebase-admin"]
+
 [[headers]]
   for = "/*"
   [headers.values]
@@ -35,13 +40,6 @@
 
 [[headers]]
   for = "/sw.js"
-  [headers.values]
-    Content-Type = "application/javascript"
-    Service-Worker-Allowed = "/"
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/firebase-messaging-sw.js"
   [headers.values]
     Content-Type = "application/javascript"
     Service-Worker-Allowed = "/"

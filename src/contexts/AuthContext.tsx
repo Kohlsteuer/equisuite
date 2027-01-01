@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence, sendEmailVerification } from 'firebase/auth';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db, initializeCollections, initializeNotifications } from '../lib/firebase';
+import { auth, db, initializeCollections } from '../lib/firebase';
+import { unregisterPush } from '../lib/push';
 
 interface AuthContextType {
   user: User | null;
@@ -106,11 +107,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           await initializeCollections();
         }
 
-        // Initialize notifications for approved users
-        if (userData.approved && userData.termsAccepted) {
-          await initializeNotifications(currentUser.uid);
-        }
-
         setUser(currentUser);
         setLoading(false);
       } catch (error) {
@@ -196,6 +192,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await updateDoc(userRef, {
           lastActiveAt: serverTimestamp()
         });
+        // Sonst bekäme dieses Gerät weiter die Nachrichten des abgemeldeten Nutzers
+        await unregisterPush(user.uid).catch(error => console.warn('Push-Abmeldung fehlgeschlagen:', error));
       }
       
       await auth.signOut();
@@ -219,7 +217,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         termsAcceptedAt: serverTimestamp()
       });
       setNeedsTermsAcceptance(false);
-      await initializeNotifications(user.uid);
     } catch (error) {
       console.error('Error accepting terms:', error);
       throw error;
