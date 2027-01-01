@@ -1,42 +1,18 @@
-import { useState, useEffect } from 'react';
-import { collection, query, onSnapshot } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useUserRole } from './useUserRole';
+import { useHorsesStore } from '../lib/dataCache';
 import type { Horse } from '../types/horse';
 
 export const useHorseAccess = () => {
   const { user } = useAuth();
   const { isManager } = useUserRole();
-  const [horses, setHorses] = useState<Horse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!user) return;
-
-    const q = query(collection(db, 'horses'));
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const horsesData = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data(),
-          coRiders: doc.data().coRiders || {}
-        })) as Horse[];
-        setHorses(horsesData);
-        setLoading(false);
-        setError(null);
-      },
-      (err) => {
-        console.error('Error loading horses:', err);
-        setError('Fehler beim Laden der Pferde');
-        setLoading(false);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [user]);
+  // Geteilter Listener: alle Komponenten nutzen dieselben Pferde-Daten
+  const { horses: storeHorses, loading, error } = useHorsesStore(!!user);
+  const horses = useMemo(
+    () => storeHorses.map((h: any) => ({ ...h, coRiders: h.coRiders || {} })) as Horse[],
+    [storeHorses]
+  );
 
   const canManageHorse = (horse: Horse) => {
     if (!user || !horse) return false;

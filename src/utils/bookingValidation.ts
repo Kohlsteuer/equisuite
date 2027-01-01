@@ -52,7 +52,9 @@ export async function validateBooking(
       const horseBookingsRef = collection(db, 'bookings');
       const horseBookingsQuery = query(
         horseBookingsRef,
-        where('horseId', '==', horseId)
+        where('horseId', '==', horseId),
+        where('startTime', '>=', Timestamp.fromDate(startOfDay(startTime))),
+        where('startTime', '<=', Timestamp.fromDate(endOfDay(startTime)))
       );
 
       const horseBookingsSnap = await getDocs(horseBookingsQuery);
