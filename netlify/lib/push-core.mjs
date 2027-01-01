@@ -130,5 +130,9 @@ export async function handlePush({ db, auth, messaging, FieldValue }, idToken, p
   }
   response.responses.forEach(r => r.error && console.error('Push-Fehler:', r.error.code));
 
-  return result(200, { sent: response.successCount, failed: response.failureCount });
+  return result(200, {
+    sent: response.successCount,
+    failed: response.failureCount,
+    ...(tag === 'test' ? { errors: [...new Set(response.responses.filter(r => r.error).map(r => r.error.code))] } : {})
+  });
 }
