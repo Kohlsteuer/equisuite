@@ -626,14 +626,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, [selectedTimeSlot, facility, user, waitlistEntries, bookings, isSameSlot]);
 
-  // Initialisiere die Daten, sobald die Komponente gemountet wird
-  // Dieser Schritt ist optional, da die useEffect-Hooks bereits die Daten laden
-  // Sie können diesen Abschnitt entfernen, wenn er redundant ist
-  useEffect(() => {
-    loadBookings();
-    loadWaitlist();
-  }, [loadBookings, loadWaitlist]);
-
   if (!facility) return null;
 
   return (
