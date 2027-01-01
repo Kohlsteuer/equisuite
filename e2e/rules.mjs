@@ -1,7 +1,7 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import firebase from 'firebase/compat/app'; import 'firebase/compat/firestore'; import fs from 'fs';
 const TS = firebase.firestore.Timestamp;
-const rules = fs.readFileSync(new URL('../firestore.rules.proposed', import.meta.url), 'utf8');
+const rules = fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
 const env = await initializeTestEnvironment({ projectId:'demo-r', firestore:{ rules, host:'127.0.0.1', port:8080 } });
 let auto = false, bad = 0;
 let curAuto=false;

@@ -1,11 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { collection, query, orderBy, limit, onSnapshot, doc, updateDoc, addDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
 import { PlusCircle, Pin, AlertCircle } from 'lucide-react';
 import { NewsModal } from './NewsModal';
-import { CreateNewsModal } from './CreateNewsModal';
+import { lazyComponent } from '../../lib/lazyPage';
+
+// Der Texteditor ist groß und wird nur zum Schreiben gebraucht
+const CreateNewsModal = lazyComponent(() => import('./CreateNewsModal').then(m => m.CreateNewsModal));
 
 interface News {
   id: string;
@@ -196,19 +199,23 @@ export const DashboardHome: React.FC = () => {
         } : undefined}
       />
 
-      <CreateNewsModal
-        isOpen={isCreateModalOpen || !!editingNews}
-        onClose={() => {
-          setIsCreateModalOpen(false);
-          setEditingNews(null);
-        }}
-        onSubmit={editingNews ? 
-          (data) => handleUpdateNews(editingNews.id, data) : 
-          handleCreateNews
-        }
-        initialData={editingNews}
-        onDelete={editingNews ? () => handleDeleteNews(editingNews.id) : undefined}
-      />
+      {(isCreateModalOpen || editingNews) && (
+        <Suspense fallback={null}>
+          <CreateNewsModal
+            isOpen={isCreateModalOpen || !!editingNews}
+            onClose={() => {
+              setIsCreateModalOpen(false);
+              setEditingNews(null);
+            }}
+            onSubmit={editingNews ? 
+              (data) => handleUpdateNews(editingNews.id, data) : 
+              handleCreateNews
+            }
+            initialData={editingNews}
+            onDelete={editingNews ? () => handleDeleteNews(editingNews.id) : undefined}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

@@ -1,16 +1,12 @@
-const CACHE_NAME = 'stallmanagement-v1';
+// Der Build setzt hier die Versionskennung ein. So bekommt jede Version einen eigenen Cache und alte werden gelöscht.
+const CACHE_NAME = 'equisuite-__BUILD_ID__';
 const OFFLINE_URL = '/offline.html';
 
 // Files to cache
 const PRECACHE_URLS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/offline.html',
-  '/icon-96.svg',
-  '/icon-192.svg',
-  '/icon-512.svg',
-  '/badge.svg'
+  OFFLINE_URL,
+  '/icon-192x192.png',
+  '/badge-96x96.png'
 ];
 
 // Install event
@@ -58,7 +54,9 @@ self.addEventListener('fetch', (event) => {
         }
 
         return fetch(event.request).then((response) => {
-          if (!response || response.status !== 200 || response.type !== 'basic') {
+          // Für fehlende Dateien liefert der Server die Startseite: nicht als Programmteil speichern
+          const isHtml = response?.headers.get('content-type')?.includes('text/html');
+          if (!response || response.status !== 200 || response.type !== 'basic' || isHtml) {
             return response;
           }
 

@@ -72,8 +72,6 @@ export const NotificationCenter: React.FC = () => {
           limit(50)
         );
 
-        console.log('Starting notification listener for user:', user.uid);
-
         const unsubscribe = onSnapshot(
           q,
           (snapshot) => {
@@ -133,7 +131,6 @@ export const NotificationCenter: React.FC = () => {
     if (!user || !initialized) return;
 
     try {
-      console.log('Marking notification as read:', notificationId);
       await updateDoc(doc(db, 'notifications', notificationId), {
         readAt: new Date()
       });
@@ -148,7 +145,6 @@ export const NotificationCenter: React.FC = () => {
 
     try {
       await deleteDoc(doc(db, 'notifications', notificationId));
-      console.log('Benachrichtigung gelöscht:', notificationId);
     } catch (error) {
       console.error('Fehler beim Löschen der Benachrichtigung:', error);
       setError('Benachrichtigung konnte nicht gelöscht werden');
@@ -166,7 +162,6 @@ export const NotificationCenter: React.FC = () => {
       });
 
       await batch.commit();
-      console.log('Alle Benachrichtigungen gelöscht');
     } catch (error) {
       console.error('Fehler beim Löschen aller Benachrichtigungen:', error);
       setError('Benachrichtigungen konnten nicht gelöscht werden');

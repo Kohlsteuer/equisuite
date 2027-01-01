@@ -87,8 +87,6 @@ export const createNotification = async (notification: NotificationType): Promis
       throw new Error('recipientId ist erforderlich, aber nicht definiert.');
     }
 
-    console.log('Erstelle Benachrichtigung:', notification);
-
     // Empfänger und Priorität müssen auf oberster Ebene liegen: Danach filtern
     // Benachrichtigungscenter und Security Rules.
     const { recipientId, priority, metadata } = notification as any;

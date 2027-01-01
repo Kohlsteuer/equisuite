@@ -2,7 +2,7 @@
 
 Prüfen die App gegen lokale Firebase-Emulatoren. Die echte Datenbank wird nie berührt.
 
-- `rules.mjs`: Security Rules aus `firestore.rules.proposed`
+- `rules.mjs`: Security Rules aus `firestore.rules`
 - `push-function.mjs`: Netlify Function für Push (Google ist durch eine Attrappe ersetzt)
 - `tests/`: Abläufe im Browser (Kalender, Buchen, Warteliste, Pferde, Push)
 

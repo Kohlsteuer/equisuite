@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { PageLoader } from '../common/PageLoader';
+import { preloadPages } from '../../lib/lazyPage';
 import { PushPrompt } from '../notifications/PushPrompt';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useUserRole } from '../../hooks/useUserRole';
@@ -11,6 +13,8 @@ export const DashboardLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const { features } = useFeatureFlags();
   const { isManager } = useUserRole();
+
+  useEffect(preloadPages, []);
 
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-gray-900">
@@ -47,7 +51,9 @@ export const DashboardLayout = () => {
         
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <div className="max-w-7xl mx-auto">
-            <Outlet />
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
 

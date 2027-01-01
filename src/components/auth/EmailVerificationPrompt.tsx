@@ -11,7 +11,6 @@ export const EmailVerificationPrompt = () => {
   };
 
   useEffect(() => {
-    console.log('EmailVerificationPrompt gerendert mit:', { email, role });
     // Optional: Sitzungsspeicher nach dem Lesen löschen, um alte Daten zu vermeiden
     sessionStorage.removeItem('emailForVerification');
     sessionStorage.removeItem('roleForVerification');
