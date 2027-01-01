@@ -19,7 +19,7 @@ import {
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
-import { useHorseAccess } from '../../hooks/useHorseAccess';
+import { useHorsesStore, prefetchUsers, peekUser, userDisplayName } from '../../lib/dataCache';
 import { validateBooking } from '../../utils/bookingValidation';
 import { createNotification } from '../../utils/notifications';
 import { BookingCalendar } from './BookingCalendar';
@@ -27,7 +27,7 @@ import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
 import { BlockedTimeModal } from './BlockedTimeModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
-import { subMinutes, differenceInMinutes } from 'date-fns'; // **WICHTIGER IMPORT**
+import { subMinutes, differenceInMinutes, startOfDay, addDays } from 'date-fns'; // **WICHTIGER IMPORT**
 
 interface BookingCalendarViewProps {
   facilityId: string;
@@ -67,15 +67,17 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 }) => {
   const { user } = useAuth();
   const { isManager, hasUnlimitedAdvanceBooking } = useUserRole();
-  const { canManageHorse } = useHorseAccess();
+  const { horsesById } = useHorsesStore();
   const [facility, setFacility] = useState<any>(null);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ start: Date; end: Date } | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [allBookings, setBookings] = useState<Booking[]>([]);
-  const [waitlistEntries, setWaitlistEntries] = useState<WaitlistEntry[]>([]);
+  const [rawBookings, setBookings] = useState<Booking[]>([]);
+  const [rawWaitlist, setWaitlistEntries] = useState<WaitlistEntry[]>([]);
+  // Wird erhöht, sobald Nutzerdaten nachgeladen wurden (Namen im Cache)
+  const [usersVersion, setUsersVersion] = useState(0);
   const [view, setView] = useState<'day' | 'week'>('day');
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
@@ -92,6 +94,29 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       date1.getMinutes() === date2.getMinutes()
     );
   };
+
+  // Sichtbarer Zeitraum: Tag oder 7 Tage ab dem gewählten Datum (wie im Kalender dargestellt)
+  const rangeStartMs = startOfDay(selectedDate).getTime();
+  const rangeEndMs = addDays(startOfDay(selectedDate), view === 'week' ? 7 : 1).getTime();
+
+  // Namen kommen aus dem zentralen Cache (jedes Dokument nur einmal geladen)
+  const allBookings = React.useMemo(() => rawBookings.map(b => {
+    const horse = horsesById.get(b.horseId);
+    return {
+      ...b,
+      horseName: horse?.name || 'Unbekanntes Pferd',
+      horseOwnerId: horse?.owner?.id || '',
+      userDisplayName: userDisplayName(peekUser(b.userId))
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [rawBookings, horsesById, usersVersion]);
+
+  const waitlistEntries = React.useMemo(() => rawWaitlist.map(e => ({
+    ...e,
+    horseName: horsesById.get(e.horseId)?.name || 'Unbekanntes Pferd',
+    userDisplayName: userDisplayName(peekUser(e.userId))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  })), [rawWaitlist, horsesById, usersVersion]);
 
   // Buchungen außerhalb des regulären Buchungsfensters sind nur für ihren Ersteller sichtbar
   // (auch Verwalter sehen sie nicht).
@@ -126,42 +151,36 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
   }, [windowWidth, view]);
 
-  // Funktion zum Laden der Buchungen, memoisiert mit useCallback
+  // Buchungen nur für den sichtbaren Zeitraum laden
   const loadBookings = useCallback(() => {
     setLoadingBookings(true);
     const bookingsQuery = query(
       collection(db, 'bookings'),
-      where('facilityId', '==', facilityId)
+      where('facilityId', '==', facilityId),
+      where('startTime', '>=', Timestamp.fromMillis(rangeStartMs)),
+      where('startTime', '<', Timestamp.fromMillis(rangeEndMs))
     );
 
     const unsubscribe = onSnapshot(
       bookingsQuery,
-      async (snapshot) => {
-        console.log("Bookings snapshot erhalten:", snapshot.docs.length, "Dokumente");
-        const bookingsData: Booking[] = await Promise.all(
-          snapshot.docs.map(async docSnapshot => {
-            const bookingData = docSnapshot.data();
-            const horseDoc = await getDoc(doc(db, 'horses', bookingData.horseId));
-            const horseData = horseDoc.exists() ? horseDoc.data() : null;
-            const userDoc = await getDoc(doc(db, 'users', bookingData.userId));
-            const userData = userDoc.exists() ? userDoc.data() : null;
-
-            return {
-              id: docSnapshot.id,
-              ...bookingData,
-              startTime: bookingData.startTime.toDate(),
-              endTime: bookingData.endTime.toDate(),
-              horseName: horseData?.name || 'Unbekanntes Pferd',
-              userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer',
-              horseOwnerId: horseData?.owner?.id || '',
-              status: bookingData.status || 'pending',
-              confirmationDeadline: bookingData.confirmationDeadline?.toDate(), // Konvertiert zu Date
-            };
-          })
-        );
+      (snapshot) => {
+        const bookingsData = snapshot.docs.map(docSnapshot => {
+          const bookingData = docSnapshot.data();
+          return {
+            id: docSnapshot.id,
+            ...bookingData,
+            startTime: bookingData.startTime.toDate(),
+            endTime: bookingData.endTime.toDate(),
+            horseName: '',
+            userDisplayName: '',
+            horseOwnerId: '',
+            status: bookingData.status || 'pending',
+            confirmationDeadline: bookingData.confirmationDeadline?.toDate(),
+          } as Booking;
+        });
         setBookings(bookingsData);
         setLoadingBookings(false);
-        console.log("Bookings gesetzt:", bookingsData);
+        prefetchUsers(bookingsData.map(b => b.userId)).then(() => setUsersVersion(v => v + 1));
       },
       (error) => {
         console.error("Fehler beim Laden der Buchungen:", error);
@@ -171,28 +190,23 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     );
 
     return unsubscribe;
-  }, [facilityId]);
+  }, [facilityId, rangeStartMs, rangeEndMs]);
 
-  // Funktion zum Laden der Warteliste, memoisiert mit useCallback
+  // Warteliste nur für den sichtbaren Zeitraum laden
   const loadWaitlist = useCallback(() => {
     setLoadingWaitlist(true);
     const waitlistQuery = query(
       collection(db, 'waitlist'),
-      where('facilityId', '==', facilityId)
+      where('facilityId', '==', facilityId),
+      where('startTime', '>=', Timestamp.fromMillis(rangeStartMs)),
+      where('startTime', '<', Timestamp.fromMillis(rangeEndMs))
     );
 
     const unsubscribe = onSnapshot(
       waitlistQuery,
-      async (snapshot) => {
-        console.log("Waitlist snapshot erhalten:", snapshot.docs.length, "Dokumente");
-        const entries: WaitlistEntry[] = await Promise.all(snapshot.docs.map(async (docSnapshot) => {
+      (snapshot) => {
+        const entries = snapshot.docs.map(docSnapshot => {
           const data = docSnapshot.data();
-          const userDoc = await getDoc(doc(db, 'users', data.userId));
-          const userData = userDoc.exists() ? userDoc.data() : null;
-
-          const horseDoc = await getDoc(doc(db, 'horses', data.horseId));
-          const horseData = horseDoc.exists() ? horseDoc.data() : null;
-
           return {
             id: docSnapshot.id,
             ...data,
@@ -200,77 +214,38 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             endTime: data.endTime.toDate(),
             createdAt: data.createdAt.toDate(),
             status: data.status,
-            userDisplayName: userData?.name || userData?.email || 'Unbekannter Benutzer',
-            horseName: horseData?.name || 'Unbekanntes Pferd'
-          };
-        }));
+            userDisplayName: '',
+            horseName: ''
+          } as WaitlistEntry;
+        });
         setWaitlistEntries(entries);
         setLoadingWaitlist(false);
-        console.log("Waitlist entries gesetzt:", entries);
+        prefetchUsers(entries.map(e => e.userId)).then(() => setUsersVersion(v => v + 1));
+      },
+      (error) => {
+        console.error("Fehler beim Laden der Warteliste:", error);
+        setLoadingWaitlist(false);
       }
     );
 
     return unsubscribe;
-  }, [facilityId]);
+  }, [facilityId, rangeStartMs, rangeEndMs]);
 
-  // Funktion zum Überprüfen der Stornierungsberechtigungen, memoisiert mit useCallback
-  const canCancelBooking = useCallback(async (booking: Booking): Promise<boolean> => {
-    if (!user) {
-      console.log('No user logged in');
-      return false;
-    }
+  // Stornierungsberechtigung synchron aus dem Pferde-Cache (kein Firestore-Zugriff pro Render)
+  const canCancelBooking = useCallback((booking: Booking): boolean => {
+    if (!user) return false;
+    if (isManager) return true;
+    if (booking.userId === user.uid) return true;
 
-    console.log('Checking cancel permissions:', {
-      userId: user.uid,
-      isManager,
-      bookingUserId: booking.userId,
-      horseId: booking.horseId
-    });
+    const horseData = horsesById.get(booking.horseId);
+    if (!horseData) return false;
 
-    if (isManager) {
-      console.log('User is manager - allowing cancel');
-      return true;
-    }
-    
-    if (booking.userId === user.uid) {
-      console.log('User is booking creator - allowing cancel');
-      return true;
-    }
+    // Besitzer darf immer stornieren
+    if (horseData.owner?.id === user.uid) return true;
 
-    try {
-      const horseDoc = await getDoc(doc(db, 'horses', booking.horseId));
-      if (!horseDoc.exists()) {
-        console.log('Horse document not found');
-        return false;
-      }
-      
-      const horseData = horseDoc.data();
-      console.log('Horse data:', {
-        ownerId: horseData?.owner?.id,
-        currentUserId: user.uid,
-        coRiders: horseData?.coRiders
-      });
-
-      // Besitzer darf immer stornieren
-      if (horseData?.owner?.id === user.uid) {
-        console.log('User is horse owner - allowing cancel');
-        return true;
-      }
-      
-      // Co-Riders dürfen stornieren, wenn sie approved sind
-      const isApprovedCoRider = horseData?.coRiders?.[user.uid]?.status === 'approved';
-      if (isApprovedCoRider) {
-        console.log('User is approved co-rider - allowing cancel');
-        return true;
-      }
-      
-      console.log('No permission found for cancellation');
-      return false;
-    } catch (error) {
-      console.error('Error checking booking permissions:', error);
-      return false;
-    }
-  }, [user, isManager]);
+    // Co-Riders dürfen stornieren, wenn sie approved sind
+    return horseData.coRiders?.[user.uid]?.status === 'approved';
+  }, [user, isManager, horsesById]);
 
   // useEffect zum Laden der Buchungen beim Mounten und bei Änderung der facilityId
   useEffect(() => {
@@ -366,8 +341,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       // setSelectedTimeSlot(null); // Entfernen
       // setIsBookingModalOpen(false); // Entfernen
 
-      const horseDoc = await getDoc(doc(db, 'horses', horseId));
-      const horseData = horseDoc.exists() ? horseDoc.data() : null;
+      const horseData: any = horsesById.get(horseId) ?? (await getDoc(doc(db, 'horses', horseId))).data() ?? null;
 
       // Außerhalb des Buchungsfensters: keine Benachrichtigung an andere
       if (outsideWindow) {
@@ -414,7 +388,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       console.error('Error creating booking:', error);
       setError(error.message || 'Die Buchung konnte nicht erstellt werden.');
     }
-  }, [selectedTimeSlot, facility, user, facilityId, isManager, hasUnlimitedAdvanceBooking]);
+  }, [selectedTimeSlot, facility, user, facilityId, isManager, hasUnlimitedAdvanceBooking, horsesById]);
 
   // Handle für die Bestätigung einer Buchung, memoisiert mit useCallback
  const handleConfirmBooking = useCallback(async (booking: Booking) => {

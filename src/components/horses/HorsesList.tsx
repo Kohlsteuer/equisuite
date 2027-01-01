@@ -27,6 +27,7 @@ import { useUserRole } from '../../hooks/useUserRole';
 import { ConfirmationModal } from '../common/ConfirmationModal';
 import { createNotification } from '../../utils/notifications';
 import { useAuth } from '../../contexts/AuthContext';
+import { useHorsesStore, getCachedUser, prefetchUsers, peekUser } from '../../lib/dataCache';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { HorseProfileModal } from './profile/HorseProfileModal';
 
@@ -63,13 +64,13 @@ export const HorsesList = () => {
   const { user } = useAuth();
   const { isManager, isCoRider, loading: isLoading } = useUserRole();
   const { features } = useFeatureFlags();
-  const [horses, setHorses] = useState<Horse[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingHorse, setEditingHorse] = useState<Horse | null>(null);
   const [selectedHorse, setSelectedHorse] = useState<Horse | null>(null);
   const [horseToDelete, setHorseToDelete] = useState<Horse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { horses: storeHorses, loading, error: storeError } = useHorsesStore(!!user);
+  const [usersVersion, setUsersVersion] = useState(0);
   const [searchQuery, setSearchQuery] = useState<string>(''); // Suchzustand hinzufügen
 
   // Funktion zur Überprüfung, ob der aktuelle Benutzer der Eigentümer eines Pferdes ist
@@ -77,97 +78,46 @@ export const HorsesList = () => {
     return user?.uid === horse.owner.id;
   };
 
-  // Funktion zum Abrufen des Benutzernamens aus Firestore
+  // Benutzername aus dem zentralen Cache (jedes Dokument nur einmal geladen)
   const fetchUserName = async (userId: string): Promise<string> => {
-    try {
-      const userRef = doc(db, 'users', userId);
-      const userDoc = await getDoc(userRef);
-      if (userDoc.exists()) {
-        const data = userDoc.data();
-        const name = data?.name || data?.displayName || 'Unbekannt';
-        console.log(`Fetched name for user ${userId}: ${name}`); // Debugging
-        return name;
-      }
-      return 'Unbekannt';
-    } catch (error) {
-      console.error(`Fehler beim Abrufen des Namens für Benutzer ${userId}:`, error);
-      return 'Unbekannt';
-    }
+    const data = await getCachedUser(userId);
+    return data?.name || data?.displayName || 'Unbekannt';
   };
 
+  const nameOf = (userId: string): string => {
+    const data = peekUser(userId);
+    return data?.name || data?.displayName || 'Unbekannt';
+  };
+
+  // Besitzer und Mitreiter vorab laden, jedes Dokument nur einmal
   useEffect(() => {
-    if (!user) return;
-
-    const q = query(collection(db, 'horses'));
-    const unsubscribe = onSnapshot(q, async (snapshot) => {
-      try {
-        const horsesData = await Promise.all(
-          snapshot.docs.map(async (docSnapshot) => {
-            const data = docSnapshot.data();
-            let ownerInfo = {
-              id: '',
-              email: '',
-              name: '',
-            };
-
-            if (data.owner && data.owner.id) {
-              const ownerRef = doc(db, 'users', data.owner.id);
-              const ownerDoc = await getDoc(ownerRef);
-              const ownerData = ownerDoc.exists() ? (ownerDoc.data() as OwnerData) : { name: undefined };
-
-              ownerInfo = {
-                id: data.owner.id,
-                email: data.owner.email,
-                name: ownerData?.name || 'Unbekannt',
-              };
-            } else {
-              console.warn(`Owner ID fehlt für Pferd ${docSnapshot.id}`);
-              ownerInfo = {
-                id: '',
-                email: data.owner?.email || 'Unbekannt',
-                name: 'Unbekannt',
-              };
-            }
-
-            let coRiders: Horse['coRiders'] = {};
-
-            if (data.coRiders) {
-              const coRiderEntries = await Promise.all(
-                Object.entries(data.coRiders).map(async ([key, coRider]) => {
-                  const name = await fetchUserName(key);
-                  return [
-                    key,
-                    {
-                      ...coRider,
-                      name,
-                    },
-                  ];
-                })
-              );
-              coRiders = Object.fromEntries(coRiderEntries);
-            }
-
-            return {
-              id: docSnapshot.id,
-              ...data,
-              owner: ownerInfo,
-              coRiders,
-            };
-          })
-        );
-        setHorses(horsesData);
-        console.log('Loaded horses:', horsesData); // Debugging
-        setError(null);
-        setLoading(false);
-      } catch (err) {
-        console.error('Fehler beim Laden der Pferde:', err);
-        setError('Pferde konnten nicht geladen werden');
-        setLoading(false);
-      }
+    const ids: string[] = [];
+    storeHorses.forEach((h: any) => {
+      if (h.owner?.id) ids.push(h.owner.id);
+      Object.keys(h.coRiders || {}).forEach((k) => ids.push(k));
     });
+    prefetchUsers(ids).then(() => setUsersVersion((v) => v + 1));
+  }, [storeHorses]);
 
-    return () => unsubscribe();
-  }, [user]);
+  const horses: Horse[] = React.useMemo(() => storeHorses.map((data: any) => {
+    const ownerInfo = data.owner?.id
+      ? { id: data.owner.id, email: data.owner.email, name: nameOf(data.owner.id) }
+      : { id: '', email: data.owner?.email || 'Unbekannt', name: 'Unbekannt' };
+
+    const coRiders = Object.fromEntries(
+      Object.entries(data.coRiders || {}).map(([key, coRider]: [string, any]) => [
+        key,
+        { ...coRider, name: nameOf(key) },
+      ])
+    );
+
+    return { ...data, owner: ownerInfo, coRiders } as Horse;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [storeHorses, usersVersion]);
+
+  useEffect(() => {
+    if (storeError) setError('Pferde konnten nicht geladen werden');
+  }, [storeError]);
 
   const handleAddEdit = async (horseData: Omit<Horse, 'id' | 'owner'>) => {
     try {
