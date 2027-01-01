@@ -1,7 +1,7 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import firebase from 'firebase/compat/app'; import 'firebase/compat/firestore'; import fs from 'fs';
 const TS = firebase.firestore.Timestamp;
-const rules = fs.readFileSync(process.argv[2], 'utf8');
+const rules = fs.readFileSync(new URL('../firestore.rules.proposed', import.meta.url), 'utf8');
 const env = await initializeTestEnvironment({ projectId:'demo-r', firestore:{ rules, host:'127.0.0.1', port:8080 } });
 let auto = false, bad = 0;
 let curAuto=false;
@@ -39,6 +39,8 @@ await t('Unfreigegebener Nutzer liest eigenes Dokument', () => db('new').doc('us
 await t('Unfreigegebener Nutzer liest Buchungen', () => db('new').collection('bookings').where('facilityId','==','f').get(), false);
 await t('Freigegebener Nutzer liest Buchungen (Bereichsabfrage)', () => db('x').collection('bookings').where('facilityId','==','f').where('startTime','>=',TS.fromDate(new Date())).get(), true);
 await t('Freigegebener Nutzer liest Pferde/Warteliste/Nutzer', async()=>{ await db('x').collection('horses').get(); await db('x').collection('waitlist').where('facilityId','==','f').get(); await db('x').collection('users').get(); }, true);
+await t('Eigenes Gerät für Push eintragen', () => db('x').doc('users/x').update({fcmTokens:firebase.firestore.FieldValue.arrayUnion('t')}), true);
+await t('Gerät bei anderen eintragen', () => db('x').doc('users/own').update({fcmTokens:firebase.firestore.FieldValue.arrayUnion('t')}), false);
 console.log('--- horses');
 await t('Fremder überschreibt coRiders und gibt sich "approved"', () => db('x').doc('horses/h').update({coRiders:{co:{status:'approved'},x:{status:'approved'}}}), false);
 await t('Fremder fragt sauber an (pending)', () => db('x').doc('horses/h').update({'coRiders.x':{id:'x',status:'pending',name:'X',email:'e',requestedAt:firebase.firestore.FieldValue.serverTimestamp()}}), true);
@@ -67,3 +69,4 @@ await t('Unfreigegebener Manager wird automatisch freigegeben', () => db('newmgr
 await t('Registrierung Reiter mit approved=true', () => db('fresh3').doc('users/fresh3').set({role:'rider',approved:true}), true);
 console.log(bad ? `${bad} FEHLER` : 'ALLE OK');
 await env.cleanup();
+process.exit(bad ? 1 : 0);

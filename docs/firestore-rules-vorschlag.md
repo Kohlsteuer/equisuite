@@ -15,10 +15,10 @@
 - Die ausgeblendeten Buchungen (Vorausbuchung) sind weiter nur im Browser versteckt; echter Schutz bräuchte ein getrenntes Dokument/eine Function.
 
 ## Getestet
-`docs/firestore-rules-test.mjs` (Firestore-Emulator): 35 Fälle, alle legitimen App-Abläufe (Registrierung, Login-Zeitstempel, Tokens, Nutzungsbedingungen, Reitbeteiligung anfragen/genehmigen/entfernen, Buchen, Stornieren, Warteliste, Manager-Aktionen) bleiben erlaubt.
+`e2e/rules.mjs` (Firestore-Emulator), alle legitimen App-Abläufe (Registrierung, Login-Zeitstempel, Tokens, Nutzungsbedingungen, Reitbeteiligung anfragen/genehmigen/entfernen, Buchen, Stornieren, Warteliste, Manager-Aktionen) bleiben erlaubt.
 Die aktuellen Live-Regeln lassen 13 der Angriffsfälle durch, der Vorschlag blockt alle.
 
-Ausführen: `firebase emulators:exec --only firestore --project demo-r "node docs/firestore-rules-test.mjs firestore.rules.proposed"`
+Ausführen: siehe `e2e/README.md`
 
 ## Risiken vor dem Veröffentlichen
 - Die Prüfung `isApproved()` kostet je Anfrage eine zusätzliche Lesung des eigenen Nutzerdokuments (abgerechnet einmal pro Abfrage, nicht pro Dokument).
