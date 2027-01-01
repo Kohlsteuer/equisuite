@@ -9,32 +9,59 @@ interface UserData {
   unlimitedAdvanceBooking?: boolean;
 }
 
+// Das Nutzerdokument wird pro Sitzung nur einmal gelesen (statt einmal pro Komponente).
+// Die Ablaufzeit sorgt dafür, dass Änderungen (z. B. Freigabe) trotzdem ankommen.
+const ROLE_TTL_MS = 2 * 60 * 1000;
+const roleCache = new Map<string, { data: UserData | null; at: number }>();
+const roleInFlight = new Map<string, Promise<UserData | null>>();
+
+const loadRole = (uid: string): Promise<UserData | null> => {
+  const cached = roleCache.get(uid);
+  if (cached && Date.now() - cached.at < ROLE_TTL_MS) return Promise.resolve(cached.data);
+
+  const running = roleInFlight.get(uid);
+  if (running) return running;
+
+  const promise = (async () => {
+    try {
+      const userDoc = await getDoc(doc(db, 'users', uid));
+      const data = userDoc.exists() ? (userDoc.data() as UserData) : null;
+      roleCache.set(uid, { data, at: Date.now() });
+      return data;
+    } catch (error) {
+      console.error('Error fetching user role:', error);
+      return cached?.data ?? null;
+    } finally {
+      roleInFlight.delete(uid);
+    }
+  })();
+  roleInFlight.set(uid, promise);
+  return promise;
+};
+
 export const useUserRole = () => {
   const { user } = useAuth();
-  const [userData, setUserData] = useState<UserData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedNow = user ? roleCache.get(user.uid) : undefined;
+  const [userData, setUserData] = useState<UserData | null>(cachedNow?.data ?? null);
+  const [loading, setLoading] = useState(!cachedNow);
 
   useEffect(() => {
-    const fetchUserRole = async () => {
-      if (!user) {
-        setUserData(null);
-        setLoading(false);
-        return;
-      }
+    let active = true;
+    if (!user) {
+      setUserData(null);
+      setLoading(false);
+      return;
+    }
 
-      try {
-        const userDoc = await getDoc(doc(db, 'users', user.uid));
-        if (userDoc.exists()) {
-          setUserData(userDoc.data() as UserData);
-        }
-      } catch (error) {
-        console.error('Error fetching user role:', error);
-      } finally {
-        setLoading(false);
-      }
+    loadRole(user.uid).then((data) => {
+      if (!active) return;
+      setUserData(data);
+      setLoading(false);
+    });
+
+    return () => {
+      active = false;
     };
-
-    fetchUserRole();
   }, [user]);
 
   return {
