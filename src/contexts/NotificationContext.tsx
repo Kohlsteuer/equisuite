@@ -1,16 +1,19 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useAuth } from './AuthContext';
-import { isPushOptedOut, registerPush, unregisterPush } from '../lib/push';
+import { registerPush, restorePush, unregisterPush } from '../lib/push';
 
 interface NotificationContextType {
   /** true, wenn dieses Gerät für Push angemeldet ist */
   notificationsEnabled: boolean;
+  /** true, sobald nach dem Start feststeht, ob Push auf diesem Gerät läuft */
+  notificationsChecked: boolean;
   enableNotifications: () => Promise<void>;
   disableNotifications: () => Promise<void>;
 }
 
 const NotificationContext = createContext<NotificationContextType>({
   notificationsEnabled: false,
+  notificationsChecked: false,
   enableNotifications: async () => {},
   disableNotifications: async () => {}
 });
@@ -18,17 +21,22 @@ const NotificationContext = createContext<NotificationContextType>({
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, needsTermsAcceptance } = useAuth();
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [notificationsChecked, setNotificationsChecked] = useState(false);
 
-  // Ist Push schon erlaubt, das Gerät nach dem Login im Hintergrund anmelden.
+  // Push nach dem Start im Hintergrund wiederherstellen.
   // Um Erlaubnis gefragt wird nur nach einem Tipp (PushPrompt oder Einstellungen).
   useEffect(() => {
     setNotificationsEnabled(false);
-    if (!user || needsTermsAcceptance || isPushOptedOut()) return;
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    setNotificationsChecked(false);
+    if (!user || needsTermsAcceptance) return;
     let active = true;
-    registerPush(user.uid)
-      .then(() => active && setNotificationsEnabled(true))
-      .catch(error => console.warn('Push nicht aktiv:', error.message));
+    restorePush(user.uid)
+      .catch(() => false)
+      .then(enabled => {
+        if (!active) return;
+        setNotificationsEnabled(enabled);
+        setNotificationsChecked(true);
+      });
     return () => { active = false; };
   }, [user, needsTermsAcceptance]);
 
@@ -45,7 +53,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   return (
-    <NotificationContext.Provider value={{ notificationsEnabled, enableNotifications, disableNotifications }}>
+    <NotificationContext.Provider value={{ notificationsEnabled, notificationsChecked, enableNotifications, disableNotifications }}>
       {children}
     </NotificationContext.Provider>
   );

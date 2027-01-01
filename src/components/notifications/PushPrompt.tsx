@@ -20,13 +20,13 @@ const shouldAsk = () => {
 export const PushPrompt = () => {
   const { user } = useAuth();
   const { features } = useFeatureFlags();
-  const { notificationsEnabled, enableNotifications } = useNotifications();
+  const { notificationsEnabled, notificationsChecked, enableNotifications } = useNotifications();
   const [open, setOpen] = useState(shouldAsk);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!user || !features.notifications || !open || (notificationsEnabled && !done)) return null;
+  if (!user || !features.notifications || !notificationsChecked || !open || (notificationsEnabled && !done)) return null;
 
   const ios = isIosBrowser();
 

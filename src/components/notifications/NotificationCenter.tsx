@@ -47,7 +47,7 @@ interface Notification {
 export const NotificationCenter: React.FC = () => {
   const { user } = useAuth();
   const { features } = useFeatureFlags();
-  const { notificationsEnabled } = useNotifications();
+  const { notificationsEnabled, notificationsChecked } = useNotifications();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -248,7 +248,7 @@ export const NotificationCenter: React.FC = () => {
         )}
       </div>
 
-      {!notificationsEnabled && (
+      {notificationsChecked && !notificationsEnabled && (
         <Link
           to="/dashboard/settings?section=notifications"
           className="block rounded-md bg-indigo-50 dark:bg-indigo-900/50 p-4 text-sm text-indigo-700 dark:text-indigo-200 transition hover:bg-indigo-100 dark:hover:bg-indigo-900 active:scale-[0.98]"

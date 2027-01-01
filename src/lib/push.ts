@@ -6,7 +6,16 @@ const VAPID_KEY = 'BAdjapIYdcIaRRMxzyCmBTMNT3wZaccKLYjjJ6d54QsjnsQmDjkwyuxC4LUBg
 const OPT_OUT_KEY = 'pushDisabled';
 const ENDPOINT = '/.netlify/functions/send-push';
 
-let currentToken: string | null = null;
+const TOKEN_KEY = 'pushToken';
+
+// Angemeldetes Gerät merken, damit Abmelden auch nach einem Neustart der App geht
+const loadDevice = (): { uid: string; token: string } | null => {
+  try {
+    return JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null');
+  } catch {
+    return null;
+  }
+};
 
 export const isIosBrowser = () =>
   (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
@@ -26,6 +35,10 @@ export async function registerPush(userId: string): Promise<void> {
   if (permission !== 'granted') {
     throw new Error('Benachrichtigungen sind nicht erlaubt. Bitte in den Einstellungen des Geräts oder Browsers freigeben.');
   }
+  await registerDevice(userId);
+}
+
+async function registerDevice(userId: string): Promise<void> {
   if (!(await isSupported())) throw new Error('Dieser Browser unterstützt keine Push-Benachrichtigungen.');
 
   const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
@@ -41,17 +54,40 @@ export async function registerPush(userId: string): Promise<void> {
   if (!token) throw new Error('Das Gerät konnte nicht angemeldet werden.');
 
   await updateDoc(doc(db, 'users', userId), { fcmTokens: arrayUnion(token) });
-  currentToken = token;
+  localStorage.setItem(TOKEN_KEY, JSON.stringify({ uid: userId, token }));
   localStorage.removeItem(OPT_OUT_KEY);
+}
+
+/**
+ * Stellt Push nach einem Neustart wieder her, ohne um Erlaubnis zu fragen: iOS lehnt eine Abfrage
+ * ohne Tipp ab. Eine bestehende Push-Anmeldung des Geräts gilt auch dann, wenn das Auffrischen
+ * scheitert (z. B. offline) oder der Browser die Erlaubnis nach dem Start noch nicht meldet.
+ */
+export async function restorePush(userId: string): Promise<boolean> {
+  if (isPushOptedOut() || !('Notification' in window) || Notification.permission === 'denied') return false;
+
+  if (Notification.permission === 'granted') {
+    try {
+      await registerDevice(userId);
+      return true;
+    } catch (error) {
+      console.warn('Push-Anmeldung nicht aufgefrischt:', error);
+    }
+  }
+
+  const device = loadDevice();
+  if (device && device.uid !== userId) return false;
+  const registration = await navigator.serviceWorker?.getRegistration('/');
+  return !!(await registration?.pushManager?.getSubscription());
 }
 
 /** Meldet dieses Gerät ab, z. B. beim Logout oder über den Schalter in den Einstellungen. */
 export async function unregisterPush(userId: string, optOut = false): Promise<void> {
   if (optOut) localStorage.setItem(OPT_OUT_KEY, '1');
-  if (!currentToken) return;
-  const token = currentToken;
-  currentToken = null;
-  await updateDoc(doc(db, 'users', userId), { fcmTokens: arrayRemove(token) });
+  const device = loadDevice();
+  if (!device) return;
+  localStorage.removeItem(TOKEN_KEY);
+  await updateDoc(doc(db, 'users', userId), { fcmTokens: arrayRemove(device.token) });
   await deleteToken(getMessaging(app)).catch(() => undefined);
 }
 
