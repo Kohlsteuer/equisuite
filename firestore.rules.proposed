@@ -1,0 +1,189 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Hilfsfunktionen
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function getUser() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    function isApproved() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUser().approved == true &&
+        getUser().termsAccepted == true;
+    }
+    
+    function isManager() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUser().role == 'manager' &&
+        getUser().approved == true &&
+        getUser().termsAccepted == true;
+    }
+
+    function hasHorseAccess(horseId) {
+      let horseData = get(/databases/$(database)/documents/horses/$(horseId)).data;
+      let isOwner = horseData.owner.id == request.auth.uid;
+      let isApprovedCoRider = horseData.coRiders != null && 
+                             horseData.coRiders[request.auth.uid] != null && 
+                             horseData.coRiders[request.auth.uid].status == 'approved';
+      return isOwner || isApprovedCoRider;
+    }
+
+    function isBookingStarted(booking) {
+      return request.time > booking.startTime;
+    }
+
+    // Notifications Collection Rules
+    match /notifications/{notificationId} {
+      // Lesen von eigenen Benachrichtigungen oder, wenn Manager, alle Benachrichtigungen
+      allow read: if isAuthenticated() && 
+        (resource.data.recipientId == request.auth.uid || isManager());
+      
+      // Erstellen von Benachrichtigungen durch authentifizierte Benutzer
+      allow create: if isAuthenticated();
+      
+      // Aktualisieren (z.B. Markieren als gelesen) eigener Benachrichtigungen oder durch Manager
+      allow update: if isAuthenticated() && (
+        resource.data.recipientId == request.auth.uid ||
+        isManager()
+      ) && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']) ||
+        isManager()
+      );
+      
+      // Löschen von Benachrichtigungen durch Manager
+      allow delete: if isManager();
+    }
+
+    // Waitlist Collection Rules
+    match /waitlist/{waitlistId} {
+      // Lesen von Wartelisten-Einträgen für freigegebene Benutzer
+      allow read: if isApproved();
+      
+      // Erstellen von Wartelisten-Einträgen durch berechtigte Benutzer (Besitzer, genehmigte Co-Rider)
+      allow create: if isAuthenticated() && (
+        isManager() ||
+        hasHorseAccess(request.resource.data.horseId)
+      );
+      
+      // Aktualisieren von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
+      allow update: if isAuthenticated() && (
+        isManager() ||
+        resource.data.userId == request.auth.uid || 
+        hasHorseAccess(resource.data.horseId)
+      );
+      
+      // Löschen von Wartelisten-Einträgen durch Manager, den Ersteller oder berechtigte Benutzer
+      allow delete: if isAuthenticated() && (
+        isManager() ||
+        resource.data.userId == request.auth.uid || 
+        hasHorseAccess(resource.data.horseId)
+      );
+    }
+
+    // Settings Collection Rules
+    match /settings/features {
+      allow read: if true;  // Alle dürfen Features lesen
+      allow write: if isManager();  // Nur Manager dürfen Features schreiben
+    }
+
+    match /settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
+    }
+
+    // News Collection Rules
+    match /news/{newsId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isManager();
+    }
+
+    // Users Collection Rules
+    function autoApproveEnabled() {
+      return exists(/databases/$(database)/documents/settings/userPermissions) &&
+        get(/databases/$(database)/documents/settings/userPermissions).data.get('autoApproveUsers', false) == true;
+    }
+
+    // Felder, die ein Nutzer an seinem eigenen Dokument nie selbst ändern darf
+    function protectedUserFieldsUnchanged() {
+      return request.resource.data.get('role', null) == resource.data.get('role', null) &&
+        request.resource.data.get('unlimitedAdvanceBooking', null) == resource.data.get('unlimitedAdvanceBooking', null);
+    }
+
+    function approvedChangeAllowedForSelf() {
+      return request.resource.data.get('approved', false) == resource.data.get('approved', false) ||
+        request.resource.data.get('approved', false) == false ||
+        (resource.data.get('approved', false) == false &&
+         resource.data.get('role', 'rider') != 'manager' &&
+         autoApproveEnabled());
+    }
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isApproved());
+      // Registrierung: nur das eigene Dokument, nie freigegeben (ausser Auto-Freigabe) und ohne Sonderrechte
+      allow create: if isAuthenticated() && request.auth.uid == userId &&
+        request.resource.data.get('unlimitedAdvanceBooking', false) == false &&
+        (request.resource.data.get('approved', false) == false ||
+         (request.resource.data.get('role', 'rider') != 'manager' && autoApproveEnabled())) &&
+        request.resource.data.get('termsAccepted', false) == false;
+      allow update: if isManager() || (
+        isAuthenticated() && request.auth.uid == userId &&
+        protectedUserFieldsUnchanged() &&
+        approvedChangeAllowedForSelf()
+      );
+      allow delete: if isManager();
+    }
+
+    // Facilities Collection Rules
+    match /facilities/{facilityId} {
+      allow read: if isAuthenticated();
+      allow write: if isManager();
+    }
+    
+    // Bookings Collection Rules
+    match /bookings/{bookingId} {
+      allow read: if isApproved();
+      allow create: if isAuthenticated() && 
+        (
+          (request.resource.data.userId == request.auth.uid && hasHorseAccess(request.resource.data.horseId)) ||
+          isManager()
+        ) &&
+        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
+      allow update, delete: if isAuthenticated() && (
+        (
+          resource.data.userId == request.auth.uid ||
+          hasHorseAccess(resource.data.horseId)
+        ) && !isBookingStarted(resource.data) ||
+        isManager()
+      );
+    }
+    
+    // Horses Collection Rules
+    match /horses/{horseId} {
+      allow read: if isApproved();
+      allow create: if isApproved();
+      allow update: if isAuthenticated() && (
+        resource.data.owner.id == request.auth.uid ||
+        isManager() ||
+        (
+          // Andere dürfen nur ihre eigene Reitbeteiligungs-Anfrage (Status "pending") anlegen
+          isApproved() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coRiders']) &&
+          !(resource.data.get('coRiders', {}).keys().hasAny([request.auth.uid])) &&
+          request.resource.data.coRiders.diff(resource.data.get('coRiders', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+          request.resource.data.coRiders[request.auth.uid].status == 'pending'
+        )
+      );
+      allow delete: if isApproved() && (
+        resource.data.owner.id == request.auth.uid || 
+        isManager()
+      );
+    }
+  }
+}
