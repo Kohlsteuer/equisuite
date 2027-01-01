@@ -22,6 +22,7 @@ import { useUserRole } from '../../hooks/useUserRole';
 import { useHorsesStore, prefetchUsers, peekUser, userDisplayName } from '../../lib/dataCache';
 import { validateBooking } from '../../utils/bookingValidation';
 import { createNotification } from '../../utils/notifications';
+import { notifyWaitlist } from '../../utils/waitlist';
 import { BookingCalendar } from './BookingCalendar';
 import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
@@ -341,6 +342,12 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       // setSelectedTimeSlot(null); // Entfernen
       // setIsBookingModalOpen(false); // Entfernen
 
+      // Wartelisten-Einträge dieses Pferdes für den Slot sind mit der Buchung erledigt
+      const doneEntries = waitlistEntries.filter(entry =>
+        entry.horseId === horseId && isSameSlot(entry.startTime, selectedTimeSlot.start)
+      );
+      await Promise.allSettled(doneEntries.map(entry => deleteDoc(doc(db, 'waitlist', entry.id))));
+
       const horseData: any = horsesById.get(horseId) ?? (await getDoc(doc(db, 'horses', horseId))).data() ?? null;
 
       // Außerhalb des Buchungsfensters: keine Benachrichtigung an andere
@@ -388,7 +395,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       console.error('Error creating booking:', error);
       setError(error.message || 'Die Buchung konnte nicht erstellt werden.');
     }
-  }, [selectedTimeSlot, facility, user, facilityId, isManager, hasUnlimitedAdvanceBooking, horsesById]);
+  }, [selectedTimeSlot, facility, user, facilityId, isManager, hasUnlimitedAdvanceBooking, horsesById, waitlistEntries]);
 
   // Handle für die Bestätigung einer Buchung, memoisiert mit useCallback
  const handleConfirmBooking = useCallback(async (booking: Booking) => {
@@ -485,65 +492,24 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         }
       });
 
-      // Warteliste überprüfen und gegebenenfalls aktualisieren
-      if (waitlistEntries.length > 0) {
-        const nextInLine = waitlistEntries[0];
-        const minBookingNotice = facility.bookingSettings.minBookingNotice; // in Minuten
+      // Wartende dieses Slots informieren, sofern wirklich ein Platz frei ist
+      const remaining = allBookings.filter(b =>
+        b.id !== booking.id && isSameSlot(b.startTime, booking.startTime)
+      ).length;
+      const slotEntries = waitlistEntries.filter(entry => isSameSlot(entry.startTime, booking.startTime));
+      const notified = remaining < (facility.capacity || 1)
+        ? await notifyWaitlist(slotEntries, facility, user?.uid)
+        : 0;
 
-        // Bestätigungsfrist berechnen
-        const confirmationDeadline = subMinutes(booking.startTime, minBookingNotice);
-        const now = new Date();
-
-        console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
-        console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
-        console.log(`Now: ${now}`);
-
-        if (now > confirmationDeadline) {
-          setError('Die Frist zur Bestätigung ist bereits abgelaufen.');
-          return;
-        }
-
-        // Erstelle eine neue Buchung mit Status 'pending-confirmation'
-        const newBookingData = {
-          facilityId: facility.id,
-          horseId: nextInLine.horseId,
-          userId: nextInLine.userId,
-          startTime: Timestamp.fromDate(nextInLine.startTime),
-          endTime: Timestamp.fromDate(nextInLine.endTime),
-          createdAt: Timestamp.fromDate(new Date()),
-          status: 'pending-confirmation',
-          confirmationDeadline: Timestamp.fromDate(confirmationDeadline)
-        };
-
-        const bookingRef = await addDoc(collection(db, 'bookings'), newBookingData);
-        console.log('Buchung als pending-confirmation erstellt:', newBookingData);
-
-        // Lösche den Wartelisten-Eintrag
-        await deleteDoc(doc(db, 'waitlist', nextInLine.id));
-
-        // Benachrichtigung an den nächsten Wartelisten-Eintrag senden
-        await createNotification({
-          recipientId: nextInLine.userId,
-          priority: 'high',
-          metadata: {
-            type: 'BOOKING_PENDING_CONFIRMATION',
-            bookingId: bookingRef.id,
-            facilityName: facility.name,
-            horseName: nextInLine.horseName || 'Unbekanntes Pferd',
-            startTime: nextInLine.startTime
-          }
-        });
-
-        setSuccess('Buchung erfolgreich storniert und Wartelistenplatz übernommen.');
-      } else {
-        setSuccess('Buchung erfolgreich storniert.');
-      }
+      setSuccess(notified > 0
+        ? 'Buchung erfolgreich storniert. Die Warteliste wurde informiert.'
+        : 'Buchung erfolgreich storniert.');
 
     } catch (error: any) {
       console.error('Error canceling booking:', error);
       setError(error.message || 'Die Buchung konnte nicht storniert werden.');
     }
-  }, [canCancelBooking, facility, user, waitlistEntries]);
+  }, [canCancelBooking, facility, user, waitlistEntries, allBookings, isManager]);
 
   // Handle für das Stornieren eines Wartelisten-Eintrags, memoisiert mit useCallback
   const handleCancelWaitlistEntry = useCallback(async (entryId: string) => {

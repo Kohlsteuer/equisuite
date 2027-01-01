@@ -57,8 +57,9 @@ service cloud.firestore {
         isManager()
       );
       
-      // Löschen von Benachrichtigungen durch Manager
-      allow delete: if isManager();
+      // Löschen eigener Benachrichtigungen oder durch Manager
+      allow delete: if isAuthenticated() &&
+        (resource.data.recipientId == request.auth.uid || isManager());
     }
 
     // Waitlist Collection Rules

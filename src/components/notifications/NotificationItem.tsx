@@ -177,6 +177,14 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
           message: `Ihre Buchung für "${metadata.horseName}" am ${pendingBookingTime.date} um ${pendingBookingTime.time} Uhr in "${metadata.facilityName}" wartet auf Ihre Bestätigung.`
         };
 
+      case 'WAITLIST_SLOT_AVAILABLE':
+        const freeTime = formatDateTime(metadata.startTime);
+        return {
+          icon: Calendar,
+          title: 'Platz frei geworden',
+          message: `In "${metadata.facilityName}" ist am ${freeTime.date} um ${freeTime.time} Uhr ein Platz für "${metadata.horseName}" frei. Bitte jetzt selbst buchen – wer zuerst bucht, erhält den Platz.`
+        };
+
       default:
         return {
           icon: Info,

@@ -57,6 +57,9 @@ await t('Fremder ohne Pferdezugriff bucht', () => db('x').collection('bookings')
 await t('Manager bucht für andere', () => db('mgr').collection('bookings').add(nb('own','h')), true);
 await t('Eigene Buchung stornieren', () => db('own').doc('bookings/b').delete(), true);
 await t('Warteliste: Reitbeteiligung legt Eintrag an', () => db('co').collection('waitlist').add({facilityId:'f',horseId:'h',userId:'co'}), true);
+const nn=(u)=>({recipientId:u,priority:'high',metadata:{type:'X'},createdAt:new Date()});
+await t('Eigene Benachrichtigung löschen', async () => { await env.withSecurityRulesDisabled(c=>c.firestore().doc('notifications/n').set(nn('x'))); await db('x').doc('notifications/n').delete(); }, true);
+await t('Fremde Benachrichtigung löschen', async () => { await env.withSecurityRulesDisabled(c=>c.firestore().doc('notifications/n').set(nn('own'))); await db('x').doc('notifications/n').delete(); }, false);
 console.log('--- Auto-Freigabe an');
 curAuto=true;
 await t('Unfreigegebener Reiter wird automatisch freigegeben', () => db('new').doc('users/new').update({approved:true,approvedAt:new Date()}), true);

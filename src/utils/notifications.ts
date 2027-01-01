@@ -88,10 +88,13 @@ export const createNotification = async (notification: NotificationType): Promis
 
     console.log('Erstelle Benachrichtigung:', notification);
 
+    // Empfänger und Priorität müssen auf oberster Ebene liegen: Danach filtern
+    // Benachrichtigungscenter und Security Rules.
+    const { recipientId, priority, metadata } = notification as any;
     await addDoc(collection(db, 'notifications'), {
-      metadata: { // Einbetten der Benachrichtigungsdaten in das metadata-Feld
-        ...notification,
-      },
+      recipientId,
+      priority,
+      metadata,
       createdAt: notification.createdAt || new Date(), // Sicherstellen, dass createdAt gesetzt ist
     });
 
