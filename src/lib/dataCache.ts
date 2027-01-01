@@ -12,6 +12,9 @@ import { db } from './firebase';
 type HorseDoc = { id: string; [key: string]: any };
 
 let horsesMap = new Map<string, HorseDoc>();
+// Gleiche Liste, solange sich nichts ändert: Komponenten nutzen sie als Effekt-Abhängigkeit,
+// eine neue Liste pro Rendern würde sie endlos neu zeichnen.
+let horsesList: HorseDoc[] = [];
 let horsesLoaded = false;
 let horsesError: string | null = null;
 let horsesUnsub: (() => void) | null = null;
@@ -31,6 +34,7 @@ const startHorsesListener = () => {
         else next.set(change.doc.id, { id: change.doc.id, ...change.doc.data() });
       });
       horsesMap = next;
+      horsesList = Array.from(next.values());
       horsesLoaded = true;
       horsesError = null;
       notifyHorses();
@@ -50,6 +54,7 @@ const stopHorsesListener = () => {
     horsesUnsub = null;
   }
   horsesMap = new Map();
+  horsesList = [];
   horsesLoaded = false;
 };
 
@@ -72,7 +77,7 @@ export const useHorsesStore = (enabled: boolean = true) => {
   }, [enabled]);
 
   return {
-    horses: Array.from(horsesMap.values()),
+    horses: horsesList,
     horsesById: horsesMap,
     loading: enabled && !horsesLoaded,
     error: horsesError,
