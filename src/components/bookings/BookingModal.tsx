@@ -7,8 +7,6 @@ import {
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
-import { subMinutes } from 'date-fns';
-import { createNotification } from '../../utils/notifications';
 import { useHorsesStore } from '../../lib/dataCache';
 
 interface Booking {
@@ -224,68 +222,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   }, [horses, canCancelBooking]);
 
   // Handle für das Stornieren einer Buchung
+  // (Meldungen und Information der Warteliste übernimmt onCancelBooking)
   const handleCancelBookingInternal = useCallback(async (booking: Booking) => {
-    try {
-      await onCancelBooking(booking);
-
-      await checkCapacity();
-      await computeCancelPermissions();
-
-      if (waitlistEntries.length > 0) {
-        const nextInLine = waitlistEntries[0];
-        const minBookingNotice = facility.bookingSettings.minBookingNotice;
-
-        const confirmationDeadline = subMinutes(selectedSlot!.start, minBookingNotice);
-        console.log(`MinBookingNotice: ${minBookingNotice} Minuten`);
-        console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
-
-        const now = new Date();
-        console.log(`Now: ${now}`);
-        console.log(`ConfirmationDeadline: ${confirmationDeadline}`);
-
-        if (now > confirmationDeadline) {
-          setError('Die Frist zur Bestätigung ist bereits abgelaufen.');
-          return;
-        }
-
-        const newBookingData = {
-          facilityId: facility.id,
-          horseId: nextInLine.horseId,
-          userId: nextInLine.userId,
-          startTime: Timestamp.fromDate(nextInLine.startTime),
-          endTime: Timestamp.fromDate(nextInLine.endTime),
-          createdAt: Timestamp.fromDate(new Date()),
-          status: 'pending-confirmation',
-          confirmationDeadline: Timestamp.fromDate(confirmationDeadline)
-        };
-
-        const bookingRef = await addDoc(collection(db, 'bookings'), newBookingData);
-        console.log('Buchung als pending-confirmation erstellt:', newBookingData);
-
-        await deleteDoc(doc(db, 'waitlist', nextInLine.id));
-
-        await createNotification({
-          recipientId: nextInLine.userId,
-          priority: 'high',
-          metadata: {
-            type: 'BOOKING_PENDING_CONFIRMATION',
-            bookingId: bookingRef.id,
-            facilityName: facility.name,
-            horseName: nextInLine.horseName || 'Unbekanntes Pferd',
-            startTime: nextInLine.startTime
-          }
-        });
-
-        setSuccess('Buchung erfolgreich storniert und Wartelistenplatz übernommen.');
-      } else {
-        setSuccess('Buchung erfolgreich storniert.');
-      }
-
-    } catch (error: any) {
-      console.error('Error canceling booking:', error);
-      setError(error.message || 'Buchung konnte nicht storniert werden.');
-    }
-  }, [onCancelBooking, checkCapacity, computeCancelPermissions, waitlistEntries, facility, selectedSlot]);
+    await onCancelBooking(booking);
+    await checkCapacity();
+    await computeCancelPermissions();
+  }, [onCancelBooking, checkCapacity, computeCancelPermissions]);
 
   // Handle für das Hinzufügen zur Warteliste
   const handleJoinWaitlistInternal = useCallback(async (horseId: string) => {
