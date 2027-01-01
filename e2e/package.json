@@ -1,0 +1,17 @@
+{
+  "name": "equisuite-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cd .. && vite build --config e2e/vite.config.mjs",
+    "emulators": "firebase emulators:exec --only auth,firestore --project demo-equisuite",
+    "test": "npm run build && npm run emulators -- \"npm run test:backend && playwright test --trace off\"",
+    "test:backend": "node rules.mjs && node --no-experimental-require-module push-function.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@playwright/test": "1.63.0",
+    "firebase": "^12.0.0",
+    "firebase-tools": "^13.35.1"
+  }
+}
