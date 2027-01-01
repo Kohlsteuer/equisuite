@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { PushPrompt } from '../notifications/PushPrompt';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useUserRole } from '../../hooks/useUserRole';
 import { AlertTriangle } from 'lucide-react';
@@ -49,6 +50,8 @@ export const DashboardLayout = () => {
             <Outlet />
           </div>
         </main>
+
+        <PushPrompt />
 
         {/* Maintenance Mode Indicator */}
         {isManager && features.maintenanceMode && (
