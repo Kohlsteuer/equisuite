@@ -26,7 +26,7 @@ test('Nachfrage beim Start, Systemabfrage erst nach Tipp, "Später" gilt nach Ne
   expect(await asked(page)).toBe(1);
   await page.getByRole('button', { name: 'Später' }).click();
   await page.goto('/dashboard/settings?section=notifications');
-  await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('switch', { name: 'Push auf diesem Gerät' })).toHaveAttribute('aria-checked', 'false');
   await page.waitForTimeout(1500);
   await expect(prompt(page)).toHaveCount(0);
 });
@@ -35,7 +35,7 @@ for (const permission of ['granted', 'default']) {
   test(`Push bleibt nach Neustart an (Erlaubnis: ${permission})`, async ({ loginAs }) => {
     const page = await loginAs('anna', { ...phone, ...device(permission, true) });
     await page.goto('/dashboard/settings?section=notifications');
-    await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('switch', { name: 'Push auf diesem Gerät' })).toHaveAttribute('aria-checked', 'true');
     await expect(prompt(page)).toHaveCount(0);
     expect(await asked(page)).toBe(0);
   });

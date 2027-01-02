@@ -4,7 +4,7 @@ import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { PageLoader } from '../common/PageLoader';
 import { preloadPages } from '../../lib/lazyPage';
-import { PushPrompt } from '../notifications/PushPrompt';
+import { StartCards } from '../notifications/StartCards';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useUserRole } from '../../hooks/useUserRole';
 import { AlertTriangle } from 'lucide-react';
@@ -57,7 +57,7 @@ export const DashboardLayout = () => {
           </div>
         </main>
 
-        <PushPrompt />
+        <StartCards />
 
         {/* Maintenance Mode Indicator */}
         {isManager && features.maintenanceMode && (

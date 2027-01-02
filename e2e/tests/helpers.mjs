@@ -59,7 +59,8 @@ const seed = async (env) => {
   await env.clearFirestore();
   await post(`/emulator/v1/projects/${PROJECT}/accounts`, undefined, 'DELETE');
   const ids = { vera: await createUser('vera@test.de'), anna: await createUser('anna@test.de'), ben: await createUser('ben@test.de') };
-  const user = (name, email, role) => ({ approved: true, termsAccepted: true, emailVerified: true, name, email, role });
+  // bookingReminders gesetzt: Die Einführung wurde schon gesehen und verdeckt in den Tests nichts
+  const user = (name, email, role) => ({ bookingReminders: true, approved: true, termsAccepted: true, emailVerified: true, name, email, role });
   const booking = (userId, horseId, days, hour) => ({ facilityId: 'f1', userId, horseId, status: 'confirmed', ...slot(days, hour) });
 
   await env.withSecurityRulesDisabled(async (ctx) => {
