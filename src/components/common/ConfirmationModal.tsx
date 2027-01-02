@@ -49,7 +49,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     : 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 focus:ring-indigo-500';
 
   return (
-    <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-50 overflow-y-auto">
+    <div className="fixed inset-0 !mt-0 bg-gray-950/60 z-50 overflow-y-auto">
       <div className={`
         min-h-full
         ${isMobile ? '' : 'py-6'}

@@ -1,3 +1,4 @@
+import colors from 'tailwindcss/colors';
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
@@ -15,6 +16,9 @@ export default {
           50: '#FDF2F5', 100: '#F9DEE7', 200: '#F2BFCE', 300: '#E796AF', 400: '#E07F9D', 500: '#C4456F',
           600: '#A62E58', 700: '#8A2448', 800: '#6E1C3A', 900: '#52152B', 950: '#330C1A'
         },
+        // Warten und Warnen überall im selben Bernstein, Hinweise im Lila der App
+        yellow: colors.amber,
+        orange: colors.amber,
         // Neutrale Töne mit einem Hauch Lila, passend zur Markenfarbe
         gray: {
           50: '#F9F9FC', 100: '#F4F4F8', 200: '#DFDEEA', 300: '#C9C8D8', 400: '#A3A2B8', 500: '#69687F',

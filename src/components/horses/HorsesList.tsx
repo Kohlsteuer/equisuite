@@ -15,13 +15,16 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import {
-  PlusCircle,
+  Plus,
+  Search,
   Edit2,
   Trash2,
   CheckCircle,
   XCircle,
   UserMinus,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { HorseAvatar } from './HorseAvatar';
 import { HorseModal } from './HorseModal';
 import { useUserRole } from '../../hooks/useUserRole';
 import { ConfirmationModal } from '../common/ConfirmationModal';
@@ -35,6 +38,7 @@ interface Horse {
   id: string;
   name: string;
   breed: string;
+  color?: string;
   gender: 'mare' | 'stallion' | 'gelding';
   owner: {
     id: string;
@@ -380,6 +384,18 @@ export const HorsesList = () => {
     return horseName.includes(query) || ownerName.includes(query);
   });
 
+  // Eigene Pferde und Reitbeteiligungen zuerst
+  const isMine = (horse: Horse) => isOwner(horse) || (!!user && horse.coRiders?.[user.uid]?.status === 'approved');
+  const mine = filteredHorses.filter(isMine);
+  const groups = [
+    { title: mine.length === 1 ? 'Dein Pferd' : 'Deine Pferde', horses: mine },
+    { title: 'Im Stall', horses: filteredHorses.filter((horse) => !isMine(horse)) }
+  ].filter((group) => group.horses.length > 0);
+
+  const action = 'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md px-4 text-sm font-semibold transition active:scale-95';
+  const primaryAction = `${action} bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800 dark:bg-indigo-500 dark:hover:bg-indigo-600`;
+  const softAction = `${action} bg-indigo-100 text-indigo-700 hover:bg-indigo-200 dark:bg-indigo-900 dark:text-indigo-100 dark:hover:bg-indigo-800`;
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -390,31 +406,29 @@ export const HorsesList = () => {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {/* Suchleiste hinzufügen */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
-          Pferde
-        </h2>
-        {/* Suchinput */}
-        <div className="w-full sm:w-1/3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Pferde</h2>
+        {(isManager || (!isLoading && !isCoRider)) && (
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 sm:order-last"
+          >
+            <Plus className="mr-1.5 h-5 w-5" />
+            Pferd hinzufügen
+          </button>
+        )}
+        <div className="relative w-full sm:ml-auto sm:w-72">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Nach Pferd oder Besitzer suchen..."
-            className="w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+            placeholder="Pferd oder Besitzer"
+            aria-label="Pferd oder Besitzer suchen"
+            className="h-12 w-full rounded-md border border-gray-200 bg-white pl-11 pr-4 text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
           />
         </div>
-        {/* Anzeige der "Pferd hinzufügen"-Schaltfläche für Manager und authentifizierte Benutzer */}
-        {(isManager || (!isLoading && !isCoRider)) && (
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="w-full sm:w-auto flex items-center justify-center px-4 py-2.5 sm:py-2 border border-transparent rounded-md shadow-sm text-base sm:text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
-          >
-            <PlusCircle className="h-5 w-5 mr-2" />
-            Pferd hinzufügen
-          </button>
-        )}
       </div>
 
       {error && (
@@ -423,52 +437,45 @@ export const HorsesList = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filteredHorses.length > 0 ? (
-          filteredHorses.map((horse) => (
+      {groups.map((group) => (
+      <section key={group.title} aria-label={group.title} className="space-y-3">
+        <h3 className="font-sans text-sm font-semibold text-gray-600 dark:text-gray-400">{group.title}</h3>
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {group.horses.map((horse) => (
             <div
               key={horse.id}
               className="bg-white dark:bg-gray-800 rounded-lg shadow-sm hover:shadow-md transition-shadow duration-200"
             >
               <div className="p-4">
                 <div className="flex flex-col space-y-4">
-                  {/* Horse Header */}
-                  <div className="flex items-start justify-between">
-                    <div
-                      className={`flex-1 min-w-0 ${
-                        features.publicProfiles ? 'cursor-pointer' : ''
-                      }`}
-                      onClick={() =>
-                        features.publicProfiles && setSelectedHorse(horse)
-                      }
-                    >
-                      <h3 className="text-lg font-medium text-gray-900 dark:text-white truncate">
-                        {horse.name}
-                      </h3>
-                      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                        {horse.breed}
-                      </p>
-                      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                        Besitzer: {horse.owner.name}
-                      </p>
+                  <div className="flex items-center gap-3.5">
+                    <HorseAvatar color={horse.color} className="h-[72px] w-[72px]" />
+                    <div className="min-w-0 flex-1">
+                      <h4 className="truncate font-heading text-xl font-bold leading-tight tracking-tight text-gray-900 dark:text-white">{horse.name}</h4>
+                      {(horse.color || horse.breed) && (
+                        <p className="mt-0.5 truncate text-sm text-gray-600 dark:text-gray-400">{[horse.color, horse.breed].filter(Boolean).join(', ')}</p>
+                      )}
+                      {!isOwner(horse) && (
+                        <p className="truncate text-sm text-gray-600 dark:text-gray-400">gehört {horse.owner.name}</p>
+                      )}
                     </div>
 
                     {/* Anzeige der Bearbeiten- und Löschen-Schaltflächen für Manager und Eigentümer */}
                     {(isManager || isOwner(horse)) && (
-                      <div className="flex space-x-2 ml-4">
+                      <div className="-mr-2 flex shrink-0 self-start">
                         <button
                           onClick={() => {
                             setEditingHorse(horse);
                             setIsModalOpen(true);
                           }}
-                          className="p-2 rounded-lg text-indigo-600 hover:text-indigo-900 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-300 dark:hover:bg-indigo-900/50"
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-md transition text-indigo-600 hover:text-indigo-900 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-300 dark:hover:bg-indigo-900/50"
                           title="Pferd bearbeiten"
                         >
                           <Edit2 className="h-5 w-5" />
                         </button>
                         <button
                           onClick={() => setHorseToDelete(horse)}
-                          className="p-2 rounded-lg text-red-600 hover:text-red-900 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/50"
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-md transition text-red-600 hover:text-red-900 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/50"
                           title="Pferd löschen"
                         >
                           <Trash2 className="h-5 w-5" />
@@ -479,9 +486,7 @@ export const HorsesList = () => {
 
 {/* Co-Riders Section */}
 {features.coRiderSystem &&
-  (Object.keys(horse.coRiders || {}).length > 0 ||
-    horse.owner.id === user?.uid ||
-    isManager) && (
+  Object.values(horse.coRiders || {}).some((coRider) => coRider.status !== 'denied') && (
     <div className="space-y-2">
       <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
         Reitbeteiligungen
@@ -527,7 +532,7 @@ export const HorsesList = () => {
                             'approved'
                           )
                         }
-                        className="inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-green-700 bg-green-100 hover:bg-green-200 dark:text-green-200 dark:bg-green-900 dark:hover:bg-green-800"
+                        className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-md text-sm font-semibold text-green-700 bg-green-100 hover:bg-green-200 dark:text-green-200 dark:bg-green-900 dark:hover:bg-green-800"
                       >
                         <CheckCircle className="h-4 w-4 mr-1" />
                         Annehmen
@@ -540,7 +545,7 @@ export const HorsesList = () => {
                             'denied'
                           )
                         }
-                        className="inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
+                        className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-md text-sm font-semibold text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
                       >
                         <XCircle className="h-4 w-4 mr-1" />
                         Ablehnen
@@ -551,7 +556,7 @@ export const HorsesList = () => {
                       onClick={() =>
                         handleRemoveCoRider(horse, id)
                       }
-                      className="inline-flex items-center justify-center px-3 py-1.5 rounded-md text-sm font-medium text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
+                      className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-md text-sm font-semibold text-red-700 bg-red-100 hover:bg-red-200 dark:text-red-200 dark:bg-red-900 dark:hover:bg-red-800"
                     >
                       <UserMinus className="h-4 w-4 mr-1" />
                       Entfernen
@@ -566,41 +571,32 @@ export const HorsesList = () => {
 )}
 
 
-                  {/* Action Buttons */}
-                  <div className="flex items-center justify-between pt-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {features.bookingSystem && isMine(horse) && (
+                      <Link to="/dashboard/bookings" className={primaryAction}>Buchen</Link>
+                    )}
                     {features.publicProfiles && (
-                      <button
-                        onClick={() => setSelectedHorse(horse)}
-                        className="flex-1 sm:flex-none inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 dark:text-indigo-400 dark:bg-indigo-900/50 dark:hover:bg-indigo-900 rounded-md transition-colors"
-                      >
-                        Details
+                      <button type="button" onClick={() => setSelectedHorse(horse)} className={softAction}>Details</button>
+                    )}
+                    {features.coRiderSystem && user && !isOwner(horse) && !horse.coRiders?.[user.uid] && (
+                      <button type="button" onClick={() => handleCoRiderRequest(horse.id)} className={softAction}>
+                        Reitbeteiligung anfragen
                       </button>
                     )}
-
-                    {features.coRiderSystem &&
-                      user &&
-                      user.uid !== horse.owner.id &&
-                      !horse.coRiders?.[user.uid] && (
-                        <button
-                          onClick={() => handleCoRiderRequest(horse.id)}
-                          className="flex-1 sm:flex-none ml-2 inline-flex items-center justify-center px-4 py-2 text-sm text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 border border-indigo-600 dark:border-indigo-400 rounded-md"
-                        >
-                          Reitbeteiligung anfragen
-                        </button>
-                      )}
                   </div>
                 </div>
               </div>
             </div>
-          ))
-        ) : (
-          <div className="text-center col-span-full">
-            <p className="text-gray-500 dark:text-gray-400">
-              Keine Pferde gefunden, die den Suchkriterien entsprechen.
-            </p>
-          </div>
-        )}
-      </div>
+          ))}
+        </div>
+      </section>
+      ))}
+
+      {filteredHorses.length === 0 && (
+        <p className="rounded-lg bg-white p-6 text-center text-gray-600 dark:bg-gray-800 dark:text-gray-400">
+          {searchQuery ? 'Kein Pferd passt zu deiner Suche.' : 'Noch keine Pferde angelegt.'}
+        </p>
+      )}
 
       {/* Modal zum Hinzufügen/Bearbeiten von Pferden */}
       <HorseModal

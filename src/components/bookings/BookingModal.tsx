@@ -7,6 +7,7 @@ import {
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
+import { HorseAvatar } from '../horses/HorseAvatar';
 import { useRecentBookings } from '../../lib/recentBookings';
 import { groupHorses, type HorseGroup } from '../../utils/horseGroups';
 import { useHorsesStore } from '../../lib/dataCache';
@@ -41,6 +42,7 @@ interface Horse {
   id: string;
   name: string;
   breed?: string;
+  color?: string;
   owner: {
     id: string;
     email: string;
@@ -514,8 +516,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                               : 'ring-1 ring-inset ring-gray-200 dark:ring-gray-600'
                           } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
                         >
-                          <div className="flex justify-between items-center">
-                            <div className="flex-1">
+                          <div className="flex justify-between items-center gap-3">
+                            <HorseAvatar color={horse.color} className="h-11 w-11" />
+                            <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between">
                                 <span className="font-medium text-gray-900 dark:text-white">
                                   {horse.name}
@@ -526,11 +529,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <span className="text-sm text-gray-500 dark:text-gray-400">
+                              <span className="block truncate text-sm text-gray-600 dark:text-gray-400">
                                 {horse.owner.email}
                               </span>
                             </div>
-                            <div className="ml-4 flex items-center space-x-2">
+                            <div className="flex shrink-0 items-center space-x-2">
                               {!horse.booking && (
                                 <button
                                   onClick={() => setSelectedHorse(horse)}

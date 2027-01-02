@@ -178,7 +178,7 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-50 overflow-y-auto">
+    <div className="fixed inset-0 !mt-0 bg-gray-950/60 z-50 overflow-y-auto">
       <div className={`
         min-h-full
         ${isMobile ? '' : 'py-6'}

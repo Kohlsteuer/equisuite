@@ -52,7 +52,7 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-50">
+    <div className="fixed inset-0 !mt-0 bg-gray-950/60 z-50">
       <div className="h-full sm:h-auto sm:min-h-full sm:p-6 flex items-stretch sm:items-center justify-center">
         <div className={`
           w-full h-full sm:h-auto
@@ -65,13 +65,14 @@ export const Modal: React.FC<ModalProps> = ({
         `}>
           {/* Header - Fixed at top */}
           <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 sticky top-0 z-10">
-            <h3 className="text-lg font-medium text-gray-900 dark:text-white truncate pr-8">
+            <h3 className="text-lg font-bold text-gray-900 dark:text-white truncate pr-8">
               {title}
             </h3>
             {showClose && (
               <button 
                 onClick={onClose}
-                className="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300 transition-colors absolute right-4"
+                aria-label="Fenster schließen"
+                className="absolute right-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-gray-500 transition active:bg-gray-100 dark:text-gray-400 dark:active:bg-gray-700"
               >
                 <X className="h-6 w-6" />
               </button>

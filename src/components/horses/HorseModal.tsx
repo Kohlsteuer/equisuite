@@ -3,6 +3,7 @@ import SelectModule from 'react-select';
 import { unwrapDefault } from '../../lib/interop';
 const Select: typeof import('react-select').default = unwrapDefault(SelectModule);
 import { Modal } from '../common/Modal';
+import { CoatPicker } from './CoatPicker';
 import { useAuth } from '../../contexts/AuthContext';
 import { CheckCircle, XCircle, UserMinus } from 'lucide-react';
 
@@ -10,6 +11,7 @@ interface Horse {
   id: string;
   name: string;
   breed: string;
+  color?: string;
   gender: 'mare' | 'stallion' | 'gelding';
   owner: {
     id: string;
@@ -37,6 +39,7 @@ interface HorseModalProps {
 interface FormData {
   name: string;
   breed: string;
+  color: string;
   gender: 'mare' | 'stallion' | 'gelding';
   dateOfBirth: string;
   notes: string;
@@ -80,6 +83,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
   const [formData, setFormData] = useState<FormData>({
     name: '',
     breed: '',
+    color: '',
     gender: 'gelding',
     dateOfBirth: '',
     notes: '',
@@ -94,6 +98,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       setFormData({
         name: horse.name || '',
         breed: horse.breed || '',
+        color: horse.color || '',
         gender: horse.gender || 'gelding',
         dateOfBirth: horse.dateOfBirth || '',
         notes: horse.notes || '',
@@ -105,6 +110,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       setFormData({
         name: '',
         breed: '',
+        color: '',
         gender: 'gelding',
         dateOfBirth: '',
         notes: '',
@@ -114,7 +120,7 @@ export const HorseModal: React.FC<HorseModalProps> = ({
       setIsCustomBreed(false);
     }
     setError(null); // Fehler zurücksetzen beim Laden eines neuen Pferdes
-  }, [horse]);
+  }, [horse, isOpen]);
 
   const handleCoRiderAction = async (
     coRiderId: string,
@@ -150,7 +156,9 @@ export const HorseModal: React.FC<HorseModalProps> = ({
     e.preventDefault();
     try {
       // Hier kannst du zusätzliche Validierungen hinzufügen
-      onSave(formData);
+      // Ohne Auswahl bleibt das Pferd unverändert, es entsteht kein leeres Feld
+      const { color, ...rest } = formData;
+      onSave(color || horse?.color ? formData : rest);
       onClose();
     } catch (err) {
       console.error('Error saving horse:', err);
@@ -220,6 +228,16 @@ export const HorseModal: React.FC<HorseModalProps> = ({
                 }}
                 placeholder="Wählen Sie eine Rasse..."
                 isSearchable
+                unstyled
+                className="mt-1"
+                classNames={{
+                  control: ({ isFocused }) => `rounded-md border bg-white px-3 shadow-sm dark:bg-gray-700 dark:text-white ${isFocused ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-gray-300 dark:border-gray-600'}`,
+                  placeholder: () => 'text-gray-500 dark:text-gray-400',
+                  dropdownIndicator: () => 'text-gray-500 dark:text-gray-400',
+                  menu: () => 'mt-1 rounded-md border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-600 dark:bg-gray-700',
+                  option: ({ isFocused, isSelected }) => `rounded-lg px-3 py-2.5 ${isSelected ? 'bg-indigo-600 text-white' : isFocused ? 'bg-gray-100 dark:bg-gray-600' : ''}`,
+                  noOptionsMessage: () => 'p-3 text-gray-500 dark:text-gray-400'
+                }}
               />
             ) : (
               <div>
@@ -240,6 +258,11 @@ export const HorseModal: React.FC<HorseModalProps> = ({
                 </button>
               </div>
             )}
+          </div>
+
+          <div>
+            <span className="block text-sm font-medium text-gray-700 dark:text-gray-300">Fellfarbe (freiwillig)</span>
+            <CoatPicker value={formData.color} onChange={(color) => setFormData((prev) => ({ ...prev, color }))} />
           </div>
 
           <div>

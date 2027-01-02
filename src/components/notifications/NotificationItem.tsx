@@ -1,9 +1,10 @@
 // src/components/NotificationItem.tsx
 
 import React from 'react';
+import { Logo } from '../common/Logo';
 import { format } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { Bell, Calendar, Carrot, Building2, Info, AlertTriangle } from 'lucide-react';
+import { Bell, Calendar, Building2, Info, AlertTriangle } from 'lucide-react';
 import type { NotificationType } from '../../types/notifications';
 
 const formatDateTime = (date: string | Date | { seconds: number; nanoseconds: number }) => {
@@ -56,13 +57,13 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
       // Horse notifications
       case 'HORSE_CREATED':
         return {
-          icon: Carrot,
+          icon: Logo,
           title: 'Neues Pferd registriert',
           message: `Ein neues Pferd "${metadata.horseName}" wurde in Ihrem Stall registriert.`
         };
       case 'HORSE_UPDATE':
         return {
-          icon: Carrot,
+          icon: Logo,
           title: 'Pferdedaten aktualisiert',
           message: `Die Daten von "${metadata.horseName}" wurden aktualisiert.`
         };
@@ -74,13 +75,13 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
         };
       case 'HORSE_CORIDER_REQUEST':
         return {
-          icon: Carrot,
+          icon: Logo,
           title: 'Neue Reitbeteiligungsanfrage',
           message: `${metadata.details?.requesterName} möchte Reitbeteiligung für "${metadata.horseName}" werden.`
         };
       case 'HORSE_CORIDER_UPDATE':
         return {
-          icon: Carrot,
+          icon: Logo,
           title: 'Status der Reitbeteiligung aktualisiert',
           message: metadata.details?.status === 'approved'
             ? `Ihre Anfrage für eine Reitbeteiligung bei "${metadata.horseName}" wurde angenommen.`
@@ -88,13 +89,13 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
         };
       case 'HORSE_VET_REMINDER':
         return {
-          icon: Carrot,
+          icon: Logo,
           title: 'Erinnerung: Tierarzttermin',
           message: `Für "${metadata.horseName}" steht ein Tierarzttermin am ${metadata.details?.appointmentDate?.toLocaleDateString('de-DE')} an.`
         };
       case 'HORSE_FARRIER_REMINDER':
         return {
-          icon: Carrot,
+          icon: Logo,
           title: 'Erinnerung: Hufschmiedtermin',
           message: `Für "${metadata.horseName}" steht ein Hufschmiedtermin am ${metadata.details?.appointmentDate?.toLocaleDateString('de-DE')} an.`
         };
@@ -198,59 +199,53 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
   const content = getNotificationContent(metadata);
   const Icon = content.icon;
 
-  const getPriorityStyles = (priority: string) => {
-    switch (priority) {
-      case 'urgent':
-        return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
-      case 'high':
-        return 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200';
-      case 'medium':
-        return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
-      default:
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
-    }
-  };
+  const important = priority === 'urgent' || priority === 'high';
 
   return (
     <div
       className={`
-        bg-white dark:bg-gray-800 rounded-lg shadow-sm p-4
-        ${!readAt ? 'border-l-4 border-indigo-500 dark:border-indigo-400' : ''}
+        bg-white dark:bg-gray-800 rounded-lg p-4
         hover:shadow-md transition-shadow duration-200
       `}
     >
       <div className="flex items-start space-x-4">
         <div className="flex-shrink-0">
-          <Icon className="h-6 w-6 text-gray-400 dark:text-gray-500" />
+          <div className={`flex h-11 w-11 items-center justify-center rounded-md ${readAt
+            ? 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'
+            : 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900 dark:text-indigo-200'}`}>
+            <Icon className="h-6 w-6" />
+          </div>
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-gray-900 dark:text-white">
+            <p className="font-semibold text-gray-900 dark:text-white">
               {content.title}
             </p>
-            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getPriorityStyles(priority)}`}>
-              {priority}
-            </span>
+            {important && !readAt && (
+              <span className="ml-2 shrink-0 rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200">
+                Wichtig
+              </span>
+            )}
           </div>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-300">
             {content.message}
           </p>
-          <div className="mt-2 flex items-center justify-between">
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
             <span className="text-xs text-gray-500 dark:text-gray-400">
               {format(createdAt, 'PPp', { locale: de })}
             </span>
-            <div className="flex items-center space-x-4">
+            <div className="-mr-3 ml-auto flex items-center">
               {!readAt && (
                 <button
                   onClick={() => onMarkAsRead(id)}
-                  className="text-xs text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+                  className="min-h-[44px] rounded-md px-3 text-sm font-semibold transition text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
                 >
                   Als gelesen markieren
                 </button>
               )}
               <button
                 onClick={() => onDelete(id)}
-                className="text-xs text-red-600 hover:text-red-500 dark:text-red-400 dark:hover:text-red-300"
+                className="min-h-[44px] rounded-md px-3 text-sm font-semibold transition text-red-600 hover:text-red-500 dark:text-red-400 dark:hover:text-red-300"
               >
                 Löschen
               </button>

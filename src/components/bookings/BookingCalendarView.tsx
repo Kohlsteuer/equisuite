@@ -32,6 +32,7 @@ import { differenceInMinutes, startOfDay, addDays } from 'date-fns'; // **WICHTI
 
 interface BookingCalendarViewProps {
   facilityId: string;
+  initialDate?: number;
   onBack: () => void;
 }
 
@@ -64,13 +65,14 @@ interface WaitlistEntry {
 
 export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   facilityId,
+  initialDate,
   onBack
 }) => {
   const { user } = useAuth();
   const { isManager, hasUnlimitedAdvanceBooking } = useUserRole();
   const { horsesById } = useHorsesStore();
   const [facility, setFacility] = useState<any>(null);
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(() => (initialDate ? new Date(initialDate) : new Date()));
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<{ start: Date; end: Date } | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
