@@ -16,7 +16,13 @@ export const BottomNav = () => {
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
 
-  useEffect(() => setMoreOpen(false), [pathname]);
+  // Nur beim Zurückgehen. Links im Menü schließen es selbst. An pathname gekoppelt würde ein schon wieder
+  // geöffnetes Menü zuklappen, sobald eine langsam ladende Seite fertig ist.
+  useEffect(() => {
+    const close = () => setMoreOpen(false);
+    window.addEventListener('popstate', close);
+    return () => window.removeEventListener('popstate', close);
+  }, []);
 
   return (
     <>
