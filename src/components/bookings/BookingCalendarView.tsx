@@ -21,6 +21,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
 import { useHorsesStore, prefetchUsers, peekUser, userDisplayName } from '../../lib/dataCache';
 import { createBooking } from '../../lib/booking';
+import { forgetBooking, rememberBooking } from '../../lib/recentBookings';
 import { createNotification } from '../../utils/notifications';
 import { notifyWaitlist } from '../../utils/waitlist';
 import { BookingCalendar } from './BookingCalendar';
@@ -323,6 +324,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         start: selectedTimeSlot.start,
         end: selectedTimeSlot.end
       });
+      rememberBooking(user.uid, bookingId, horseId);
 
       const outsideWindow = differenceInMinutes(selectedTimeSlot.start, new Date()) / (24 * 60) > facility.bookingSettings.maxAdvanceBooking;
 
@@ -446,6 +448,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
       // Lösche die Buchung
       await deleteDoc(doc(db, 'bookings', booking.id));
+      forgetBooking(booking.id);
 
       // Benachrichtigung senden
       await createNotification({
