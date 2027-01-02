@@ -7,6 +7,8 @@ import {
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { X, CheckCircle } from 'lucide-react';
+import { useRecentBookings } from '../../lib/recentBookings';
+import { groupHorses, type HorseGroup } from '../../utils/horseGroups';
 import { useHorsesStore } from '../../lib/dataCache';
 
 interface Booking {
@@ -91,6 +93,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [hasWaitlistEntry, setHasWaitlistEntry] = useState<boolean>(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [isBooking, setIsBooking] = useState(false);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  const { justBookedHorseId, recentHorseIds } = useRecentBookings(user?.uid, isOpen && isManager);
+
+  // Nur Verwalter sehen Gruppen, für Reiter bleibt die Liste unverändert
+  const horseGroups: HorseGroup<Horse>[] = isManager
+    ? groupHorses(filteredHorses, user?.uid, justBookedHorseId, recentHorseIds)
+    : [{ title: null, horses: filteredHorses }];
+
+  // Das gerade gebuchte Pferd steht ganz oben: dorthin zurückscrollen
+  useEffect(() => {
+    if (justBookedHorseId) contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [justBookedHorseId]);
 
   // Hilfsfunktion zum Vergleichen von Slots bis zur Minute
   const isSameSlot = (date1: Date, date2: Date) => {
@@ -372,7 +386,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           </div>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div ref={contentRef} className="flex-1 overflow-y-auto p-4 space-y-4">
             {/* Slot-Informationen */}
             <div className="bg-blue-50 dark:bg-blue-900/50 rounded-md p-4">
               <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
@@ -417,113 +431,122 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     Keine Pferde verfügbar
                   </p>
                 ) : (
-                  filteredHorses.map(horse => {
-                    const booking = horse.booking;
-                    let statusText = '';
-                    let actionButton = null;
-                    let cancelButton = null;
+                  horseGroups.map(group => (
+                    <React.Fragment key={group.title ?? 'alle'}>
+                    {group.title && (
+                      <h4 className="pt-4 first:pt-0 pb-1 border-b border-gray-200 dark:border-gray-600 text-sm font-semibold text-gray-600 dark:text-gray-300">
+                        {group.title}
+                      </h4>
+                    )}
+                    {group.horses.map(horse => {
+                      const booking = horse.booking;
+                      let statusText = '';
+                      let actionButton = null;
+                      let cancelButton = null;
 
-                    if (booking) {
-                      // Logik für nachgerückte Wartelistenplätze
-                      if (booking.status === 'pending-confirmation') {
-                        if (booking.confirmationDeadline && new Date() <= booking.confirmationDeadline) {
-                          const deadlineFormatted = booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+                      if (booking) {
+                        // Logik für nachgerückte Wartelistenplätze
+                        if (booking.status === 'pending-confirmation') {
+                          if (booking.confirmationDeadline && new Date() <= booking.confirmationDeadline) {
+                            const deadlineFormatted = booking.confirmationDeadline.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
                           
-                          // Prüfen ob es eine andere aktive Buchung für dieses Pferd im gleichen Slot gibt
-                          const hasOtherBooking = existingBookings.some(otherBooking => 
-                            otherBooking.horseId === horse.id && 
-                            otherBooking.id !== booking.id && 
-                            isSameSlot(otherBooking.startTime, selectedSlot.start) &&
-                            ['confirmed', 'pending'].includes(otherBooking.status)
-                          );
-
-                          if (!hasOtherBooking && user?.uid === booking.userId) {
-                            statusText = `(Nachrückend, bitte bis ${deadlineFormatted} übernehmen)`;
-                            actionButton = (
-                              <button
-                                onClick={() => onConfirmBooking(booking)}
-                                className="px-3 py-1 text-sm font-medium text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900 rounded"
-                              >
-                                Übernehmen
-                              </button>
+                            // Prüfen ob es eine andere aktive Buchung für dieses Pferd im gleichen Slot gibt
+                            const hasOtherBooking = existingBookings.some(otherBooking => 
+                              otherBooking.horseId === horse.id && 
+                              otherBooking.id !== booking.id && 
+                              isSameSlot(otherBooking.startTime, selectedSlot.start) &&
+                              ['confirmed', 'pending'].includes(otherBooking.status)
                             );
-                          } else if (hasOtherBooking) {
-                            statusText = '(Wartelistenplatz noch nicht nachgerückt)';
+
+                            if (!hasOtherBooking && user?.uid === booking.userId) {
+                              statusText = `(Nachrückend, bitte bis ${deadlineFormatted} übernehmen)`;
+                              actionButton = (
+                                <button
+                                  onClick={() => onConfirmBooking(booking)}
+                                  className="px-3 py-1 text-sm font-medium text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900 rounded"
+                                >
+                                  Übernehmen
+                                </button>
+                              );
+                            } else if (hasOtherBooking) {
+                              statusText = '(Wartelistenplatz noch nicht nachgerückt)';
+                            } else {
+                              statusText = '(Wartet auf Bestätigung durch den Wartelistenplatz-Inhaber)';
+                            }
                           } else {
-                            statusText = '(Wartet auf Bestätigung durch den Wartelistenplatz-Inhaber)';
+                            statusText = '(Frist abgelaufen)';
                           }
-                        } else {
-                          statusText = '(Frist abgelaufen)';
+                        } else if (booking.status === 'pending' && isManager) {
+                          actionButton = (
+                            <button
+                              onClick={() => onConfirmBooking(booking)}
+                              className="mr-2 p-1.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
+                              title="Buchung bestätigen"
+                            >
+                              <CheckCircle className="h-4 w-4" />
+                            </button>
+                          );
+                        } else if (booking.status === 'confirmed') {
+                          statusText = `(Gebucht von ${booking.userDisplayName})`;
                         }
-                      } else if (booking.status === 'pending' && isManager) {
-                        actionButton = (
-                          <button
-                            onClick={() => onConfirmBooking(booking)}
-                            className="mr-2 p-1.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
-                            title="Buchung bestätigen"
-                          >
-                            <CheckCircle className="h-4 w-4" />
-                          </button>
-                        );
-                      } else if (booking.status === 'confirmed') {
-                        statusText = `(Gebucht von ${booking.userDisplayName})`;
+
+                        // Stornieren-Button für berechtigte Benutzer
+                        if (canCancelBooking(booking)) {
+                          cancelButton = (
+                            <button
+                              onClick={() => handleCancelBookingInternal(booking)}
+                              className="px-3 py-1 text-sm font-medium text-white bg-red-600 hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-600 rounded-md transition-colors"
+                              title="Buchung stornieren"
+                            >
+                              Stornieren
+                            </button>
+                          );
+                        }
                       }
 
-                      // Stornieren-Button für berechtigte Benutzer
-                      if (canCancelBooking(booking)) {
-                        cancelButton = (
-                          <button
-                            onClick={() => handleCancelBookingInternal(booking)}
-                            className="px-3 py-1 text-sm font-medium text-white bg-red-600 hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-600 rounded-md transition-colors"
-                            title="Buchung stornieren"
-                          >
-                            Stornieren
-                          </button>
-                        );
-                      }
-                    }
-
-                    return (
-                      <div
-                        key={horse.id}
-                        className={`w-full px-4 py-3 rounded-md transition-colors ${
-                          selectedHorse?.id === horse.id
-                            ? 'bg-indigo-50 dark:bg-indigo-900/50 border-2 border-indigo-500 dark:border-indigo-400'
-                            : 'border border-gray-300 dark:border-gray-600'
-                        } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
-                      >
-                        <div className="flex justify-between items-center">
-                          <div className="flex-1">
-                            <div className="flex items-center justify-between">
-                              <span className="font-medium text-gray-900 dark:text-white">
-                                {horse.name}
-                              </span>
-                              {statusText && (
-                                <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
-                                  {statusText}
+                      return (
+                        <div
+                          key={horse.id}
+                          className={`w-full px-4 py-3 rounded-md transition-colors ${
+                            selectedHorse?.id === horse.id
+                              ? 'bg-indigo-50 dark:bg-indigo-900/50 border-2 border-indigo-500 dark:border-indigo-400'
+                              : 'border border-gray-300 dark:border-gray-600'
+                          } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
+                        >
+                          <div className="flex justify-between items-center">
+                            <div className="flex-1">
+                              <div className="flex items-center justify-between">
+                                <span className="font-medium text-gray-900 dark:text-white">
+                                  {horse.name}
                                 </span>
-                              )}
+                                {statusText && (
+                                  <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
+                                    {statusText}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-sm text-gray-500 dark:text-gray-400">
+                                {horse.owner.email}
+                              </span>
                             </div>
-                            <span className="text-sm text-gray-500 dark:text-gray-400">
-                              {horse.owner.email}
-                            </span>
-                          </div>
-                          <div className="ml-4 flex items-center space-x-2">
-                            {!horse.booking && (
-                              <button
-                                onClick={() => setSelectedHorse(horse)}
-                                className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
-                              >
-                                Auswählen
-                              </button>
-                            )}
-                            {actionButton}
-                            {cancelButton}
+                            <div className="ml-4 flex items-center space-x-2">
+                              {!horse.booking && (
+                                <button
+                                  onClick={() => setSelectedHorse(horse)}
+                                  className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
+                                >
+                                  Auswählen
+                                </button>
+                              )}
+                              {actionButton}
+                              {cancelButton}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                    </React.Fragment>
+                  ))
                 )}
               </div>
 
