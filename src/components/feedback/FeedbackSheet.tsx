@@ -84,7 +84,7 @@ export const FeedbackSheet = () => {
           <div role="status" className="mt-2">
             <p className="flex items-start gap-3 text-gray-700 dark:text-gray-300">
               <CheckCircle className="h-6 w-6 shrink-0 text-indigo-600 dark:text-indigo-400" />
-              Sobald es erledigt ist, bekommst du eine Nachricht.
+              Du bekommst eine Nachricht, sobald darüber entschieden ist.
             </p>
             <button type="button" autoFocus onClick={close} className="mt-5 min-h-[48px] w-full rounded-md bg-indigo-600 font-semibold text-white transition active:scale-[0.98] active:bg-indigo-800 dark:bg-indigo-500">Fertig</button>
           </div>

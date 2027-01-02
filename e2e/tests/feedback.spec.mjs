@@ -1,4 +1,4 @@
-import { BOOKING_URL, FEEDBACK_URL, expect, feedbackRoute, freeSlot, openTomorrow, test } from './helpers.mjs';
+import { at, BOOKING_URL, FEEDBACK_URL, expect, feedbackRoute, freeSlot, openTomorrow, test } from './helpers.mjs';
 
 const phone = { viewport: { width: 390, height: 844 } };
 const sheet = (page) => page.getByRole('dialog', { name: 'Feedback geben' });
@@ -40,7 +40,7 @@ test('Feedback senden, bearbeiten und Antwort erhalten', async ({ loginAs, db })
   await open.getByRole('button', { name: 'Erledigt' }).click();
   await open.getByLabel(/Antwort an Reiterin Anna/).fill('Kommt im Februar');
   await open.getByRole('button', { name: 'Erledigt und Bescheid geben' }).click();
-  await expect(vera.getByRole('region', { name: 'Erledigt' })).toContainText('Deine Antwort: Kommt im Februar');
+  await expect(vera.getByRole('region', { name: 'Abgeschlossen' })).toContainText('Deine Antwort: Kommt im Februar');
 
   await anna.goto('/dashboard/notifications');
   await expect(anna.getByText('Dein Feedback ist erledigt')).toBeVisible();
@@ -79,4 +79,28 @@ test('Aus einer Fehlermeldung heraus melden', async ({ loginAs, db }) => {
   await sheet(page).getByRole('button', { name: 'Absenden' }).click();
   await expect(sheet(page)).toContainText('Danke, ist angekommen');
   expect((await db.list('feedback'))[0]).toMatchObject({ kind: 'bug', error: 'Testfehler beim Buchen', page: '/dashboard/bookings' });
+});
+
+test('Feedback begründet ablehnen und wieder öffnen', async ({ loginAs, db, ids }) => {
+  await db.set('feedback/wunsch', {
+    userId: ids.anna, userName: 'Reiterin Anna', kind: 'idea', text: 'Bitte alles in Rosa', status: 'new', reply: '',
+    page: '/dashboard', device: 'iPhone', version: 'abc', error: '', createdAt: at(0, 0)
+  });
+  const vera = await loginAs('vera', phone);
+  await vera.goto('/dashboard/settings?section=feedback');
+  const open = vera.getByRole('region', { name: 'Offen' });
+  await open.getByRole('button', { name: 'Ablehnen' }).click();
+  await open.getByLabel(/Begründung für Reiterin Anna/).fill('Passt nicht zum Design');
+  await open.getByRole('button', { name: 'Ablehnen und Bescheid geben' }).click();
+  const closed = vera.getByRole('region', { name: 'Abgeschlossen' });
+  await expect(closed).toContainText('Abgelehnt');
+  await expect(closed).toContainText('Deine Begründung: Passt nicht zum Design');
+
+  const anna = await loginAs('anna', phone);
+  await anna.goto('/dashboard/notifications');
+  await expect(anna.getByText('Dein Feedback wird nicht umgesetzt')).toBeVisible();
+  await expect(anna.getByText(/Begründung: Passt nicht zum Design/)).toBeVisible();
+
+  await closed.getByRole('button', { name: 'Wieder öffnen' }).click();
+  await expect(open).toContainText('Bitte alles in Rosa');
 });
