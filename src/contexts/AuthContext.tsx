@@ -34,8 +34,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      // Hier nicht wieder auf "lädt" stellen: Das baut die ganze App samt Router neu auf, und die
+      // Weiterleitung nach der Anmeldung liefe ins Leere.
       try {
-        setLoading(true);
         if (!currentUser) {
           setUser(null);
           setNeedsTermsAcceptance(false);
