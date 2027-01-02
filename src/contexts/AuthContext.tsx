@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence, sendEmailVerification } from 'firebase/auth';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, initializeCollections } from '../lib/firebase';
+import { PageLoader } from '../components/common/PageLoader';
 import { unregisterPush } from '../lib/push';
 
 interface AuthContextType {
@@ -64,12 +65,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
-        // Update last active timestamp
-        await updateDoc(userRef, {
+        // Update last active timestamp (im Hintergrund, der Start wartet nicht darauf)
+        updateDoc(userRef, {
           lastActiveAt: serverTimestamp(),
           lastLoginAt: userData.lastLoginAt || serverTimestamp(),
           emailVerified: currentUser.emailVerified
-        });
+        }).catch(error => console.warn('Letzte Aktivität nicht gespeichert:', error));
 
         // Special handling for managers
         if (userData.role === 'manager') {
@@ -102,9 +103,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setNeedsTermsAcceptance(true);
         }
 
-        // Initialize features for approved managers
+        // Initialize features for approved managers (im Hintergrund, fängt Fehler selbst ab)
         if (userData.role === 'manager' && userData.approved) {
-          await initializeCollections();
+          initializeCollections();
         }
 
         setUser(currentUser);
@@ -251,7 +252,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       signOut: handleSignOut,
       resendVerificationEmail
     }}>
-      {!loading && children}
+      {loading ? <PageLoader /> : children}
     </AuthContext.Provider>
   );
 };
