@@ -5,6 +5,7 @@ import {
   addDays,
   addWeeks,
   isSameDay,
+  startOfWeek,
   setHours,
   setMinutes,
   isWithinInterval,
@@ -15,14 +16,15 @@ import {
   setMilliseconds
 } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { X, ChevronLeft, ChevronRight, Clock, CheckCircle } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Lock, Plus, Users } from 'lucide-react';
+import { Logo } from '../common/Logo';
 import { BlockedTimeModal } from './BlockedTimeModal';
 import DatePickerModule from 'react-datepicker';
 import { unwrapDefault } from '../../lib/interop';
 const DatePicker: typeof import('react-datepicker').default = unwrapDefault(DatePickerModule);
 import 'react-datepicker/dist/react-datepicker.css';
 import { useSwipeable } from 'react-swipeable';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 
 interface BlockedTime {
   start: Date | { toDate: () => Date };
@@ -77,11 +79,10 @@ interface BookingCalendarProps {
   onTimeSlotSelect: (slot: { start: Date; end: Date } | null) => void;
   selectedTimeSlot: { start: Date; end: Date } | null;
   view: 'day' | 'week';
-  onCancelBooking: (booking: Booking) => void;
-  onConfirmBooking: (booking: Booking) => Promise<void>;
   isManager: boolean;
-  canCancelBooking: (booking: Booking) => boolean;
   unlimitedAdvance?: boolean;
+  userId?: string;
+  loading?: boolean;
 }
 
 export const BookingCalendar: React.FC<BookingCalendarProps> = ({
@@ -93,11 +94,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   onTimeSlotSelect,
   selectedTimeSlot,
   view,
-  onCancelBooking,
-  onConfirmBooking,
   isManager,
-  canCancelBooking,
   unlimitedAdvance = false,
+  userId,
+  loading = false,
 }) => {
   const [blockedTimeModalOpen, setBlockedTimeModalOpen] = useState(false);
   const [selectedBlockedTime, setSelectedBlockedTime] = useState<BlockedTime | null>(null);
@@ -245,6 +245,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     const advanceMinutes = differenceInMinutes(slotStart, now);
     const advanceDays = advanceMinutes / (24 * 60);
 
+    if (slotStart < now) return 'Vorbei';
+
     if (noticeMinutes < facility.bookingSettings.minBookingNotice) {
       return `Mindestens ${facility.bookingSettings.minBookingNotice} Min. Vorlauf`;
     }
@@ -270,296 +272,173 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     });
   };
 
-  const hasWaitlist = (date: Date, hour: number, minute: number = 0) => {
-    const entries = getWaitlistEntriesForSlot(date, hour, minute);
-    return entries.length > 0;
-  };
-
-  const getSlotBackgroundColor = (date: Date, hour: number, minute: number = 0) => {
-    const isWithinHours = isSlotWithinOpeningHours(date, hour, minute);
-    const isBlocked = getBlockedTime(date, hour, minute);
-    const canBook = isSlotBookable(setMinutes(setHours(date, hour), minute));
+  /** Alles, was ein Platz im Kalender zeigt, für Tages- und Wochenansicht gleich */
+  const getSlot = (date: Date, hour: number, minute: number) => {
+    const start = setMinutes(setHours(date, hour), minute);
+    const open = isSlotWithinOpeningHours(date, hour, minute);
+    const blocked = open ? getBlockedTime(date, hour, minute) : undefined;
+    const bookable = open && !blocked && isSlotBookable(start);
     const bookings = getBookingsForSlot(date, hour, minute);
-    const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
+    const waiting = getWaitlistEntriesForSlot(date, hour, minute);
+    const free = Math.max(0, facility.capacity - bookings.length);
 
-    if (!isWithinHours) {
-      return 'bg-gray-100 dark:bg-gray-700';
-    }
+    let note = '';
+    if (!open) note = 'Geschlossen';
+    else if (blocked) note = 'Gesperrt';
+    else if (!bookable) note = getBookingRestrictionMessage(start);
 
-    if (isBlocked) {
-      return 'bg-pink-100 hover:bg-pink-200 dark:bg-pink-900 dark:hover:bg-pink-800 cursor-pointer';
-    }
-
-    if (!canBook) {
-      return 'bg-gray-100 dark:bg-gray-700';
-    }
-
-    if (bookings.length >= facility.capacity) {
-      return 'bg-red-100 hover:bg-red-200 dark:bg-red-900 dark:hover:bg-red-800';
-    }
-
-    if (waitlists.length > 0) {
-      return 'bg-yellow-200 hover:bg-yellow-300 dark:bg-yellow-800 dark:hover:bg-yellow-700';
-    }
-
-    if (bookings.length === 0) {
-      return 'bg-green-100 hover:bg-green-200 dark:bg-green-900 dark:hover:bg-green-800';
-    }
-
-    return 'bg-yellow-100 hover:bg-yellow-200 dark:bg-yellow-900 dark:hover:bg-yellow-800';
+    return { start, open, blocked, bookable, bookings, waiting, free, note };
   };
+  type Slot = ReturnType<typeof getSlot>;
 
-  const getSlotStatus = (date: Date, hour: number, minute: number = 0) => {
-    if (!isSlotWithinOpeningHours(date, hour, minute)) return 'Geschlossen';
-
-    const blockedTime = getBlockedTime(date, hour, minute);
-    if (blockedTime) return `Gesperrt (${blockedTime.reason})`;
-
-    const canBook = isSlotBookable(setMinutes(setHours(date, hour), minute));
-    if (!canBook) return getBookingRestrictionMessage(setMinutes(setHours(date, hour), minute));
-
-    const bookings = getBookingsForSlot(date, hour, minute);
-    const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
-
-    if (bookings.length >= facility.capacity) {
-      return `${bookings.length}/${facility.capacity} belegt`;
-    }
-
-    if (waitlists.length > 0) {
-      return `${waitlists.length} Wartelisten-Eintrag(e)`;
-    }
-
-    return 'Verfügbar';
-  };
-
-  const renderWaitlistIndicator = (date: Date, hour: number, minute: number = 0) => {
-    const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
-    if (waitlists.length > 0) {
-      return (
-        <span className="absolute top-1 right-1 text-yellow-600 dark:text-yellow-400">
-          <Clock className="h-4 w-4" />
-        </span>
-      );
-    }
-    return null;
-  };
-
-  const renderBookingStatus = (booking: Booking) => {
-    if (booking.status === 'pending') {
-      return (
-        <div className="flex items-center">
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
-            <Clock className="h-3 w-3 mr-1" />
-            Ausstehend
-          </span>
-          {isManager && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onConfirmBooking(booking);
-              }}
-              className="ml-1 p-0.5 rounded-full text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50"
-              title="Buchung bestätigen"
-            >
-              <CheckCircle className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      );
-    }
-    if (booking.status === 'pending-confirmation') {
-      return (
-        <div className="flex items-center">
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
-            <Clock className="h-3 w-3 mr-1" />
-            Bestätigung ausstehend
-          </span>
-        </div>
-      );
-    }
-    if (booking.status === 'confirmed') {
-      return (
-        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
-          Bestätigt
-        </span>
-      );
-    }
-    if (booking.status === 'waitlist') {
-      return (
-        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
-          Warteliste
-        </span>
-      );
-    }
-    return null;
-  };
-
-const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
-  const slotStart = setMinutes(setHours(date, hour), minute);
-  const slotEnd = addMinutes(slotStart, facility.bookingSettings.defaultDuration);
-  const bookings = getBookingsForSlot(date, hour, minute);
-  const waitlists = getWaitlistEntriesForSlot(date, hour, minute);
-  const blockedTime = getBlockedTime(date, hour, minute);
-  const isSelected = selectedTimeSlot && isSameSlot(selectedTimeSlot.start, slotStart);
-
-  const slotClasses = `
-    relative border-b border-gray-200 dark:border-gray-700 
-    ${view === 'week' ? 'h-16' : 'min-h-[5rem]'}
-    ${getSlotBackgroundColor(date, hour, minute)}
-    ${isSelected ? 'ring-2 ring-indigo-500 dark:ring-indigo-400' : ''}
-    cursor-pointer
-    transition-colors duration-200
-  `;
-
-  const handleSlotClick = () => {
-    if (blockedTime) {
-      setSelectedBlockedTime(blockedTime);
+  const selectSlot = ({ start, blocked }: Slot) => {
+    if (blocked) {
+      setSelectedBlockedTime(blocked);
       setBlockedTimeModalOpen(true);
       return;
     }
-    const adjustedStart = setSeconds(setMilliseconds(slotStart, 0), 0);
-    const adjustedEnd = setSeconds(setMilliseconds(slotEnd, 0), 0);
-    onTimeSlotSelect({ start: adjustedStart, end: adjustedEnd });
+    const cleanStart = setSeconds(setMilliseconds(start, 0), 0);
+    onTimeSlotSelect({ start: cleanStart, end: addMinutes(cleanStart, facility.bookingSettings.defaultDuration) });
   };
 
-  // Hilfsvariable, um "Verfügbar", "1 Wartelisten-Eintrag" etc. zu bekommen
-  const slotStatus = getSlotStatus(date, hour, minute);
+  // Reiter können hier nichts tun, Verwalter dürfen die Buchungsregeln übergehen
+  const isIdle = (slot: Slot) => !slot.blocked && !slot.bookable && !isManager && slot.bookings.length === 0 && slot.waiting.length === 0;
+  const isOwn = (booking: Booking) => !!userId && booking.userId === userId;
 
-  return (
-    <div
-      key={`${date.toISOString()}-${hour}-${minute}`}
-      className={slotClasses}
-      onClick={handleSlotClick}
-    >
-      {view === 'week' ? (
-        // Wochen-Ansicht
-        <div className="absolute inset-0 flex items-center justify-center p-1">
-          <div className="text-center text-sm">{slotStatus}</div>
-          {renderWaitlistIndicator(date, hour, minute)}
-        </div>
-      ) : (
-        // Tages-Ansicht
-        <div className="h-full flex flex-col p-2">
-          {/* 
-            Bedingte Ausgabe:
-            - Keine Bookings + Keine Warteliste -> zentriert
-            - Sonst Status-Zeile und darunter Buchungen/Warteliste 
-          */}
-          {bookings.length === 0 && waitlists.length === 0 ? (
-            // Keine Buchungen, keine Wartelisten -> Text in der Mitte zentrieren
-            <div className="flex flex-col items-center justify-center h-full">
-              <div className="text-center">{slotStatus}</div>
-              {renderWaitlistIndicator(date, hour, minute)}
-            </div>
-          ) : (
-            <>
-              {/* Oben kurz den Status (z.B. "2 Wartelisten-Einträge") anzeigen */}
-              <div className="text-center mb-2">{slotStatus}</div>
+  const waitingText = ({ waiting }: Slot) => {
+    if (waiting.length > 1) return `${waiting.length} warten`;
+    return waiting[0].userId === userId ? 'Du wartest' : '1 wartet';
+  };
 
-              {/* Bookings und Warteliste */}
-              <div className="space-y-1 flex-1 relative">
-                {/* Buchungen */}
-                {bookings.map((booking) => (
-                  <div
-                    key={booking.id}
-                    className="flex items-center justify-between bg-white/50 dark:bg-gray-800/50 rounded px-2 py-1"
-                  >
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <div className="flex items-center justify-center space-x-1">
-                        <span className="font-medium text-sm truncate dark:text-gray-200">
-                          {booking.horseName}
-                        </span>
-                        {renderBookingStatus(booking)}
-                      </div>
-                      <span className="text-xs text-center text-gray-600 dark:text-gray-400 truncate">
-                        {booking.userDisplayName}
-                      </span>
-                    </div>
-                    {canCancelBooking(booking) && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onCancelBooking(booking);
-                        }}
-                        className="ml-2 p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors hidden"
-                        title="Buchung stornieren"
-                      >
-                        <X className="h-4 w-4 text-red-600 dark:text-red-400" />
-                      </button>
-                    )}
-                  </div>
-                ))}
+  const describe = (slot: Slot) => [
+    `${format(slot.start, 'HH:mm')} Uhr`,
+    ...slot.bookings.map((b) => `${b.horseName}, ${isOwn(b) ? 'deine Buchung' : b.userDisplayName}`),
+    slot.blocked ? `Gesperrt: ${slot.blocked.reason}` : slot.note || (slot.free > 0 ? 'Frei' : 'Belegt'),
+    ...(slot.waiting.length > 0 ? [waitingText(slot)] : [])
+  ].join(', ');
 
-                {/* Warteliste-Einträge (gelb hinterlegt) */}
-                {waitlists.map((waitlistEntry) => (
-                  <div
-                    key={waitlistEntry.id}
-                    className="flex items-center justify-between
-                               bg-yellow-50 dark:bg-yellow-900/50
-                               rounded px-2 py-1"
-                  >
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <div className="flex items-center justify-center space-x-1">
-                        <span className="font-medium text-sm truncate dark:text-gray-200">
-                          {waitlistEntry.horseName}
-                        </span>
-                        <span className="inline-flex items-center px-1.5 py-0.5 
-                                         rounded-full text-xs font-medium
-                                         bg-yellow-100 text-yellow-800 
-                                         dark:bg-yellow-900 dark:text-yellow-200"
-                        >
-                          Warteliste
-                        </span>
-                      </div>
-                      <span className="text-xs text-center text-gray-600 dark:text-gray-400 truncate">
-                        {waitlistEntry.userDisplayName}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-    </div>
+  const slotButton = 'block w-full text-left transition active:scale-[0.98] disabled:active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500';
+  const ownColors = 'bg-indigo-600 text-white dark:bg-indigo-500';
+  const takenColors = 'bg-gray-200/60 text-gray-900 dark:bg-gray-700 dark:text-white';
+  const freeColors = 'border border-gray-200 bg-white text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white';
+  const noteColors = 'bg-gray-200/40 text-gray-600 dark:bg-gray-800/50 dark:text-gray-400';
+  const block = 'flex min-h-[52px] items-center justify-between gap-3 rounded-md px-3.5 py-2';
+
+  const PENDING: Partial<Record<Booking['status'], string>> = {
+    pending: 'Ausstehend',
+    'pending-confirmation': 'Bestätigung ausstehend',
+    waitlist: 'Warteliste'
+  };
+
+  const renderWaiting = (slot: Slot) => slot.waiting.length > 0 && (
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
+      <Users className="h-4 w-4" />
+      {waitingText(slot)}
+    </span>
   );
-};
 
+  /** Ein Platz der Tagesansicht: je Buchung ein Block, darunter die noch freien Plätze */
+  const renderDaySlot = (date: Date, hour: number, minute: number) => {
+    const slot = getSlot(date, hour, minute);
+    const showRest = slot.bookings.length === 0 || (slot.free > 0 && slot.bookable);
+    const isSelected = selectedTimeSlot && isSameSlot(selectedTimeSlot.start, slot.start);
+
+    return (
+      <button
+        type="button"
+        onClick={() => selectSlot(slot)}
+        disabled={isIdle(slot)}
+        aria-label={describe(slot)}
+        className={`${slotButton} space-y-1 rounded-md ${isSelected ? 'ring-2 ring-indigo-500' : ''}`}
+      >
+        {slot.bookings.map((booking, index) => {
+          const own = isOwn(booking);
+          return (
+            <span key={booking.id} className={`${block} ${own ? ownColors : takenColors}`}>
+              <span className="min-w-0">
+                <span className={`block truncate ${own ? 'font-heading text-lg font-bold leading-tight' : 'font-semibold'}`}>{booking.horseName}</span>
+                <span className={`block truncate text-sm ${own ? 'text-indigo-100' : 'text-gray-600 dark:text-gray-300'}`}>
+                  {own ? `Deine Buchung bis ${format(booking.endTime, 'HH:mm')}` : booking.userDisplayName}
+                  {PENDING[booking.status] && ` · ${PENDING[booking.status]}`}
+                </span>
+              </span>
+              {!showRest && index === slot.bookings.length - 1 && renderWaiting(slot)}
+              {own && slot.waiting.length === 0 && <Logo className="h-9 w-9 shrink-0" />}
+            </span>
+          );
+        })}
+        {showRest && (
+          <span className={`${block} ${slot.bookable ? freeColors : noteColors}`}>
+            <span className="min-w-0">
+              <span className={`block ${slot.blocked ? 'font-semibold' : ''}`}>
+                {slot.note || (slot.bookings.length > 0 ? `Noch ${slot.free} frei` : 'Frei')}
+              </span>
+              {slot.blocked?.reason && <span className="block truncate text-sm">{slot.blocked.reason}</span>}
+            </span>
+            <span className="flex shrink-0 items-center gap-3">
+              {renderWaiting(slot)}
+              {slot.bookable && <Plus className="h-5 w-5 text-indigo-600 dark:text-indigo-300" />}
+              {slot.blocked && <Lock className="h-5 w-5" />}
+            </span>
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  /** Ein Platz der Wochenansicht, gleiche Farben auf kleinem Raum */
+  const renderWeekSlot = (date: Date, hour: number, minute: number) => {
+    const slot = getSlot(date, hour, minute);
+    const own = slot.bookings.find(isOwn);
+    const names = (own ? [own, ...slot.bookings.filter((b) => b !== own)] : slot.bookings).map((b) => b.horseName).join(', ');
+    const colors = own ? ownColors : slot.bookings.length > 0 && slot.free === 0 ? takenColors : slot.bookable ? freeColors : noteColors;
+
+    return (
+      <button
+        key={`${date.toISOString()}-${hour}-${minute}`}
+        type="button"
+        onClick={() => selectSlot(slot)}
+        disabled={isIdle(slot)}
+        aria-label={`${format(date, 'EEEE', { locale: de })}, ${describe(slot)}`}
+        title={describe(slot)}
+        className={`${slotButton} relative flex h-14 flex-col items-center justify-center overflow-hidden rounded-md px-1.5 text-center text-xs ${colors}`}
+      >
+        {names && <span className="w-full truncate text-sm font-semibold">{names}</span>}
+        {names && slot.free > 0 && slot.bookable && <span className="w-full truncate">Noch {slot.free} frei</span>}
+        {!names && slot.bookable && <Plus className="h-4 w-4 text-indigo-600 dark:text-indigo-300" />}
+        {!names && slot.blocked && <Lock className="h-4 w-4" />}
+        {slot.waiting.length > 0 && (
+          <span className="mt-0.5 inline-flex max-w-full items-center gap-1 rounded bg-amber-100 px-1.5 font-semibold text-amber-900 dark:bg-amber-900 dark:text-amber-100">
+            <Users className="h-3 w-3 shrink-0" />
+            {slot.waiting.length}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const closedNotice = (
+    <p className={`rounded-md px-4 py-10 text-center ${noteColors}`}>Geschlossen</p>
+  );
+
+  const daySlots = (date: Date) => {
+    const times = getOpeningAndClosingTimes(date);
+    return times ? getTimeSlots(times.openHour, times.openMinute, times.closeHour, times.closeMinute) : [];
+  };
 
   // Tagesansicht
   const renderDayView = () => {
-    const times = getOpeningAndClosingTimes(selectedDate);
-    if (!times) {
-      return (
-        <div className="text-center py-8">
-          <span className="text-lg font-medium">Geschlossen</span>
-        </div>
-      );
-    }
-
-    const timeSlots = getTimeSlots(
-      times.openHour,
-      times.openMinute,
-      times.closeHour,
-      times.closeMinute
-    );
+    const timeSlots = daySlots(selectedDate);
+    if (timeSlots.length === 0) return closedNotice;
 
     return (
-      <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-700">
+      <div className="space-y-2">
         {timeSlots.map(({ hour, minute }) => (
-          <div
-            key={`slot-${hour}-${minute}`}
-            className="flex items-center border-b border-gray-200 dark:border-gray-700 relative"
-          >
-            {/* Zeitlabel */}
-            <div className="w-16 flex-shrink-0 flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs font-medium">
+          <div key={`slot-${hour}-${minute}`} className="flex gap-3">
+            <div className="w-11 shrink-0 pt-4 text-sm font-medium text-gray-600 dark:text-gray-400">
               {format(setMinutes(setHours(selectedDate, hour), minute), 'HH:mm')}
             </div>
-            {/* Slot-Inhalt */}
-            <div className="flex-1">
-              {renderTimeSlot(selectedDate, hour, minute)}
-            </div>
+            <div className="min-w-0 flex-1">{renderDaySlot(selectedDate, hour, minute)}</div>
           </div>
         ))}
       </div>
@@ -569,61 +448,72 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
   // Wochenansicht
   const renderWeekView = () => {
     const days = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i));
-
-    const earliestOpeningTime = getEarliestOpeningTime(days);
-    const latestClosingTime = getLatestClosingTime(days);
-
-    if (!earliestOpeningTime || !latestClosingTime) {
-      return (
-        <div className="text-center py-8">
-          <span className="text-lg font-medium">Geschlossen</span>
-        </div>
-      );
-    }
-
-    const timeSlots = getTimeSlots(
-      earliestOpeningTime.hour,
-      earliestOpeningTime.minute,
-      latestClosingTime.hour,
-      latestClosingTime.minute
-    );
+    const earliest = getEarliestOpeningTime(days);
+    const latest = getLatestClosingTime(days);
+    if (!earliest || !latest) return closedNotice;
+    const timeSlots = getTimeSlots(earliest.hour, earliest.minute, latest.hour, latest.minute);
 
     return (
-      <div className="grid grid-cols-8 divide-x divide-gray-200 dark:divide-gray-700">
-        {/* Zeitspalte */}
-        <div className="flex flex-col">
-          <div className="h-12 flex items-center justify-center font-medium text-gray-500 dark:text-gray-400 text-xs border-b border-gray-200 dark:border-gray-700">
-            Uhr
-          </div>
+      <div className="grid min-w-[640px] grid-cols-[2.75rem_repeat(7,minmax(0,1fr))] gap-1.5">
+        <div className="space-y-1.5">
+          <div className="h-12" />
           {timeSlots.map(({ hour, minute }) => (
-            <div
-              key={`time-${hour}-${minute}`}
-              className="flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs border-b border-gray-200 dark:border-gray-700"
-              style={{ height: '4rem' }}
-            >
+            <div key={`time-${hour}-${minute}`} className="flex h-14 items-center text-sm font-medium text-gray-600 dark:text-gray-400">
               {format(setMinutes(setHours(new Date(), hour), minute), 'HH:mm')}
             </div>
           ))}
         </div>
-        {/* Wochentage */}
         {days.map((day) => (
-          <div key={day.toISOString()} className="flex flex-col">
-            <div className="h-12 flex items-center justify-center border-b border-gray-200 dark:border-gray-700">
-              <div className="text-center">
-                <div className="font-medium text-gray-900 dark:text-white text-sm">
-                  {format(day, 'EEE', { locale: de })}
-                </div>
-                <div className="text-xs text-gray-500 dark:text-gray-400">
-                  {format(day, 'dd.MM.')}
-                </div>
-              </div>
+          <div key={day.toISOString()} className="min-w-0 space-y-1.5">
+            <div className={`flex h-12 flex-col items-center justify-center rounded-md ${isSameDay(day, new Date()) ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900 dark:text-indigo-200' : 'text-gray-900 dark:text-white'}`}>
+              <span className="text-xs">{format(day, 'EEEEEE', { locale: de })}</span>
+              <span className="font-heading font-bold leading-tight">{format(day, 'd.M.')}</span>
             </div>
-            {timeSlots.map(({ hour, minute }) => renderTimeSlot(day, hour, minute))}
+            {timeSlots.map(({ hour, minute }) => renderWeekSlot(day, hour, minute))}
           </div>
         ))}
       </div>
     );
   };
+
+  /** Mo bis So der gewählten Woche zum direkten Antippen */
+  const renderDayStrip = () => {
+    const monday = startOfWeek(selectedDate, { weekStartsOn: 1 });
+    return (
+      <div className="-mx-2 flex gap-0.5 sm:mx-0 sm:gap-2">
+        {Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => {
+          const active = isSameDay(day, selectedDate);
+          const today = isSameDay(day, new Date());
+          return (
+            <button
+              key={day.toDateString()}
+              type="button"
+              onClick={() => onDateChange(day)}
+              aria-label={format(day, 'EEEE, d. MMMM', { locale: de })}
+              aria-pressed={active}
+              aria-current={today ? 'date' : undefined}
+              className={`flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center rounded-md transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${active
+                ? ownColors
+                : `hover:bg-gray-200/60 active:bg-gray-200 dark:hover:bg-gray-800 dark:active:bg-gray-700 ${today ? 'text-indigo-600 dark:text-indigo-300' : 'text-gray-900 dark:text-white'}`}`}
+            >
+              <span className={`text-xs ${active ? 'text-indigo-100' : today ? '' : 'text-gray-600 dark:text-gray-400'}`}>{format(day, 'EEEEEE', { locale: de })}</span>
+              <span className="font-heading text-lg font-bold leading-tight">{format(day, 'd')}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const freeCount = daySlots(selectedDate).filter(({ hour, minute }) => {
+    const slot = getSlot(selectedDate, hour, minute);
+    return slot.bookable && slot.free > 0;
+  }).length;
+
+  const dateLabel = view === 'week'
+    ? `${format(selectedDate, 'd. MMM', { locale: de })} – ${format(addDays(selectedDate, 6), 'd. MMM', { locale: de })}`
+    : format(selectedDate, 'EEEE, d. MMMM', { locale: de });
+  const arrow = 'inline-flex h-11 w-11 items-center justify-center rounded-md text-gray-700 transition hover:bg-gray-200/60 active:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-800 dark:active:bg-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500';
 
   // Swipe-Gesten
   const handlePrevious = () => {
@@ -642,62 +532,55 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
   });
 
   return (
-    <div className="w-full relative" {...handlers}>
-      {/* Kopfbereich mit Buttons */}
-      <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={handlePrevious}
-            className="p-3 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
-            title={view === 'week' ? 'Vorherige Woche' : 'Vorheriger Tag'}
-          >
+    <div className="relative w-full space-y-4" {...handlers}>
+      {view === 'day' && renderDayStrip()}
+
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <DatePicker
+            selected={selectedDate}
+            onChange={(date: Date | null) => date && onDateChange(date)}
+            locale={de}
+            popperClassName="!z-20"
+            title="Datum auswählen"
+            customInput={
+              <button
+                type="button"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-md text-left font-heading text-lg font-bold leading-tight tracking-tight text-gray-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:text-xl"
+              >
+                {dateLabel}
+                <ChevronDown className="h-5 w-5 shrink-0 text-gray-500 dark:text-gray-400" />
+              </button>
+            }
+          />
+        </div>
+        <div className="flex shrink-0 items-center">
+          {view === 'day' && !loading && freeCount > 0 && (
+            <span className="mr-1 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{freeCount} frei</span>
+          )}
+          <button type="button" onClick={handlePrevious} className={arrow} title={view === 'week' ? 'Vorherige Woche' : 'Vorheriger Tag'} aria-label={view === 'week' ? 'Vorherige Woche' : 'Vorheriger Tag'}>
             <ChevronLeft className="h-6 w-6" />
           </button>
-          <button
-            onClick={handleNext}
-            className="p-3 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
-            title={view === 'week' ? 'Nächste Woche' : 'Nächster Tag'}
-          >
+          <button type="button" onClick={handleNext} className={arrow} title={view === 'week' ? 'Nächste Woche' : 'Nächster Tag'} aria-label={view === 'week' ? 'Nächste Woche' : 'Nächster Tag'}>
             <ChevronRight className="h-6 w-6" />
           </button>
         </div>
-        {/* DatePicker */}
-        <div className="flex-1 flex justify-center">
-          <DatePicker
-            selected={selectedDate}
-            onChange={(date: Date) => onDateChange(date)}
-            dateFormat="EEEE, dd.MM.yyyy"
-            locale={de}
-            className="w-full sm:w-auto p-2 border rounded-md dark:bg-gray-700 dark:text-white"
-            placeholderText="Datum auswählen"
-          />
-        </div>
       </div>
 
-      {/* Kalenderansicht mit animierten Übergängen */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`${view}-${selectedDate.toDateString()}`}
-          initial={{ opacity: 0, x: 100 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -100 }}
-          transition={{ duration: 0.3 }}
-          className="w-full overflow-x-auto"
-        >
-          {view === 'week' ? renderWeekView() : renderDayView()}
-        </motion.div>
-      </AnimatePresence>
-
-      {/* Floating Action Button (optional) */}
-      <button
-        className="fixed bottom-24 right-4 z-10 bg-indigo-600 text-white p-4 rounded-full shadow-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 block md:hidden"
-        onClick={() => onDateChange(new Date())}
-        title="Heute"
+      {/* Ohne Ausblenden: Der alte Tag darf nach dem Wechsel nicht mehr antippbar sein */}
+      <motion.div
+        key={`${view}-${selectedDate.toDateString()}`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.12 }}
+        className="-m-1 overflow-x-auto p-1"
       >
-        Heute
-      </button>
+        {/* Bis die Buchungen da sind, zurückhaltend: Ein Platz könnte noch belegt sein */}
+        <div aria-busy={loading} className={`transition-opacity ${loading ? 'opacity-40' : ''}`}>
+          {view === 'week' ? renderWeekView() : renderDayView()}
+        </div>
+      </motion.div>
 
-      {/* Modal für gesperrte Zeiten */}
       <BlockedTimeModal
         isOpen={blockedTimeModalOpen}
         onClose={() => setBlockedTimeModalOpen(false)}

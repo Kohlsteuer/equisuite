@@ -355,7 +355,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   if (!isOpen || !selectedSlot) return null;
 
   return (
-    <div className="fixed inset-0 bg-gray-500 bg-opacity-75 z-[99999] overflow-hidden">
+    <div className="fixed inset-0 !mt-0 bg-gray-950/60 z-[99999] overflow-hidden">
       <div
         className={`
           min-h-full
@@ -376,10 +376,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         >
           {/* Header */}
           <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-gray-200 dark:border-gray-700">
-            <h3 className="text-lg font-medium text-gray-900 dark:text-white">Buchungsübersicht</h3>
+            <h3 className="text-lg font-bold text-gray-900 dark:text-white">Buchungsübersicht</h3>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300 transition-colors"
+              aria-label="Fenster schließen"
+              className="-my-2 -mr-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-gray-500 active:bg-gray-100 dark:text-gray-400 dark:active:bg-gray-700 transition"
             >
               <X className="h-6 w-6" />
             </button>
@@ -388,8 +389,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           {/* Content */}
           <div ref={contentRef} className="flex-1 overflow-y-auto p-4 space-y-4">
             {/* Slot-Informationen */}
-            <div className="bg-blue-50 dark:bg-blue-900/50 rounded-md p-4">
-              <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
+            <div className="bg-indigo-100 dark:bg-indigo-900 rounded-md p-4">
+              <p className="font-heading text-lg font-bold text-indigo-900 dark:text-white">
                 {selectedSlot.start.toLocaleDateString('de-DE', {
                   weekday: 'long',
                   year: 'numeric',
@@ -397,7 +398,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   day: 'numeric'
                 })}
               </p>
-              <p className="mt-1 text-sm text-blue-700 dark:text-blue-200">
+              <p className="mt-0.5 text-sm text-indigo-800 dark:text-indigo-100">
                 {selectedSlot.start.toLocaleTimeString('de-DE', {
                   hour: '2-digit',
                   minute: '2-digit'
@@ -495,7 +496,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           cancelButton = (
                             <button
                               onClick={() => handleCancelBookingInternal(booking)}
-                              className="px-3 py-1 text-sm font-medium text-white bg-red-600 hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-600 rounded-md transition-colors"
+                              className="min-h-[44px] rounded-md bg-red-100 px-4 text-sm font-semibold text-red-700 transition hover:bg-red-200 dark:bg-red-900 dark:text-red-100 dark:hover:bg-red-800"
                               title="Buchung stornieren"
                             >
                               Stornieren
@@ -509,8 +510,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           key={horse.id}
                           className={`w-full px-4 py-3 rounded-md transition-colors ${
                             selectedHorse?.id === horse.id
-                              ? 'bg-indigo-50 dark:bg-indigo-900/50 border-2 border-indigo-500 dark:border-indigo-400'
-                              : 'border border-gray-300 dark:border-gray-600'
+                              ? 'bg-indigo-50 dark:bg-indigo-900/50 ring-2 ring-inset ring-indigo-600 dark:ring-indigo-400'
+                              : 'ring-1 ring-inset ring-gray-200 dark:ring-gray-600'
                           } ${horse.booking ? 'bg-gray-50 dark:bg-gray-700' : ''}`}
                         >
                           <div className="flex justify-between items-center">
@@ -533,9 +534,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                               {!horse.booking && (
                                 <button
                                   onClick={() => setSelectedHorse(horse)}
-                                  className="px-3 py-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900 rounded"
+                                  aria-pressed={selectedHorse?.id === horse.id}
+                                  className={`inline-flex min-h-[44px] items-center rounded-md px-4 text-sm font-semibold transition ${selectedHorse?.id === horse.id
+                                    ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                    : 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200 dark:bg-indigo-900 dark:text-indigo-100 dark:hover:bg-indigo-800'}`}
                                 >
-                                  Auswählen
+                                  {selectedHorse?.id === horse.id ? 'Ausgewählt' : 'Auswählen'}
                                 </button>
                               )}
                               {actionButton}
@@ -553,14 +557,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               {/* Warteliste */}
               {waitlistEntries.length > 0 && (
                 <div className="mt-6">
-                  <h4 className="text-md font-medium text-yellow-700 dark:text-yellow-300">Warteliste</h4>
+                  <h4 className="font-bold text-gray-900 dark:text-white">Warteliste</h4>
                   <ul className="mt-2 space-y-2 max-h-40 overflow-y-auto">
                     {waitlistEntries.map(entry => {
                       const horse = horses.find(h => h.id === entry.horseId);
                       const canCancel = canCancelWaitlistEntry(entry);
 
                       return (
-                        <li key={entry.id} className="flex justify-between items-center p-3 bg-yellow-100 dark:bg-yellow-800 rounded-md">
+                        <li key={entry.id} className="flex justify-between items-center p-3 bg-amber-100 dark:bg-amber-900/60 rounded-md">
                           <div className="flex flex-col">
                             <span className="font-semibold text-gray-900 dark:text-white">
                               {entry.userDisplayName}
@@ -568,14 +572,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             <span className="text-sm text-gray-700 dark:text-gray-300">
                               Pferd: {entry.horseName}
                             </span>
-                            <span className="text-sm text-gray-500 dark:text-gray-400">
+                            <span className="text-sm text-gray-700 dark:text-gray-300">
                               Zeit: {entry.startTime.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr
                             </span>
                           </div>
                           {canCancel && (
                             <button
                               onClick={() => handleCancelWaitlistEntry(entry.id)}
-                              className="text-red-500 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400 text-xs"
+                              className="min-h-[44px] rounded-md px-3 text-sm font-semibold text-red-700 active:bg-amber-200 dark:text-red-200 dark:active:bg-amber-900"
                               title="Wartelistenplatz stornieren"
                             >
                               Stornieren
@@ -610,7 +614,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                className="w-full sm:w-auto min-h-[44px] px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
               >
                 Abbrechen
               </button>
@@ -622,10 +626,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     }
                   }}
                   disabled={!selectedHorse || hasWaitlistEntry || (selectedHorse?.booking?.status === 'pending-confirmation')}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                  className={`w-full sm:w-auto min-h-[44px] px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-semibold text-white 
                     ${selectedHorse && !hasWaitlistEntry && (selectedHorse?.booking?.status !== 'pending-confirmation')
-                      ? 'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-500 dark:hover:bg-yellow-600'
-                      : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
+                      ? 'bg-amber-800 hover:bg-amber-900 dark:bg-amber-700 dark:hover:bg-amber-800'
+                      : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed shadow-none'
                     }`}
                 >
                   Auf Warteliste setzen
@@ -634,10 +638,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <button
                   onClick={handleBookInternal}
                   disabled={!selectedHorse || isBooking}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white transition active:scale-95 disabled:active:scale-100
+                  className={`w-full sm:w-auto min-h-[44px] px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-semibold text-white transition active:scale-95 disabled:active:scale-100
                     ${selectedHorse && !isBooking
                       ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
-                      : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
+                      : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed shadow-none'
                     }`}
                 >
                   {isBooking ? 'Wird gebucht…' : 'Buchung bestätigen'}

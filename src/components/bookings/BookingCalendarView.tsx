@@ -27,8 +27,7 @@ import { notifyWaitlist } from '../../utils/waitlist';
 import { BookingCalendar } from './BookingCalendar';
 import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
-import { BlockedTimeModal } from './BlockedTimeModal';
-import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { differenceInMinutes, startOfDay, addDays } from 'date-fns'; // **WICHTIGER IMPORT**
 
 interface BookingCalendarViewProps {
@@ -567,16 +566,41 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header mit Zurück-Button und Facility-Name */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+      <div className="flex items-center gap-1">
         <button
+          type="button"
           onClick={onBack}
-          className="inline-flex items-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
+          aria-label="Zurück zur Übersicht"
+          className="-ml-3 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-gray-900 transition hover:bg-gray-200/60 active:bg-gray-200 dark:text-white dark:hover:bg-gray-800 dark:active:bg-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
-          <ChevronLeft className="h-5 w-5 mr-1" />
-          Zurück
+          <ChevronLeft className="h-6 w-6" />
         </button>
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{facility.name}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-2xl font-bold text-gray-900 dark:text-white">{facility.name}</h2>
+        {!isMobile && (
+          <div className="mr-2 flex rounded-md bg-gray-200/60 p-1 dark:bg-gray-800">
+            {([['day', 'Tag'], ['week', 'Woche']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setView(value)}
+                aria-pressed={view === value}
+                title={value === 'day' ? 'Tagesansicht' : 'Wochenansicht'}
+                className={`min-h-[36px] rounded-lg px-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${view === value
+                  ? 'bg-white text-indigo-600 shadow-sm dark:bg-gray-700 dark:text-indigo-200'
+                  : 'text-gray-600 dark:text-gray-300'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setSelectedDate(new Date())}
+          className="min-h-[44px] shrink-0 rounded-md border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-900 transition dark:border-gray-700 dark:bg-gray-800 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          Heute
+        </button>
       </div>
 
       {/* Fehler- und Erfolgsmeldungen */}
@@ -592,58 +616,20 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         </div>
       )}
 
-      {/* Buchungskalender */}
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
-        <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setView('day')}
-              className={`inline-flex items-center px-3 py-1.5 rounded-md text-sm ${
-                view === 'day'
-                  ? 'bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-200'
-                  : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-              }`}
-              title="Tagesansicht"
-            >
-              <Calendar className="h-4 w-4 mr-1.5" />
-              <span className="hidden sm:inline">Tag</span>
-            </button>
-
-            {!isMobile && (
-              <button
-                onClick={() => setView('week')}
-                className={`inline-flex items-center px-3 py-1.5 rounded-md text-sm ${
-                  view === 'week'
-                    ? 'bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-200'
-                    : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-                }`}
-                title="Wochenansicht"
-              >
-                <CalendarDays className="h-4 w-4 mr-1.5" />
-                <span className="hidden sm:inline">Woche</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="relative w-full">
-          <BookingCalendar
-            selectedDate={selectedDate}
-            onDateChange={setSelectedDate}
-            facility={facility}
-            existingBookings={bookings}
-            waitlistEntries={waitlistEntries} // Hinzugefügt
-            onTimeSlotSelect={setSelectedTimeSlot}
-            selectedTimeSlot={selectedTimeSlot}
-            view={view}
-            onCancelBooking={handleCancelBooking}
-            onConfirmBooking={handleConfirmBooking}
-            isManager={isManager}
-            canCancelBooking={canCancelBooking}
-            unlimitedAdvance={hasUnlimitedAdvanceBooking}
-          />
-        </div>
-      </div>
+      <BookingCalendar
+        selectedDate={selectedDate}
+        onDateChange={setSelectedDate}
+        facility={facility}
+        existingBookings={bookings}
+        waitlistEntries={waitlistEntries}
+        onTimeSlotSelect={setSelectedTimeSlot}
+        selectedTimeSlot={selectedTimeSlot}
+        view={view}
+        isManager={isManager}
+        unlimitedAdvance={hasUnlimitedAdvanceBooking}
+        userId={user?.uid}
+        loading={loadingBookings || loadingWaitlist}
+      />
 
       {/* Buchungsmodal */}
       <BookingModal

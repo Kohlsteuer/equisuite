@@ -10,6 +10,11 @@ export default {
           50: '#F1F0FC', 100: '#E3E1F9', 200: '#CBC7F3', 300: '#B3ADEC', 400: '#9C94E4', 500: '#5A50D0',
           600: '#3A32A0', 700: '#2F2886', 800: '#251F6B', 900: '#1F1B57', 950: '#141138'
         },
+        // Beerenton für Löschen, Stornieren und Fehler
+        red: {
+          50: '#FDF2F5', 100: '#F9DEE7', 200: '#F2BFCE', 300: '#E796AF', 400: '#E07F9D', 500: '#C4456F',
+          600: '#A62E58', 700: '#8A2448', 800: '#6E1C3A', 900: '#52152B', 950: '#330C1A'
+        },
         // Neutrale Töne mit einem Hauch Lila, passend zur Markenfarbe
         gray: {
           50: '#F9F9FC', 100: '#F4F4F8', 200: '#DFDEEA', 300: '#C9C8D8', 400: '#A3A2B8', 500: '#69687F',
