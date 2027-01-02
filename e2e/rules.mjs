@@ -69,6 +69,8 @@ await t('Warteliste: Reitbeteiligung legt Eintrag an', () => db('co').collection
 const nn=(u)=>({recipientId:u,priority:'high',metadata:{type:'X'},createdAt:new Date()});
 await t('Eigene Benachrichtigung löschen', async () => { await env.withSecurityRulesDisabled(c=>c.firestore().doc('notifications/n').set(nn('x'))); await db('x').doc('notifications/n').delete(); }, true);
 await t('Fremde Benachrichtigung löschen', async () => { await env.withSecurityRulesDisabled(c=>c.firestore().doc('notifications/n').set(nn('own'))); await db('x').doc('notifications/n').delete(); }, false);
+await t('Feedback direkt schreiben', () => db('x').collection('feedback').add({text:'x'}), false);
+await t('Feedback direkt lesen, auch als Manager', () => db('mgr').collection('feedback').get(), false);
 console.log('--- Auto-Freigabe an');
 curAuto=true;
 await t('Unfreigegebener Reiter wird automatisch freigegeben', () => db('new').doc('users/new').update({approved:true,approvedAt:new Date()}), true);

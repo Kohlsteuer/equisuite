@@ -4,7 +4,7 @@ import React from 'react';
 import { Logo } from '../common/Logo';
 import { format } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { Bell, Calendar, Building2, Info, AlertTriangle } from 'lucide-react';
+import { Bell, Calendar, Building2, Info, AlertTriangle, MessageSquarePlus } from 'lucide-react';
 import type { NotificationType } from '../../types/notifications';
 
 const formatDateTime = (date: string | Date | { seconds: number; nanoseconds: number }) => {
@@ -187,6 +187,19 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
           message: `In "${metadata.facilityName}" ist am ${freeTime.date} um ${freeTime.time} Uhr ein Platz für "${metadata.horseName}" frei. Bitte jetzt selbst buchen – wer zuerst bucht, erhält den Platz.`
         };
 
+      case 'FEEDBACK_NEW':
+        return {
+          icon: MessageSquarePlus,
+          title: { idea: 'Neue Idee', bug: 'Fehler gemeldet', other: 'Neues Feedback' }[metadata.kind],
+          message: `${metadata.senderName} hat dir Feedback zur App geschickt. Du findest es unter Einstellungen, Feedback.`
+        };
+      case 'FEEDBACK_DONE':
+        return {
+          icon: MessageSquarePlus,
+          title: 'Dein Feedback ist erledigt',
+          message: [`Danke für deinen Hinweis: „${metadata.excerpt}“`, metadata.reply && `Antwort: ${metadata.reply}`].filter(Boolean).join('\n')
+        };
+
       default:
         return {
           icon: Info,
@@ -227,7 +240,7 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-300">
+          <p className="mt-0.5 whitespace-pre-line break-words text-sm text-gray-600 dark:text-gray-300">
             {content.message}
           </p>
           <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">

@@ -18,6 +18,8 @@ const serviceWorkerVersion = (): Plugin => ({
 });
 
 export default defineConfig({
+  // Steht bei Feedback dabei. COMMIT_REF setzt Netlify.
+  define: { __APP_VERSION__: JSON.stringify((process.env.COMMIT_REF || 'lokal').slice(0, 7)) },
   plugins: [react(), serviceWorkerVersion()],
   build: {
     sourcemap: true,

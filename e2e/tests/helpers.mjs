@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { test as base, expect } from '@playwright/test';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { Timestamp, collection, doc, getDocs, setDoc } from 'firebase/firestore';
+import { handleFeedback } from '../../netlify/lib/feedback-core.mjs';
 import { handleBooking } from '../../netlify/lib/booking-core.mjs';
 
 process.env.TZ = 'Europe/Berlin';
@@ -21,11 +22,21 @@ const adminFirestore = requireRoot('firebase-admin/firestore');
 const functionDeps = {
   db: adminFirestore.getFirestore(admin),
   auth: requireRoot('firebase-admin/auth').getAuth(admin),
-  Timestamp: adminFirestore.Timestamp
+  Timestamp: adminFirestore.Timestamp,
+  FieldValue: adminFirestore.FieldValue,
+  messaging: { sendEachForMulticast: async () => ({ responses: [] }) }
 };
 const bookViaFunction = async (route) => {
   const idToken = route.request().headers().authorization.replace('Bearer ', '');
   const { status, body } = await handleBooking(functionDeps, idToken, route.request().postDataJSON());
+  return route.fulfill({ status, json: body });
+};
+
+export const FEEDBACK_URL = '**/.netlify/functions/feedback';
+// Vera bekommt in den Tests das Feedback
+export const feedbackRoute = async (route) => {
+  const idToken = route.request().headers().authorization.replace('Bearer ', '');
+  const { status, body } = await handleFeedback(functionDeps, idToken, route.request().postDataJSON(), 'vera@test.de');
   return route.fulfill({ status, json: body });
 };
 
@@ -125,6 +136,7 @@ export const test = base.extend({
         return route.fulfill({ json: { sent: 1 } });
       });
       await context.route(BOOKING_URL, bookViaFunction);
+      await context.route(FEEDBACK_URL, feedbackRoute);
       await page.goto('/login');
       await page.fill('#email', `${name}@test.de`);
       await page.fill('#password', PASSWORD);

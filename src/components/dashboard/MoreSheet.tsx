@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Download, Heart, LogOut, Moon, Sun, X } from 'lucide-react';
+import { Download, Heart, LogOut, MessageSquarePlus, Moon, Sun, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePWA } from '../../contexts/PWAContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useSignOut } from '../../hooks/useSignOut';
 import { useUserData } from '../../hooks/useUserData';
+import { openFeedback } from '../../lib/feedback';
 import { NAV, TIP_URL } from './navigation';
 
 interface Props {
@@ -66,6 +67,10 @@ export const MoreSheet = ({ items, onClose }: Props) => {
             App installieren
           </button>
         )}
+        <button type="button" onClick={() => { onClose(); openFeedback(); }} className={plain}>
+          <MessageSquarePlus className={icon} />
+          Feedback geben
+        </button>
         <a href={TIP_URL} target="_blank" rel="noopener noreferrer" className={plain}>
           <Heart className={icon} />
           Trinkgeld geben
