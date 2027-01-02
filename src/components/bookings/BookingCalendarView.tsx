@@ -250,7 +250,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
   // useEffect zum Laden der Buchungen beim Mounten und bei Änderung der facilityId
   useEffect(() => {
-    console.log("useEffect: Lade bookings für facilityId:", facilityId);
     const unsubscribe = loadBookings();
 
     return () => unsubscribe();
@@ -258,7 +257,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
   // useEffect zum Laden der Warteliste beim Mounten und bei Änderung der facilityId
   useEffect(() => {
-    console.log("useEffect: Lade waitlist entries für facilityId:", facilityId);
     const unsubscribe = loadWaitlist();
 
     return () => unsubscribe();
@@ -266,13 +264,11 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
   // useEffect zum Laden der Facility-Daten
   useEffect(() => {
-    console.log("useEffect: Lade facility Daten für facilityId:", facilityId);
     const unsubscribe = onSnapshot(
       doc(db, 'facilities', facilityId),
       (snapshot) => {
         if (snapshot.exists()) {
           const facilityData = snapshot.data();
-          console.log('Loaded facility data:', facilityData);
 
           setFacility({
             id: facilityId,
@@ -285,7 +281,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
             })) || []
           });
         } else {
-          console.log('Facility not found:', facilityId);
           setError('Einrichtung nicht gefunden.');
         }
       },
@@ -301,7 +296,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   // useEffect zum Öffnen des Buchungsmodals, wenn ein Zeit-Slot ausgewählt wird
   useEffect(() => {
     if (selectedTimeSlot) {
-      console.log("useEffect: Öffne Buchungsmodal für ausgewählten Zeit-Slot:", selectedTimeSlot);
       setIsBookingModalOpen(true);
     } else {
       setIsBookingModalOpen(false);
@@ -399,8 +393,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
   // Handle für die Bestätigung einer Buchung, memoisiert mit useCallback
  const handleConfirmBooking = useCallback(async (booking: Booking) => {
-    console.log('handleConfirmBooking aufgerufen für Buchung:', booking.id);
-
     // Nur Status 'pending-confirmation' kann bestätigt werden
     if (booking.status !== 'pending-confirmation') {
       setError('Diese Buchung kann nicht bestätigt werden.');
@@ -409,7 +401,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
 
     // Berechtigungsprüfung: Nur der ursprüngliche Wartelistenbenutzer darf bestätigen
     if (!isManager && booking.userId !== user?.uid) {
-      console.log('Berechtigung verweigert für Buchung:', booking.id);
       setError('Nur der ursprüngliche Wartelistenplatz-Inhaber kann diese Buchung bestätigen.');
       return;
     }
@@ -428,7 +419,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     }
 
     try {
-      console.log('Buchung wird bestätigt:', booking.id);
       await updateDoc(doc(db, 'bookings', booking.id), {
         status: 'confirmed',
         confirmationDeadline: null // Frist entfernen
@@ -447,7 +437,6 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         }
       });
 
-      console.log('Buchung erfolgreich bestätigt:', booking.id);
       setSuccess('Buchung erfolgreich bestätigt.');
       setError(null);
     } catch (error: any) {
@@ -459,18 +448,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
   // Handle für das Stornieren einer Buchung, memoisiert mit useCallback
   const handleCancelBooking = useCallback(async (booking: Booking) => {
     try {
-      console.log('Attempting to cancel booking:', {
-        bookingId: booking.id,
-        horseId: booking.horseId,
-        userId: user?.uid,
-        horseOwnerId: booking.horseOwnerId,
-        isManager,
-        booking: booking
-      });
-
       const hasPermission = await canCancelBooking(booking);
-      console.log('Cancel permission check result:', hasPermission);
-
       if (!hasPermission) {
         setError('Sie haben keine Berechtigung, diese Buchung zu stornieren.');
         return;

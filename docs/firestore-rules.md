@@ -1,6 +1,6 @@
-# Vorschlag: gehärtete Firestore-Rules
+# Gehärtete Firestore-Rules
 
-`firestore.rules.proposed` ist ein Entwurf. **Er ist nicht aktiv.** `firebase.json`/Deploy nutzen weiter `firestore.rules`. Nichts wurde veröffentlicht.
+Die Regeln stehen in `firestore.rules`. Veröffentlicht werden sie von Hand in der Firebase Console, nicht durch einen Deploy. Die Spalte „Lücke“ beschreibt den Stand davor.
 
 ## Geschlossene Lücken
 | # | Lücke (Live-Regeln) | Vorschlag |

@@ -67,7 +67,7 @@ export const test = base.extend({
   env: [async ({}, use) => {
     const env = await initializeTestEnvironment({
       projectId: PROJECT,
-      firestore: { host: '127.0.0.1', port: 8080, rules: fs.readFileSync(new URL('../../firestore.rules.proposed', import.meta.url), 'utf8') }
+      firestore: { host: '127.0.0.1', port: 8080, rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8') }
     });
     await use(env);
     await env.cleanup();

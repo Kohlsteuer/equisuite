@@ -74,7 +74,6 @@ export const UserModal: React.FC<UserModalProps> = ({
         unlimitedAdvanceBooking: false
       });
     }
-    console.log('FormData initialized:', formData);
   }, [user, isOpen]);
 
   const handleSubmit = (e: React.FormEvent) => {

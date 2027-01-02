@@ -73,7 +73,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Special handling for managers
         if (userData.role === 'manager') {
           if (!userData.approved) {
-            console.log('Manager account not approved');
             await auth.signOut();
             setUser(null);
             setLoading(false);

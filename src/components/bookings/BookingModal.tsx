@@ -171,8 +171,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
       setHorses(horsesList);
       setFilteredHorses(horsesList);
-
-      console.log('Loaded Horses with Bookings and Waitlists:', horsesList);
     } catch (err: any) {
       console.error("Fehler beim Laden der Pferde:", err);
       setError(err.message || 'Pferde konnten nicht geladen werden');
@@ -328,12 +326,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setFilteredHorses(horses);
     }
   }, [searchTerm, horses]);
-
-  // Debugging: Überprüfe die übergebenen Buchungen und Wartelistenplätze
-  useEffect(() => {
-    console.log('BookingModal: existingBookings:', existingBookings);
-    console.log('BookingModal: waitlistEntries:', waitlistEntries);
-  }, [existingBookings, waitlistEntries]);
 
   if (!isOpen || !selectedSlot) return null;
 

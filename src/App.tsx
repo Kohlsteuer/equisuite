@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -6,26 +6,29 @@ import { NotificationProvider } from './contexts/NotificationContext';
 import { PWAProvider } from './contexts/PWAContext';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
 import { LoginForm } from './components/auth/LoginForm';
-import { RegisterForm } from './components/auth/RegisterForm';
-import { EmailActionHandler } from './components/auth/EmailActionHandler';
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { DashboardHome } from './components/dashboard/DashboardHome';
-import { FacilitiesList } from './components/facilities/FacilitiesList';
-import { BookingsList } from './components/bookings/BookingsList';
-import { HorsesList } from './components/horses/HorsesList';
-import { MembersList } from './components/members/MembersList';
-import { NotificationCenter } from './components/notifications/NotificationCenter';
-import { SettingsLayout } from './components/settings/SettingsLayout';
 import { useAuth } from './contexts/AuthContext';
 import { AuthLayout } from './components/auth/AuthLayout';
 import { TermsModal } from './components/auth/TermsModal';
 import { useFeatureFlags } from './contexts/FeatureFlagsContext';
 import { useUserRole } from './hooks/useUserRole';
-import { ImprintPage } from './components/legal/ImprintPage';
-import { PrivacyPage } from './components/legal/PrivacyPage';
 import { Footer } from './components/common/Footer';
 import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt';
 import { EmailVerificationHandler } from './components/auth/EmailVerificationHandler';
+import { PageLoader } from './components/common/PageLoader';
+import { lazyPage } from './lib/lazyPage';
+
+const RegisterForm = lazyPage(() => import('./components/auth/RegisterForm').then(m => m.RegisterForm));
+const EmailActionHandler = lazyPage(() => import('./components/auth/EmailActionHandler').then(m => m.EmailActionHandler));
+const FacilitiesList = lazyPage(() => import('./components/facilities/FacilitiesList').then(m => m.FacilitiesList));
+const BookingsList = lazyPage(() => import('./components/bookings/BookingsList').then(m => m.BookingsList));
+const HorsesList = lazyPage(() => import('./components/horses/HorsesList').then(m => m.HorsesList));
+const MembersList = lazyPage(() => import('./components/members/MembersList').then(m => m.MembersList));
+const NotificationCenter = lazyPage(() => import('./components/notifications/NotificationCenter').then(m => m.NotificationCenter));
+const SettingsLayout = lazyPage(() => import('./components/settings/SettingsLayout').then(m => m.SettingsLayout));
+const ImprintPage = lazyPage(() => import('./components/legal/ImprintPage').then(m => m.ImprintPage));
+const PrivacyPage = lazyPage(() => import('./components/legal/PrivacyPage').then(m => m.PrivacyPage));
 
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading, needsTermsAcceptance, acceptTerms, declineTerms } = useAuth();
@@ -107,49 +110,51 @@ export default function App() {
               <Router>
                 <div className="min-h-screen flex flex-col">
                   <div className="flex-grow">
-                    <Routes>
-                      <Route path="/" element={
-                        <RequireAuth>
-                          <Navigate to="/dashboard" replace />
-                        </RequireAuth>
-                      } />
-                      <Route path="/login" element={
-                        <AuthLayout>
-                          <LoginForm />
-                        </AuthLayout>
-                      } />
-                      <Route path="/register" element={
-                        <AuthLayout>
-                          <RegisterForm />
-                        </AuthLayout>
-                      } />
-                      <Route path="/verify-email" element={
-                        <AuthLayout>
-                          <EmailVerificationPrompt />
-                        </AuthLayout>
-                      } />
-                      <Route path="/verify" element={
-                        <AuthLayout>
-                          <EmailVerificationHandler />
-                        </AuthLayout>
-                      } />
-                      <Route path="/auth/action" element={<EmailActionHandler />} />
-                      <Route path="/dashboard" element={
-                        <PrivateRoute>
-                          <DashboardLayout />
-                        </PrivateRoute>
-                      }>
-                        <Route index element={<DashboardHome />} />
-                        <Route path="facilities" element={<FacilitiesList />} />
-                        <Route path="bookings" element={<BookingsList />} />
-                        <Route path="horses" element={<HorsesList />} />
-                        <Route path="members" element={<MembersList />} />
-                        <Route path="notifications" element={<NotificationCenter />} />
-                        <Route path="settings" element={<SettingsLayout />} />
-                      </Route>
-                      <Route path="/impressum" element={<ImprintPage />} />
-                      <Route path="/datenschutz" element={<PrivacyPage />} />
-                    </Routes>
+                    <Suspense fallback={<PageLoader />}>
+                      <Routes>
+                        <Route path="/" element={
+                          <RequireAuth>
+                            <Navigate to="/dashboard" replace />
+                          </RequireAuth>
+                        } />
+                        <Route path="/login" element={
+                          <AuthLayout>
+                            <LoginForm />
+                          </AuthLayout>
+                        } />
+                        <Route path="/register" element={
+                          <AuthLayout>
+                            <RegisterForm />
+                          </AuthLayout>
+                        } />
+                        <Route path="/verify-email" element={
+                          <AuthLayout>
+                            <EmailVerificationPrompt />
+                          </AuthLayout>
+                        } />
+                        <Route path="/verify" element={
+                          <AuthLayout>
+                            <EmailVerificationHandler />
+                          </AuthLayout>
+                        } />
+                        <Route path="/auth/action" element={<EmailActionHandler />} />
+                        <Route path="/dashboard" element={
+                          <PrivateRoute>
+                            <DashboardLayout />
+                          </PrivateRoute>
+                        }>
+                          <Route index element={<DashboardHome />} />
+                          <Route path="facilities" element={<FacilitiesList />} />
+                          <Route path="bookings" element={<BookingsList />} />
+                          <Route path="horses" element={<HorsesList />} />
+                          <Route path="members" element={<MembersList />} />
+                          <Route path="notifications" element={<NotificationCenter />} />
+                          <Route path="settings" element={<SettingsLayout />} />
+                        </Route>
+                        <Route path="/impressum" element={<ImprintPage />} />
+                        <Route path="/datenschutz" element={<PrivacyPage />} />
+                      </Routes>
+                    </Suspense>
                   </div>
                   <Footer />
                 </div>
