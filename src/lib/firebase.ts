@@ -1,8 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import { 
-  getAuth, 
-  setPersistence, 
+  initializeAuth,
+  setPersistence,
   browserLocalPersistence,
+  browserSessionPersistence,
+  indexedDBLocalPersistence,
   applyActionCode,
   verifyPasswordResetCode,
   confirmPasswordReset,
@@ -23,8 +25,12 @@ const firebaseConfig = {
 // Initialize Firebase
 export const app = initializeApp(firebaseConfig);
 
-// Initialize Auth with persistence
-export const auth = getAuth(app);
+// Nicht getAuth: Das lädt auf Handys und in Safari bei jedem Start eine Hilfsseite für Google-Login und Co.
+// (authDomain/__/auth/iframe). Die gibt es bei Netlify nicht, und die App wartete 5 Sekunden darauf.
+// Speicherorte wie bei getAuth, damit bestehende Anmeldungen erhalten bleiben.
+export const auth = initializeAuth(app, {
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence]
+});
 setPersistence(auth, browserLocalPersistence).catch(console.error);
 
 // Initialize Firestore
