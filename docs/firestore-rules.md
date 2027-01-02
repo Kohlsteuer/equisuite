@@ -9,7 +9,6 @@ Die Regeln stehen in `firestore.rules`. Veröffentlicht werden sie von Hand in d
 | 2 | Jeder angemeldete Nutzer kann `coRiders` eines fremden Pferdes überschreiben (sich selbst freigeben) | Fremde dürfen nur den eigenen Eintrag mit `status: 'pending'` neu anlegen |
 | 3 | Buchungen können im Namen anderer angelegt werden | `userId` muss der angemeldete Nutzer sein (Manager ausgenommen) |
 | 4 | Nicht freigegebene Konten lesen `users`, `bookings`, `horses`, `waitlist` | Lesen nur für freigegebene Nutzer (eigenes Nutzerdokument immer lesbar, weil die App es beim Login braucht) |
-
 | 5 | Reiter können Buchungen direkt anlegen oder verschieben und so Platzzahl, Frist und Höchstzahl umgehen | Anlegen nur über die Netlify Function `create-booking`. Ändern nur, um einen angebotenen Platz zu bestätigen |
 
 **Reihenfolge:** Punkt 5 erst veröffentlichen, wenn `create-booking` live ist. Vorher kann sonst niemand buchen.
