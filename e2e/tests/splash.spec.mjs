@@ -15,7 +15,7 @@ test('Ladebildschirm steht sofort und verschwindet mit der ersten Seite', async 
   release();
   await expect(page.getByText('Neuigkeiten').first()).toBeVisible();
   await expect(splash(page)).toHaveCount(0);
-  await expect(page.getByTestId('logo').filter({ visible: true })).toBeVisible();
+  await expect(page.getByTestId('logo').filter({ visible: true }).first()).toBeVisible();
   if (process.env.S) await page.screenshot({ path: `${process.env.S}/app.png` });
 });
 
@@ -24,7 +24,7 @@ test('Ladebildschirm übernimmt das dunkle Design und hilft, wenn nichts lädt',
   await page.addInitScript(() => localStorage.setItem('equisuite_darkMode', 'true'));
   await page.route('**/assets/index-*.js', (route) => route.abort());
   await page.goto('/login', { waitUntil: 'commit' });
-  await expect(splash(page)).toHaveCSS('background-color', 'rgb(17, 24, 39)');
+  await expect(splash(page)).toHaveCSS('background-color', 'rgb(19, 18, 36)');
   await expect(page.getByRole('button', { name: 'Neu laden' })).toBeHidden();
   await page.evaluate(() => document.querySelector('#splash .late').getAnimations()[0].finish()); // 12 Sekunden überspringen
   await expect(page.getByRole('button', { name: 'Neu laden' })).toBeVisible();

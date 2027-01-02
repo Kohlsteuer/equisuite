@@ -54,7 +54,7 @@ export const PushPrompt = () => {
     <div
       role="dialog"
       aria-labelledby="push-prompt-title"
-      className="fixed inset-x-4 bottom-4 z-30 mx-auto max-w-md rounded-xl bg-white dark:bg-gray-800 p-5 shadow-2xl ring-1 ring-black/10 dark:ring-white/10"
+      className="fixed inset-x-4 bottom-24 lg:bottom-4 z-30 mx-auto max-w-md rounded-xl bg-white dark:bg-gray-800 p-5 shadow-2xl ring-1 ring-black/10 dark:ring-white/10"
     >
       {done ? (
         <p id="push-prompt-title" role="status" className="flex items-center text-sm font-medium text-green-700 dark:text-green-300">

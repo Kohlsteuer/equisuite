@@ -63,7 +63,7 @@ export const BookingReminderCard = ({ uid, items, openIds, onClose }: Props) => 
     <div
       role="dialog"
       aria-labelledby="booking-reminder-title"
-      className="fixed inset-x-4 bottom-4 z-30 mx-auto max-h-[80vh] max-w-md overflow-y-auto rounded-xl bg-white p-5 shadow-2xl ring-1 ring-black/10 dark:bg-gray-800 dark:ring-white/10"
+      className="fixed inset-x-4 bottom-24 lg:bottom-4 z-30 mx-auto max-h-[80vh] max-w-md overflow-y-auto rounded-xl bg-white p-5 shadow-2xl ring-1 ring-black/10 dark:bg-gray-800 dark:ring-white/10"
     >
       <h3 id="booking-reminder-title" className="flex items-center text-base font-semibold text-gray-900 dark:text-white">
         <CalendarCheck className="mr-2 h-6 w-6 flex-shrink-0 text-indigo-600 dark:text-indigo-400" />
