@@ -7,6 +7,8 @@ interface UserData {
   role: 'rider' | 'co-rider' | 'manager';
   approved: boolean;
   unlimitedAdvanceBooking?: boolean;
+  /** Nachfrage zu Buchungen. Fehlt das Feld, ist sie an, aber noch nicht erklärt worden. */
+  bookingReminders?: boolean;
 }
 
 // Das Nutzerdokument wird pro Sitzung nur einmal gelesen (statt einmal pro Komponente).
@@ -15,7 +17,7 @@ const ROLE_TTL_MS = 2 * 60 * 1000;
 const roleCache = new Map<string, { data: UserData | null; at: number }>();
 const roleInFlight = new Map<string, Promise<UserData | null>>();
 
-const loadRole = (uid: string): Promise<UserData | null> => {
+export const loadRole = (uid: string): Promise<UserData | null> => {
   const cached = roleCache.get(uid);
   if (cached && Date.now() - cached.at < ROLE_TTL_MS) return Promise.resolve(cached.data);
 
@@ -37,6 +39,12 @@ const loadRole = (uid: string): Promise<UserData | null> => {
   })();
   roleInFlight.set(uid, promise);
   return promise;
+};
+
+/** Eigene Änderung am Nutzerdokument in den Zwischenspeicher übernehmen */
+export const patchCachedRole = (uid: string, changes: Partial<UserData>) => {
+  const cached = roleCache.get(uid);
+  if (cached?.data) roleCache.set(uid, { ...cached, data: { ...cached.data, ...changes } });
 };
 
 export const useUserRole = () => {

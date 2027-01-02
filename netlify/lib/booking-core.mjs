@@ -1,23 +1,15 @@
 // Kernlogik des Buchens, ohne direkte Abhängigkeit von Firebase Admin (testbar).
 // Prüfen und Speichern laufen in einer Transaktion, damit kein Platz doppelt vergeben wird.
 
+import { localTime } from './local-time.mjs';
+
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const result = (status, body) => ({ status, body });
 const refuse = (error) => result(409, { error });
 const isId = (value) => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
 
-// Öffnungszeiten und "pro Tag" gelten nach Ortszeit, der Server läuft in UTC
-const berlin = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Berlin', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-});
-const localTime = (ms) => {
-  const p = Object.fromEntries(berlin.formatToParts(ms).map(({ type, value }) => [type, value]));
-  return { day: `${p.year}-${p.month}-${p.day}`, weekday: WEEKDAYS.indexOf(p.weekday), minutes: Number(p.hour) * 60 + Number(p.minute) };
-};
 const toMinutes = (time) => {
   const [hour, minute = 0] = String(time).split(':').map(Number);
   return hour * 60 + minute;

@@ -6,6 +6,7 @@ import { useNotifications } from '../../contexts/NotificationContext';
 import { isIosBrowser, isPushOptedOut } from '../../lib/push';
 
 const SNOOZE_KEY = 'pushPromptSnoozedUntil';
+export const wakePushPrompt = () => localStorage.removeItem(SNOOZE_KEY);
 const SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
 
 const shouldAsk = () => {

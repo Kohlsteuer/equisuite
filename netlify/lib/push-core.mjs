@@ -56,6 +56,29 @@ export function buildContent(metadata = {}) {
 
 const result = (status, body) => ({ status, body });
 
+/** Sendet an alle Geräte eines Nutzers und trägt abgemeldete Geräte aus. */
+export async function sendToDevices({ db, messaging, FieldValue }, recipientId, user, content, tag) {
+  const tokens = [...new Set([...(Array.isArray(user.fcmTokens) ? user.fcmTokens : []), user.fcmToken])]
+    .filter(t => typeof t === 'string' && t).slice(0, 20);
+  if (tokens.length === 0) return null;
+
+  const response = await messaging.sendEachForMulticast({
+    tokens,
+    data: { title: content.title, body: content.body, url: content.url, tag },
+    webpush: { headers: { Urgency: 'high', TTL: String(content.ttl ?? 86400) } }
+  });
+
+  const invalid = tokens.filter((_, i) => INVALID_TOKEN.includes(response.responses[i].error?.code));
+  if (invalid.length > 0) {
+    await db.doc(`users/${recipientId}`).update({
+      fcmTokens: FieldValue.arrayRemove(...invalid),
+      ...(invalid.includes(user.fcmToken) ? { fcmToken: FieldValue.delete() } : {})
+    });
+  }
+  response.responses.forEach(r => r.error && console.error('Push-Fehler:', r.error.code));
+  return response;
+}
+
 /**
  * @param deps { db, auth, messaging, FieldValue } aus Firebase Admin
  * @param idToken Firebase-ID-Token des Aufrufers
@@ -106,29 +129,11 @@ export async function handlePush({ db, auth, messaging, FieldValue }, idToken, p
     tag = id;
   }
 
-  const userRef = db.doc(`users/${recipientId}`);
-  const user = (await userRef.get()).data();
+  const user = (await db.doc(`users/${recipientId}`).get()).data();
   if (!user) return result(200, { sent: 0, skipped: 'Empfänger unbekannt' });
 
-  const tokens = [...new Set([...(Array.isArray(user.fcmTokens) ? user.fcmTokens : []), user.fcmToken])]
-    .filter(t => typeof t === 'string' && t).slice(0, 20);
-  if (tokens.length === 0) return result(200, { sent: 0, skipped: 'kein Gerät angemeldet' });
-
-  const response = await messaging.sendEachForMulticast({
-    tokens,
-    data: { title: content.title, body: content.body, url: content.url, tag },
-    webpush: { headers: { Urgency: 'high', TTL: '86400' } }
-  });
-
-  // Abgemeldete Geräte austragen
-  const invalid = tokens.filter((_, i) => INVALID_TOKEN.includes(response.responses[i].error?.code));
-  if (invalid.length > 0) {
-    await userRef.update({
-      fcmTokens: FieldValue.arrayRemove(...invalid),
-      ...(invalid.includes(user.fcmToken) ? { fcmToken: FieldValue.delete() } : {})
-    });
-  }
-  response.responses.forEach(r => r.error && console.error('Push-Fehler:', r.error.code));
+  const response = await sendToDevices({ db, messaging, FieldValue }, recipientId, user, content, tag);
+  if (!response) return result(200, { sent: 0, skipped: 'kein Gerät angemeldet' });
 
   return result(200, {
     sent: response.successCount,

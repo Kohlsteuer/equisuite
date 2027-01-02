@@ -122,10 +122,11 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
           message: `Die Buchung für ${metadata.horseName} am ${cancelledTime.date} um ${cancelledTime.time} Uhr wurde storniert`
         };
       case 'BOOKING_REMINDER':
+        const reminderTime = formatDateTime(metadata.startTime);
         return {
           icon: Calendar,
-          title: 'Erinnerung: Bevorstehende Buchung',
-          message: `Morgen ${new Date(metadata.startTime).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr mit ${metadata.horseName} in ${metadata.facilityName}`
+          title: 'Brauchst du den Platz noch?',
+          message: `Buchung am ${reminderTime.date} um ${reminderTime.time} Uhr mit "${metadata.horseName}" in "${metadata.facilityName}"`
         };
 
       // Facility notifications

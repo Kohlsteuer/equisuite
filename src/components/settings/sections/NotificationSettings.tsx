@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertCircle, Bell, CheckCircle, Loader2, Send } from 'lucide-react';
 import { useNotifications } from '../../../contexts/NotificationContext';
+import { BookingReminderSetting } from './BookingReminderSetting';
 import { isIosBrowser, sendTestPush } from '../../../lib/push';
 
 export const NotificationSettings = () => {
@@ -87,6 +88,8 @@ export const NotificationSettings = () => {
         {busy === 'test' ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
         {busy === 'test' ? 'Wird gesendet...' : 'Test-Push an mich senden'}
       </button>
+
+      <BookingReminderSetting />
 
       {message && (
         <div role="status" className={`flex items-start text-sm ${message.ok ? 'text-green-700 dark:text-green-300' : 'text-red-600 dark:text-red-400'}`}>
