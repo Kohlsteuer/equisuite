@@ -6,7 +6,7 @@
     "build": "cd .. && vite build --config e2e/vite.config.mjs",
     "emulators": "firebase emulators:exec --only auth,firestore --project demo-equisuite",
     "test": "npm run build && npm run emulators -- \"npm run test:backend && playwright test --trace off\"",
-    "test:backend": "node rules.mjs && node --no-experimental-require-module push-function.mjs"
+    "test:backend": "node rules.mjs && node --no-experimental-require-module push-function.mjs && node --no-experimental-require-module booking-function.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

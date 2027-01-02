@@ -1,13 +1,33 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { test as base, expect } from '@playwright/test';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { Timestamp, collection, doc, getDocs, setDoc } from 'firebase/firestore';
+import { handleBooking } from '../../netlify/lib/booking-core.mjs';
 
 process.env.TZ = 'Europe/Berlin';
 const PROJECT = 'demo-equisuite';
 const AUTH = 'http://127.0.0.1:9099';
 const PASSWORD = 'Test1234!';
 export const PUSH_URL = '**/.netlify/functions/send-push';
+export const BOOKING_URL = '**/.netlify/functions/create-booking';
+
+// Ersetzt Netlify: dieselbe Buchungslogik mit Admin-Zugriff auf die Emulatoren
+process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
+process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+const requireRoot = createRequire(new URL('../../package.json', import.meta.url));
+const admin = requireRoot('firebase-admin/app').initializeApp({ projectId: PROJECT }, 'functions');
+const adminFirestore = requireRoot('firebase-admin/firestore');
+const functionDeps = {
+  db: adminFirestore.getFirestore(admin),
+  auth: requireRoot('firebase-admin/auth').getAuth(admin),
+  Timestamp: adminFirestore.Timestamp
+};
+const bookViaFunction = async (route) => {
+  const idToken = route.request().headers().authorization.replace('Bearer ', '');
+  const { status, body } = await handleBooking(functionDeps, idToken, route.request().postDataJSON());
+  return route.fulfill({ status, json: body });
+};
 
 export const at = (days, hour) => {
   const d = new Date();
@@ -103,6 +123,7 @@ export const test = base.extend({
         pushes.push(route.request().postDataJSON());
         return route.fulfill({ json: { sent: 1 } });
       });
+      await context.route(BOOKING_URL, bookViaFunction);
       await page.goto('/login');
       await page.fill('#email', `${name}@test.de`);
       await page.fill('#password', PASSWORD);

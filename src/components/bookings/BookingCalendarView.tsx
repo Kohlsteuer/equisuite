@@ -20,7 +20,7 @@ import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
 import { useHorsesStore, prefetchUsers, peekUser, userDisplayName } from '../../lib/dataCache';
-import { validateBooking } from '../../utils/bookingValidation';
+import { createBooking } from '../../lib/booking';
 import { createNotification } from '../../utils/notifications';
 import { notifyWaitlist } from '../../utils/waitlist';
 import { BookingCalendar } from './BookingCalendar';
@@ -28,7 +28,7 @@ import { BookingModal } from './BookingModal';
 import { ErrorModal } from '../common/ErrorModal';
 import { BlockedTimeModal } from './BlockedTimeModal';
 import { ChevronLeft, Calendar, CalendarDays } from 'lucide-react';
-import { subMinutes, differenceInMinutes, startOfDay, addDays } from 'date-fns'; // **WICHTIGER IMPORT**
+import { differenceInMinutes, startOfDay, addDays } from 'date-fns'; // **WICHTIGER IMPORT**
 
 interface BookingCalendarViewProps {
   facilityId: string;
@@ -130,6 +130,16 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       differenceInMinutes(b.startTime, now) / (24 * 60) <= maxDays
     );
   }, [allBookings, facility, user]);
+
+  // Stabile Listen für das Buchungsfenster: Neue Listen setzen dort die Pferdeauswahl zurück
+  const slotBookings = React.useMemo(
+    () => bookings.filter(b => selectedTimeSlot && isSameSlot(b.startTime, selectedTimeSlot.start)),
+    [bookings, selectedTimeSlot]
+  );
+  const slotWaitlist = React.useMemo(
+    () => waitlistEntries.filter(e => selectedTimeSlot && isSameSlot(e.startTime, selectedTimeSlot.start)),
+    [waitlistEntries, selectedTimeSlot]
+  );
 
   // Überwache die Fenstergröße für responsives Design
   useEffect(() => {
@@ -307,34 +317,14 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
     if (!selectedTimeSlot || !facility || !user) return;
 
     try {
-      await validateBooking(
+      const bookingId = await createBooking({
         facilityId,
         horseId,
-        selectedTimeSlot.start,
-        selectedTimeSlot.end,
-        facility.bookingSettings,
-        isManager,
-        hasUnlimitedAdvanceBooking
-      );
+        start: selectedTimeSlot.start,
+        end: selectedTimeSlot.end
+      });
 
       const outsideWindow = differenceInMinutes(selectedTimeSlot.start, new Date()) / (24 * 60) > facility.bookingSettings.maxAdvanceBooking;
-
-      const bookingData = {
-        facilityId,
-        horseId,
-        userId: user.uid,
-        startTime: Timestamp.fromDate(selectedTimeSlot.start),
-        endTime: Timestamp.fromDate(selectedTimeSlot.end),
-        createdAt: Timestamp.now(),
-        status: facility.bookingSettings.autoConfirm ? 'confirmed' : 'pending',
-        confirmationDeadline: facility.bookingSettings.minBookingNotice
-          ? Timestamp.fromDate(subMinutes(selectedTimeSlot.start, facility.bookingSettings.minBookingNotice))
-          : undefined,
-      };
-
-      const bookingRef = await addDoc(collection(db, 'bookings'), bookingData);
-      // setSelectedTimeSlot(null); // Entfernen
-      // setIsBookingModalOpen(false); // Entfernen
 
       // Wartelisten-Einträge dieses Pferdes für den Slot sind mit der Buchung erledigt
       const doneEntries = waitlistEntries.filter(entry =>
@@ -356,7 +346,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           priority: 'high',
           metadata: {
             type: 'BOOKING_CREATED',
-            bookingId: bookingRef.id,
+            bookingId,
             facilityName: facility.name,
             horseName: horseData.name || 'Unbekanntes Pferd',
             startTime: selectedTimeSlot.start
@@ -374,7 +364,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
                 priority: 'medium',
                 metadata: {
                   type: 'BOOKING_CREATED',
-                  bookingId: bookingRef.id,
+                  bookingId,
                   facilityName: facility.name,
                   horseName: horseData.name || 'Unbekanntes Pferd',
                   startTime: selectedTimeSlot.start
@@ -389,7 +379,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
       console.error('Error creating booking:', error);
       setError(error.message || 'Die Buchung konnte nicht erstellt werden.');
     }
-  }, [selectedTimeSlot, facility, user, facilityId, isManager, hasUnlimitedAdvanceBooking, horsesById, waitlistEntries]);
+  }, [selectedTimeSlot, facility, user, facilityId, horsesById, waitlistEntries]);
 
   // Handle für die Bestätigung einer Buchung, memoisiert mit useCallback
  const handleConfirmBooking = useCallback(async (booking: Booking) => {
@@ -669,12 +659,8 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
         isManager={isManager}
         facility={facility}
         canCancelBooking={canCancelBooking}
-        existingBookings={bookings.filter(booking => 
-          selectedTimeSlot ? isSameSlot(booking.startTime, selectedTimeSlot.start) : false
-        )}
-        waitlistEntries={waitlistEntries.filter(entry => 
-          selectedTimeSlot ? isSameSlot(entry.startTime, selectedTimeSlot.start) : false
-        )} // Hinzugefügt
+        existingBookings={slotBookings}
+        waitlistEntries={slotWaitlist}
       />
 
       {/* Fehler- und Erfolgsmeldungen als Modal */}
@@ -685,6 +671,7 @@ export const BookingCalendarView: React.FC<BookingCalendarViewProps> = ({
           setSuccess(null);
         }}
         title={error ? 'Fehler' : 'Erfolg'}
+        variant={error ? 'error' : 'success'}
         message={error || success || 'Ein unerwarteter Fehler ist aufgetreten.'}
       />
     </div>

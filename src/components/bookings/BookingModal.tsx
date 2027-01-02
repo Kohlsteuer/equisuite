@@ -90,6 +90,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [cancelPermissions, setCancelPermissions] = useState<{ [key: string]: boolean }>({});
   const [hasWaitlistEntry, setHasWaitlistEntry] = useState<boolean>(false);
   const [success, setSuccess] = useState<string | null>(null);
+  const [isBooking, setIsBooking] = useState(false);
 
   // Hilfsfunktion zum Vergleichen von Slots bis zur Minute
   const isSameSlot = (date1: Date, date2: Date) => {
@@ -135,7 +136,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       computeCancelPermissions();
       setHasWaitlistEntry(waitlistEntries.length >= 1);
     }
-  }, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings]);
+  }, [isOpen, selectedSlot, facility, waitlistEntries, existingBookings, isManager, allHorses]);
 
   // Lade alle Pferde aus Firestore
   const loadHorses = useCallback(async () => {
@@ -218,6 +219,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
     setCancelPermissions(permissions);
   }, [horses, canCancelBooking]);
+
+  const handleBookInternal = async () => {
+    if (!selectedHorse || isBooking) return;
+    setIsBooking(true);
+    try {
+      await onBook(selectedHorse.id);
+    } finally {
+      setIsBooking(false);
+    }
+  };
 
   // Handle für das Stornieren einer Buchung
   // (Meldungen und Information der Warteliste übernimmt onCancelBooking)
@@ -598,19 +609,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </button>
               ) : (
                 <button
-                  onClick={() => {
-                    if (selectedHorse) {
-                      onBook(selectedHorse.id);
-                    }
-                  }}
-                  disabled={!selectedHorse}
-                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
-                    ${selectedHorse
+                  onClick={handleBookInternal}
+                  disabled={!selectedHorse || isBooking}
+                  className={`w-full sm:w-auto px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white transition active:scale-95 disabled:active:scale-100
+                    ${selectedHorse && !isBooking
                       ? 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
                       : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
                     }`}
                 >
-                  Buchung bestätigen
+                  {isBooking ? 'Wird gebucht…' : 'Buchung bestätigen'}
                 </button>
               )}
             </div>
