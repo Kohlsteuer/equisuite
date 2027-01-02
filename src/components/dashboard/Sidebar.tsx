@@ -10,6 +10,7 @@ import {
   Bell,
   X
 } from 'lucide-react';
+import { Logo } from '../common/Logo';
 
 interface SidebarProps {
   onClose?: () => void;
@@ -40,7 +41,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
       {/* Sidebar header */}
       <div className="flex h-16 shrink-0 items-center justify-between px-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center">
-          <Building2 className="h-8 w-8 text-indigo-600 dark:text-indigo-400" />
+          <Logo className="h-8 w-8 text-indigo-600 dark:text-indigo-400" />
           <span className="ml-2 text-lg font-semibold text-gray-900 dark:text-white">
             Equisuite
           </span>

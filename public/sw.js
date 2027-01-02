@@ -5,8 +5,8 @@ const OFFLINE_URL = '/offline.html';
 // Files to cache
 const PRECACHE_URLS = [
   OFFLINE_URL,
-  '/icon-192x192.png',
-  '/badge-96x96.png'
+  '/icons/app-192.png',
+  '/icons/badge-96.png'
 ];
 
 // Install event
@@ -88,8 +88,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || 'Neue Benachrichtigung', {
       body: data.body || 'Sie haben eine neue Benachrichtigung erhalten.',
-      icon: '/icon-192x192.png',
-      badge: '/badge-96x96.png',
+      icon: '/icons/app-192.png',
+      badge: '/icons/badge-96.png',
       tag: data.tag || 'equisuite',
       renotify: true,
       data: { url: data.url || '/dashboard/notifications' }
