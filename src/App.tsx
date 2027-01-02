@@ -17,6 +17,7 @@ import { Footer } from './components/common/Footer';
 import { EmailVerificationPrompt } from './components/auth/EmailVerificationPrompt';
 import { EmailVerificationHandler } from './components/auth/EmailVerificationHandler';
 import { PageLoader } from './components/common/PageLoader';
+import { SplashEnd } from './components/common/SplashEnd';
 import { lazyPage } from './lib/lazyPage';
 
 const RegisterForm = lazyPage(() => import('./components/auth/RegisterForm').then(m => m.RegisterForm));
@@ -111,6 +112,7 @@ export default function App() {
                 <div className="min-h-screen flex flex-col">
                   <div className="flex-grow">
                     <Suspense fallback={<PageLoader />}>
+                      <SplashEnd />
                       <Routes>
                         <Route path="/" element={
                           <RequireAuth>

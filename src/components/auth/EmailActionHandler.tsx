@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, Loader2, CheckCircle, XCircle } from 'lucide-react';
+import { Loader2, CheckCircle, XCircle } from 'lucide-react';
+import { Logo } from '../common/Logo';
 import { handleEmailAction } from '../../utils/emailActions';
 import { PasswordResetForm } from './PasswordResetForm';
 import type { EmailActionState } from '../../types/auth';
@@ -101,7 +102,7 @@ export const EmailActionHandler: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-center pt-6 sm:pt-8">
             <div className="flex items-center space-x-2">
-              <Building2 className="h-8 w-8 sm:h-10 sm:w-10 text-indigo-600 dark:text-indigo-400" />
+              <Logo className="h-8 w-8 sm:h-10 sm:w-10 text-indigo-600 dark:text-indigo-400" />
               <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
                 Equisuite Keultjes
               </h1>

@@ -69,7 +69,7 @@ test('Alle App-Symbole sind echte Bilder', async ({ page, request }) => {
   await page.goto('/login');
   const manifest = await (await request.get('/manifest.json')).json();
   const links = await page.locator('link[rel*=icon]').evaluateAll((l) => l.map((x) => x.getAttribute('href')));
-  for (const src of [...links, '/badge-96x96.png', ...manifest.icons.map((i) => i.src), ...manifest.shortcuts.flatMap((s) => s.icons.map((i) => i.src))]) {
+  for (const src of [...links, '/icons/badge-96.png', ...manifest.icons.map((i) => i.src), ...manifest.shortcuts.flatMap((s) => s.icons.map((i) => i.src))]) {
     const width = await page.evaluate((s) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); i.src = s; }), src);
     expect(width, src).toBeGreaterThan(0);
   }
