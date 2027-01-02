@@ -4,13 +4,18 @@ import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { BottomNav } from './BottomNav';
 import { PageLoader } from '../common/PageLoader';
-import { preloadPages } from '../../lib/lazyPage';
+import { lazyPage, preloadPages } from '../../lib/lazyPage';
+import { useFeedbackSheet } from '../../lib/feedback';
 import { StartCards } from '../notifications/StartCards';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useUserRole } from '../../hooks/useUserRole';
 import { AlertTriangle } from 'lucide-react';
 
+// Vorgeladen, damit sich das Fenster auch bei schlechtem Netz öffnet
+const FeedbackSheet = lazyPage(() => import('../feedback/FeedbackSheet').then((m) => m.FeedbackSheet));
+
 export const DashboardLayout = () => {
+  const { isOpen: feedbackOpen } = useFeedbackSheet();
   const { features } = useFeatureFlags();
   const { isManager } = useUserRole();
 
@@ -37,6 +42,7 @@ export const DashboardLayout = () => {
 
         <BottomNav />
         <StartCards />
+        {feedbackOpen && <Suspense fallback={null}><FeedbackSheet /></Suspense>}
 
         {/* Maintenance Mode Indicator */}
         {isManager && features.maintenanceMode && (

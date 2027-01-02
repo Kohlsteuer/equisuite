@@ -4,7 +4,8 @@ export type NotificationType =
   | BookingNotification
   | HorseNotification
   | FacilityNotification
-  | SystemNotification;
+  | SystemNotification
+  | FeedbackNotification;
 
 interface BaseNotification {
   id: string;
@@ -53,3 +54,8 @@ export interface SystemNotification extends BaseNotification {
     url: string;
   };
 }
+
+export type FeedbackNotification = BaseNotification & (
+  | { type: 'FEEDBACK_NEW'; senderName: string; kind: 'idea' | 'bug' | 'other' }
+  | { type: 'FEEDBACK_DONE'; excerpt: string; reply?: string }
+);

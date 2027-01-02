@@ -45,3 +45,24 @@ test('Rechner: Seitenleiste statt unterer Navigation', async ({ loginAs }) => {
   await expect(page).toHaveURL(/settings/);
   await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
 });
+
+test('Handy: "Mehr" bleibt offen, wenn die vorherige Seite erst danach fertig lädt', async ({ loginAs }) => {
+  const page = await loginAs('vera', phone);
+  const nav = page.getByRole('navigation', { name: 'Hauptmenü' });
+  const more = page.getByRole('dialog', { name: 'Mehr' });
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.context().route('**/assets/MembersList-*.js', async (route) => { await held; await route.continue(); });
+  await page.reload();
+  await nav.getByRole('button', { name: 'Mehr' }).click();
+  await more.getByRole('link', { name: 'Mitglieder' }).click();
+  await expect(more).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Mehr' }).click();
+  release();
+  await expect(page.getByRole('heading', { name: 'Mitglieder' })).toBeVisible();
+  await expect(more).toBeVisible();
+
+  // Zurück schließt das Menü
+  await page.goBack();
+  await expect(more).toHaveCount(0);
+});

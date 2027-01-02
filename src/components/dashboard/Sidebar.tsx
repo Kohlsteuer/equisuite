@@ -1,4 +1,6 @@
 import { NavLink } from 'react-router-dom';
+import { MessageSquarePlus } from 'lucide-react';
+import { openFeedback } from '../../lib/feedback';
 import { Logo } from '../common/Logo';
 import { NAV } from './navigation';
 
@@ -24,5 +26,15 @@ export const Sidebar = () => (
         </NavLink>
       ))}
     </nav>
+    <div className="px-3 pb-4">
+      <button
+        type="button"
+        onClick={() => openFeedback()}
+        className="flex w-full items-center rounded-md px-3 py-3 text-sm font-medium text-gray-600 transition hover:bg-gray-100 active:scale-[0.98] active:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-700 dark:active:bg-gray-600"
+      >
+        <MessageSquarePlus className="mr-3 h-5 w-5 shrink-0" />
+        Feedback geben
+      </button>
+    </div>
   </div>
 );

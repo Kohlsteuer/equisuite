@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   User, 
@@ -6,6 +6,7 @@ import {
   Bell,
   Shield,
   ChevronRight,
+  MessageSquarePlus,
   Settings
 } from 'lucide-react';
 import { PersonalSettings } from './sections/PersonalSettings';
@@ -13,6 +14,8 @@ import { AppearanceSettings } from './sections/AppearanceSettings';
 import { NotificationSettings } from './sections/NotificationSettings';
 import { UserPermissionsSettings } from './sections/UserPermissionsSettings';
 import { FeatureSettings } from './sections/FeatureSettings';
+import { FeedbackInbox } from './sections/FeedbackInbox';
+import { hasFeedbackAccess } from '../../lib/feedback';
 import { useUserRole } from '../../hooks/useUserRole';
 
 const SECTIONS = [
@@ -47,6 +50,13 @@ const SECTIONS = [
     icon: Settings,
     component: FeatureSettings,
     managerOnly: true
+  },
+  {
+    id: 'feedback',
+    label: 'Feedback',
+    icon: MessageSquarePlus,
+    component: FeedbackInbox,
+    feedbackOwnerOnly: true
   }
 ];
 
@@ -55,10 +65,17 @@ export const SettingsLayout = () => {
   const [activeSection, setActiveSection] = useState(searchParams.get('section') ?? SECTIONS[0].id);
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   const { isManager } = useUserRole();
+  const [isFeedbackOwner, setIsFeedbackOwner] = useState(false);
+
+  useEffect(() => { hasFeedbackAccess().then(setIsFeedbackOwner); }, []);
+
+  // Auch ein Push bei schon geöffneten Einstellungen führt zum richtigen Bereich
+  const linkedSection = searchParams.get('section');
+  useEffect(() => { if (linkedSection) setActiveSection(linkedSection); }, [linkedSection]);
   
   // Filter sections based on user role
   const availableSections = SECTIONS.filter(section => 
-    !section.managerOnly || (section.managerOnly && isManager)
+    (!section.managerOnly || isManager) && (!section.feedbackOwnerOnly || isFeedbackOwner)
   );
 
   // Ensure active section is available

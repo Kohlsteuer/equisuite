@@ -1,4 +1,5 @@
 import React from 'react';
+import { openFeedback } from '../../lib/feedback';
 import { X, AlertCircle, CheckCircle } from 'lucide-react';
 
 interface ErrorModalProps {
@@ -39,7 +40,16 @@ export const ErrorModal: React.FC<ErrorModalProps> = ({
         <div className="p-6">
           <p className="text-gray-700 dark:text-gray-300">{message}</p>
           
-          <div className="mt-6 flex justify-end">
+          <div className="mt-6 flex items-center justify-end gap-2">
+            {!success && (
+              <button
+                type="button"
+                onClick={() => { onClose(); openFeedback(message); }}
+                className="min-h-[44px] rounded-md px-4 text-sm font-semibold text-indigo-600 active:scale-95 active:bg-indigo-100 transition dark:text-indigo-300 dark:active:bg-indigo-900"
+              >
+                Problem melden
+              </button>
+            )}
             <button
               onClick={onClose}
               className="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-md hover:bg-gray-200 dark:hover:bg-gray-600 active:scale-95 transition"
