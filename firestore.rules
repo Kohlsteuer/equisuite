@@ -150,13 +150,18 @@ service cloud.firestore {
     // Bookings Collection Rules
     match /bookings/{bookingId} {
       allow read: if isApproved();
-      allow create: if isAuthenticated() && 
-        (
-          (request.resource.data.userId == request.auth.uid && hasHorseAccess(request.resource.data.horseId)) ||
-          isManager()
-        ) &&
-        exists(/databases/$(database)/documents/facilities/$(request.resource.data.facilityId));
-      allow update, delete: if isAuthenticated() && (
+      // Angelegt wird nur über die Netlify Function create-booking. Sie prüft Platz, Fristen und Höchstzahl.
+      allow create: if false;
+      // Reiter dürfen nur einen angebotenen Platz bestätigen, aber Zeit, Pferd und Anlage nicht ändern
+      allow update: if isManager() || (
+        isApproved() &&
+        (resource.data.userId == request.auth.uid || hasHorseAccess(resource.data.horseId)) &&
+        !isBookingStarted(resource.data) &&
+        resource.data.status == 'pending-confirmation' &&
+        request.resource.data.status == 'confirmed' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'confirmationDeadline'])
+      );
+      allow delete: if isAuthenticated() && (
         (
           resource.data.userId == request.auth.uid ||
           hasHorseAccess(resource.data.horseId)

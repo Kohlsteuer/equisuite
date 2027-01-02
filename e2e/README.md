@@ -4,6 +4,7 @@ Prüfen die App gegen lokale Firebase-Emulatoren. Die echte Datenbank wird nie b
 
 - `rules.mjs`: Security Rules aus `firestore.rules`
 - `push-function.mjs`: Netlify Function für Push (Google ist durch eine Attrappe ersetzt)
+- `booking-function.mjs`: Netlify Function zum Buchen, auch mit gleichzeitigen Buchungen
 - `tests/`: Abläufe im Browser (Kalender, Buchen, Warteliste, Pferde, Push)
 
 Auf GitHub laufen sie bei jedem Pull Request und jeder Änderung an `main`.
