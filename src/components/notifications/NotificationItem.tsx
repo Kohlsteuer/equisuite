@@ -199,6 +199,12 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
           title: 'Dein Feedback ist erledigt',
           message: [`Danke für deinen Hinweis: „${metadata.excerpt}“`, metadata.reply && `Antwort: ${metadata.reply}`].filter(Boolean).join('\n')
         };
+      case 'FEEDBACK_DECLINED':
+        return {
+          icon: MessageSquarePlus,
+          title: 'Dein Feedback wird nicht umgesetzt',
+          message: [`Danke trotzdem für deinen Hinweis: „${metadata.excerpt}“`, metadata.reply && `Begründung: ${metadata.reply}`].filter(Boolean).join('\n')
+        };
 
       default:
         return {

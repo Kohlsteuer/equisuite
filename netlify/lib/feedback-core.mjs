@@ -7,7 +7,8 @@ import { sendToDevices } from './push-core.mjs';
 const DAILY_LIMIT = 10;
 const PAGE_SIZE = 30;
 const KINDS = ['idea', 'bug', 'other'];
-const STATUSES = ['new', 'in_progress', 'done'];
+const STATUSES = ['new', 'in_progress', 'done', 'declined'];
+const CLOSED = ['done', 'declined'];
 const INBOX = '/dashboard/settings?section=feedback';
 const ALREADY_EXISTS = 6;
 
@@ -88,14 +89,18 @@ const update = async (deps, { id, status, reply }) => {
   const answer = clip(reply, 1000);
   const before = await db.runTransaction(async (tx) => {
     const data = (await tx.get(ref)).data();
-    if (data) tx.update(ref, { status, ...(status === 'done' ? { reply: answer } : {}) });
+    if (data) tx.update(ref, { status, ...(CLOSED.includes(status) ? { reply: answer } : {}) });
     return data;
   });
   if (!before) return result(404, { error: 'Nicht gefunden' });
 
-  if (status === 'done' && before.status !== 'done') {
-    await notify(deps, before.userId, { type: 'FEEDBACK_DONE', excerpt: before.text.slice(0, 80), reply: answer },
-      { title: 'Dein Feedback ist erledigt', body: answer.slice(0, 200) || `Danke für deinen Hinweis: ${before.text.slice(0, 80)}`, url: '/dashboard/notifications' });
+  if (CLOSED.includes(status) && before.status !== status) {
+    const excerpt = before.text.slice(0, 80);
+    const [type, title, fallback] = status === 'done'
+      ? ['FEEDBACK_DONE', 'Dein Feedback ist erledigt', `Danke für deinen Hinweis: ${excerpt}`]
+      : ['FEEDBACK_DECLINED', 'Dein Feedback wird nicht umgesetzt', `Danke trotzdem für deinen Hinweis: ${excerpt}`];
+    await notify(deps, before.userId, { type, excerpt, reply: answer },
+      { title, body: answer.slice(0, 200) || fallback, url: '/dashboard/notifications' });
   }
   return result(200, { ok: true });
 };

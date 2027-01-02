@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { auth } from './firebase';
 
 export type FeedbackKind = 'idea' | 'bug' | 'other';
-export type FeedbackStatus = 'new' | 'in_progress' | 'done';
+export type FeedbackStatus = 'new' | 'in_progress' | 'done' | 'declined';
 
 export interface FeedbackItem {
   id: string;

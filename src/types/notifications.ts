@@ -57,5 +57,5 @@ export interface SystemNotification extends BaseNotification {
 
 export type FeedbackNotification = BaseNotification & (
   | { type: 'FEEDBACK_NEW'; senderName: string; kind: 'idea' | 'bug' | 'other' }
-  | { type: 'FEEDBACK_DONE'; excerpt: string; reply?: string }
+  | { type: 'FEEDBACK_DONE' | 'FEEDBACK_DECLINED'; excerpt: string; reply?: string }
 );

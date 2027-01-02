@@ -8,15 +8,18 @@ import { KINDS } from '../../feedback/kinds';
 const STATUS: Record<FeedbackStatus, { label: string; style: string }> = {
   new: { label: 'Neu', style: 'bg-indigo-600 text-white dark:bg-indigo-500' },
   in_progress: { label: 'In Arbeit', style: 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100' },
-  done: { label: 'Erledigt', style: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-200' }
+  done: { label: 'Erledigt', style: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-200' },
+  declined: { label: 'Abgelehnt', style: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-200' }
 };
+
+const isClosed = (status: FeedbackStatus) => status === 'done' || status === 'declined';
 
 const button = 'inline-flex min-h-[44px] items-center justify-center rounded-md px-4 text-sm font-semibold transition active:scale-95 disabled:opacity-50';
 const primary = `${button} bg-indigo-600 text-white active:bg-indigo-800 dark:bg-indigo-500`;
 const soft = `${button} bg-indigo-100 text-indigo-700 active:bg-indigo-200 dark:bg-indigo-900 dark:text-indigo-100 dark:active:bg-indigo-800`;
 
 const Entry = ({ item, onChange }: { item: FeedbackItem; onChange: (item: FeedbackItem) => void }) => {
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState<'done' | 'declined' | null>(null);
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -27,8 +30,8 @@ const Entry = ({ item, onChange }: { item: FeedbackItem; onChange: (item: Feedba
     setError('');
     try {
       await updateFeedback(item.id, status, reply);
-      setClosing(false);
-      onChange({ ...item, status, reply: status === 'done' ? reply.trim() : item.reply });
+      setClosing(null);
+      onChange({ ...item, status, reply: isClosed(status) ? reply.trim() : item.reply });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -45,7 +48,7 @@ const Entry = ({ item, onChange }: { item: FeedbackItem; onChange: (item: Feedba
       </div>
       <p className="mt-2 whitespace-pre-line break-words text-gray-800 dark:text-gray-200">{item.text}</p>
       {item.error && <p className="mt-2 break-words text-sm text-gray-700 dark:text-gray-300">Fehlermeldung: {item.error}</p>}
-      {item.reply && <p className="mt-2 whitespace-pre-line break-words text-sm text-gray-700 dark:text-gray-300">Deine Antwort: {item.reply}</p>}
+      {item.reply && <p className="mt-2 whitespace-pre-line break-words text-sm text-gray-700 dark:text-gray-300">{item.status === 'declined' ? 'Deine Begründung' : 'Deine Antwort'}: {item.reply}</p>}
       <p className="mt-2 break-words text-xs text-gray-600 dark:text-gray-400">
         {[format(item.createdAt, 'd. MMM yyyy, HH:mm', { locale: de }), item.page, item.device, item.version && `Version ${item.version}`].filter(Boolean).join(' · ')}
       </p>
@@ -53,7 +56,7 @@ const Entry = ({ item, onChange }: { item: FeedbackItem; onChange: (item: Feedba
       {closing ? (
         <div className="mt-3">
           <label className="block text-sm font-semibold text-gray-900 dark:text-white">
-            Antwort an {item.userName} (freiwillig)
+            {closing === 'declined' ? `Begründung für ${item.userName} (empfohlen)` : `Antwort an ${item.userName} (freiwillig)`}
             <textarea
               autoFocus
               value={reply}
@@ -64,16 +67,17 @@ const Entry = ({ item, onChange }: { item: FeedbackItem; onChange: (item: Feedba
             />
           </label>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => setStatus('done')} className={primary}>Erledigt und Bescheid geben</button>
-            <button type="button" disabled={busy} onClick={() => setClosing(false)} className={soft}>Abbrechen</button>
+            <button type="button" disabled={busy} onClick={() => setStatus(closing)} className={primary}>{closing === 'declined' ? 'Ablehnen und Bescheid geben' : 'Erledigt und Bescheid geben'}</button>
+            <button type="button" disabled={busy} onClick={() => setClosing(null)} className={soft}>Abbrechen</button>
           </div>
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          {item.status === 'done'
+          {isClosed(item.status)
             ? <button type="button" disabled={busy} onClick={() => setStatus('in_progress')} className={soft}>Wieder öffnen</button>
-            : <button type="button" disabled={busy} onClick={() => setClosing(true)} className={primary}>Erledigt</button>}
+            : <button type="button" disabled={busy} onClick={() => setClosing('done')} className={primary}>Erledigt</button>}
           {item.status === 'new' && <button type="button" disabled={busy} onClick={() => setStatus('in_progress')} className={soft}>In Arbeit</button>}
+          {!isClosed(item.status) && <button type="button" disabled={busy} onClick={() => setClosing('declined')} className={soft}>Ablehnen</button>}
         </div>
       )}
       {error && <p role="alert" className="mt-2 text-sm font-medium text-red-700 dark:text-red-300">{error}</p>}
@@ -105,8 +109,8 @@ export const FeedbackInbox = () => {
   useEffect(() => { load(); }, []);
 
   const groups = [
-    { title: 'Offen', entries: items.filter((item) => item.status !== 'done') },
-    { title: 'Erledigt', entries: items.filter((item) => item.status === 'done') }
+    { title: 'Offen', entries: items.filter((item) => !isClosed(item.status)) },
+    { title: 'Abgeschlossen', entries: items.filter((item) => isClosed(item.status)) }
   ].filter((group) => group.entries.length > 0);
 
   return (

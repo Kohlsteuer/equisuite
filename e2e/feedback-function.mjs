@@ -76,6 +76,10 @@ await update('done', 'Ist drin');
 ok('"Erledigt" meldet sich mit Antwort', (await notes(anna.uid))[0]?.metadata.reply === 'Ist drin' && sent.at(-1).tokens.join() === 'phone-anna@feedback.de' && sent.at(-1).data.body === 'Ist drin');
 await update('done', 'Ist drin');
 ok('Zweimal "Erledigt" meldet sich nur einmal', (await notes(anna.uid)).length === 1);
+await update('in_progress');
+await update('declined', 'Zu aufwendig');
+const declined = (await notes(anna.uid)).filter((n) => n.metadata.type === 'FEEDBACK_DECLINED');
+ok('"Abgelehnt" meldet sich mit Begründung', declined.length === 1 && declined[0].metadata.reply === 'Zu aufwendig' && /nicht umgesetzt/.test(sent.at(-1).data.title) && sent.at(-1).data.body === 'Zu aufwendig');
 ok('Unbekannter Eintrag und Status', (await run(chef.token, { action: 'update', id: 'gibtsnicht', status: 'done' })).status === 404 && (await update('weg')).status === 400);
 
 for (let n = 2; n <= 10; n++) await run(anna.token, entry(n));
