@@ -38,18 +38,10 @@ export const BookingsList = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      {!selectedFacilityId && (
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Anlagen buchen</h2>
-        {selectedFacilityId && (
-          <button
-            onClick={() => setSelectedFacilityId(null)}
-            className="inline-flex items-center px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:text-gray-900 dark:hover:text-white"
-          >
-            ← Zurück zur Übersicht
-          </button>
-        )}
-      </div>
-      
+      )}
+
       {!selectedFacilityId ? (
         <FacilitiesGrid onFacilitySelect={setSelectedFacilityId} />
       ) : (

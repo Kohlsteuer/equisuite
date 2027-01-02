@@ -143,4 +143,7 @@ export const openTomorrow = async (page) => {
   await page.click('button[title="Nächster Tag"]');
 };
 
+/** Freier Platz in der Tagesansicht */
+export const freeSlot = (page, n = 0) => page.getByRole('button', { name: /^\d\d:\d\d Uhr, Frei/ }).nth(n);
+
 export { expect };

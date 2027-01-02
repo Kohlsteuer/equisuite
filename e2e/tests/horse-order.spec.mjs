@@ -1,4 +1,4 @@
-import { expect, openTomorrow, slot, test } from './helpers.mjs';
+import { expect, freeSlot, openTomorrow, slot, test } from './helpers.mjs';
 import { Timestamp } from 'firebase/firestore';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -42,7 +42,7 @@ const countQueries = (page) => {
 };
 
 const openFree = async (page, n = 0) => {
-  await page.getByText('Verfügbar').nth(n).click();
+  await freeSlot(page, n).click();
   await expect(page.getByText('Buchungsübersicht')).toBeVisible();
 };
 const closeDialog = (page) => page.getByRole('alertdialog').getByRole('button', { name: 'Schließen' }).click();

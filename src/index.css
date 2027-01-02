@@ -22,3 +22,26 @@
     filter: brightness(0.94);
   }
 }
+
+/* Datumsauswahl im Kalender in den Farben der App */
+.react-datepicker .react-datepicker__day--selected,
+.react-datepicker .react-datepicker__day--keyboard-selected {
+  @apply bg-indigo-600 text-white;
+}
+.react-datepicker-popper .react-datepicker__day,
+.react-datepicker-popper .react-datepicker__day-name {
+  width: 2.25rem;
+  line-height: 2.25rem;
+}
+.dark .react-datepicker,
+.dark .react-datepicker__header {
+  @apply border-gray-700 bg-gray-800;
+}
+.dark .react-datepicker__day,
+.dark .react-datepicker__day-name,
+.dark .react-datepicker__current-month {
+  @apply text-gray-200;
+}
+.dark .react-datepicker__day:hover {
+  @apply bg-gray-700;
+}

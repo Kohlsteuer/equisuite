@@ -22,7 +22,7 @@ export const ErrorModal: React.FC<ErrorModalProps> = ({
   const Icon = success ? CheckCircle : AlertCircle;
 
   return (
-    <div role="alertdialog" aria-label={title} className="fixed inset-0 bg-gray-500 bg-opacity-75 flex items-center justify-center p-4 z-[100000]">
+    <div role="alertdialog" aria-label={title} className="fixed inset-0 !mt-0 bg-gray-950/60 flex items-center justify-center p-4 z-[100000]">
       <div className="bg-white dark:bg-gray-800 rounded-lg max-w-md w-full">
         <div className={`flex justify-between items-center p-4 border-b rounded-t-lg ${success
           ? 'border-green-100 dark:border-green-900 bg-green-50 dark:bg-green-900/50'
