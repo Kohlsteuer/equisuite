@@ -690,7 +690,7 @@ const renderTimeSlot = (date: Date, hour: number, minute: number = 0) => {
 
       {/* Floating Action Button (optional) */}
       <button
-        className="fixed bottom-4 right-4 bg-indigo-600 text-white p-4 rounded-full shadow-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 block md:hidden"
+        className="fixed bottom-24 right-4 z-10 bg-indigo-600 text-white p-4 rounded-full shadow-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 block md:hidden"
         onClick={() => onDateChange(new Date())}
         title="Heute"
       >

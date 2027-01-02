@@ -4,6 +4,26 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      colors: {
+        // Markenfarbe Lila. Kräftig (600) nur für Aktionen und Eigenes.
+        indigo: {
+          50: '#F1F0FC', 100: '#E3E1F9', 200: '#CBC7F3', 300: '#B3ADEC', 400: '#9C94E4', 500: '#5A50D0',
+          600: '#3A32A0', 700: '#2F2886', 800: '#251F6B', 900: '#1F1B57', 950: '#141138'
+        },
+        // Neutrale Töne mit einem Hauch Lila, passend zur Markenfarbe
+        gray: {
+          50: '#F9F9FC', 100: '#F4F4F8', 200: '#DFDEEA', 300: '#C9C8D8', 400: '#A3A2B8', 500: '#69687F',
+          600: '#5A5972', 700: '#35344C', 800: '#1F1E33', 900: '#131224', 950: '#0C0B18'
+        }
+      },
+      fontFamily: {
+        heading: ['"Schibsted Grotesk Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif']
+      },
+      borderRadius: { md: '0.75rem', lg: '1rem', xl: '1.25rem', '2xl': '1.5rem' },
+      spacing: {
+        // Höhe der unteren Navigation auf dem Handy, für alles, was darüber schweben muss
+        nav: '5rem'
+      },
       typography: {
         DEFAULT: {
           css: {
