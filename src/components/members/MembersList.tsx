@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, onSnapshot, updateDoc, doc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useUserRole } from '../../hooks/useUserRole';
-import { CheckCircle, XCircle, AlertTriangle, UserCog, Trash2, Edit, Search, X } from 'lucide-react';
+import { CheckCircle, XCircle, AlertTriangle, Trash2, Edit, Search, X } from 'lucide-react';
 import { UserModal } from './UserModal';
 import { ConfirmationModal } from '../common/ConfirmationModal';
 
@@ -92,9 +92,9 @@ const handleApprovalChange = async (userId: string, approved: boolean) => {
       case 'manager':
         return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200';
       case 'rider':
-        return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
+        return 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200';
       case 'co-rider':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
+        return 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200';
       default:
         return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200';
     }
@@ -145,7 +145,7 @@ const handleApprovalChange = async (userId: string, approved: boolean) => {
   return (
     <div className="space-y-6">
       <div className="sm:flex sm:items-center sm:justify-between">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Benutzerverwaltung</h2>
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Mitglieder</h2>
         <div className="mt-4 sm:mt-0 flex flex-col sm:flex-row gap-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -161,7 +161,7 @@ const handleApprovalChange = async (userId: string, approved: boolean) => {
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 active:bg-gray-200 dark:hover:bg-gray-600"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-gray-500 dark:text-gray-400 hover:text-gray-600 hover:bg-gray-100 active:bg-gray-200 dark:hover:bg-gray-600"
                 title="Suche zurücksetzen"
               >
                 <X className="h-4 w-4" />
@@ -213,30 +213,28 @@ const handleApprovalChange = async (userId: string, approved: boolean) => {
               <div className="px-4 py-4 sm:px-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div className="flex items-center min-w-0">
-                    <div className="flex-shrink-0">
-                      <UserCog className={`h-6 w-6 ${
-                        user.role === 'manager' ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500'
-                      }`} />
+                    <div aria-hidden="true" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${user.role === 'manager' ? 'bg-indigo-600 text-white dark:bg-indigo-500' : 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900 dark:text-indigo-200'}`}>
+                      {(user.name || user.email || '?').trim().split(/\s+/).map((part) => part[0]).filter((_, i, all) => i === 0 || i === all.length - 1).join('').toUpperCase()}
                     </div>
-                    <div className="ml-4 truncate">
-                      <h3 className="text-sm font-medium text-gray-900 dark:text-white truncate">{user.name}</h3>
+                    <div className="ml-3 min-w-0 truncate">
+                      <h3 className="font-sans font-semibold text-gray-900 dark:text-white truncate">{user.name}</h3>
                       <p className="text-sm text-gray-500 dark:text-gray-400 truncate">{user.email}</p>
                     </div>
                   </div>
-                  <div className="flex items-center space-x-4">
+                  <div className="flex items-center justify-between gap-4">
                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getRoleBadgeStyle(user.role)}`}>
                       {getRoleLabel(user.role)}
                     </span>
                     
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center">
                       {user.role !== 'manager' && (
                         <>
                           <button
                             onClick={() => handleApprovalChange(user.id, true)}
-                            className={`p-1 rounded-full ${
+                            className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition ${
                               user.approved
                                 ? 'text-green-600 bg-green-100 dark:text-green-400 dark:bg-green-900'
-                                : 'text-gray-400 hover:text-green-600 hover:bg-green-100 dark:hover:text-green-400 dark:hover:bg-green-900'
+                                : 'text-gray-500 dark:text-gray-400 hover:text-green-600 hover:bg-green-100 dark:hover:text-green-400 dark:hover:bg-green-900'
                             }`}
                             title="Benutzer bestätigen"
                           >
@@ -244,10 +242,10 @@ const handleApprovalChange = async (userId: string, approved: boolean) => {
                           </button>
                           <button
                             onClick={() => handleApprovalChange(user.id, false)}
-                            className={`p-1 rounded-full ${
+                            className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition ${
                               !user.approved
                                 ? 'text-red-600 bg-red-100 dark:text-red-400 dark:bg-red-900'
-                                : 'text-gray-400 hover:text-red-600 hover:bg-red-100 dark:hover:text-red-400 dark:hover:bg-red-900'
+                                : 'text-gray-500 dark:text-gray-400 hover:text-red-600 hover:bg-red-100 dark:hover:text-red-400 dark:hover:bg-red-900'
                             }`}
                             title="Bestätigung zurückziehen"
                           >
@@ -260,14 +258,14 @@ const handleApprovalChange = async (userId: string, approved: boolean) => {
                           setEditingUser(user);
                           setIsModalOpen(true);
                         }}
-                        className="p-1 rounded-full text-gray-400 hover:text-indigo-600 hover:bg-indigo-100 dark:hover:text-indigo-400 dark:hover:bg-indigo-900"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full transition text-gray-500 dark:text-gray-400 hover:text-indigo-600 hover:bg-indigo-100 dark:hover:text-indigo-400 dark:hover:bg-indigo-900"
                         title="Benutzer bearbeiten"
                       >
                         <Edit className="h-6 w-6" />
                       </button>
                       <button
                         onClick={() => setUserToDelete(user)}
-                        className="p-1 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-100 dark:hover:text-red-400 dark:hover:bg-red-900"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full transition text-gray-500 dark:text-gray-400 hover:text-red-600 hover:bg-red-100 dark:hover:text-red-400 dark:hover:bg-red-900"
                         title="Benutzer löschen"
                       >
                         <Trash2 className="h-6 w-6" />

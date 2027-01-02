@@ -4,6 +4,7 @@ import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUserRole } from '../../hooks/useUserRole';
 import { PlusCircle, Pin, AlertCircle } from 'lucide-react';
+import { StartOverview } from './StartOverview';
 import { NewsModal } from './NewsModal';
 import { lazyComponent } from '../../lib/lazyPage';
 
@@ -40,6 +41,7 @@ export const DashboardHome: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingNews, setEditingNews] = useState<News | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [newsLoaded, setNewsLoaded] = useState(false);
 
   useEffect(() => {
     const q = query(
@@ -59,6 +61,7 @@ export const DashboardHome: React.FC = () => {
           updatedAt: doc.data().updatedAt?.toDate()
         })) as News[];
         setNews(newsData);
+        setNewsLoaded(true);
         setError(null);
       },
       (err) => {
@@ -115,12 +118,14 @@ export const DashboardHome: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <StartOverview />
+
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Neuigkeiten</h2>
+        <h2 className="text-xl font-bold text-gray-900 dark:text-white">Neuigkeiten</h2>
         {isManager && (
           <button
             onClick={() => setIsCreateModalOpen(true)}
-            className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+            className="inline-flex min-h-[44px] items-center rounded-md bg-indigo-100 px-4 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-200 dark:bg-indigo-900 dark:text-indigo-100 dark:hover:bg-indigo-800"
           >
             <PlusCircle className="h-5 w-5 mr-2" />
             Neue Meldung
@@ -139,12 +144,15 @@ export const DashboardHome: React.FC = () => {
         </div>
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-3">
+        {newsLoaded && news.length === 0 && !error && (
+          <p className="rounded-lg bg-white p-5 text-gray-600 dark:bg-gray-800 dark:text-gray-400">Gerade gibt es nichts Neues.</p>
+        )}
         {news.map((item) => (
           <div
             key={item.id}
             className={`
-              bg-white dark:bg-gray-800 rounded-lg shadow-sm hover:shadow-md transition-shadow duration-200 cursor-pointer
+              bg-white dark:bg-gray-800 rounded-lg hover:shadow-md transition duration-200 cursor-pointer active:scale-[0.98] active:bg-gray-50 dark:active:bg-gray-700
               ${item.important ? 'border-l-4 border-red-500 dark:border-red-400' : ''}
               ${item.pinned ? 'border-l-4 border-indigo-500 dark:border-indigo-400' : ''}
             `}
@@ -154,10 +162,10 @@ export const DashboardHome: React.FC = () => {
               <div className="flex items-start justify-between">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-medium text-gray-900 dark:text-white">
+                    <h3 className="min-w-0 text-lg font-semibold text-gray-900 dark:text-white">
                       {item.title}
                     </h3>
-                    <span className="text-lg text-gray-500 dark:text-gray-400">
+                    <span className="ml-3 shrink-0 text-sm text-gray-600 dark:text-gray-400">
                       {item.createdAt.toLocaleDateString('de-DE', {
                         day: '2-digit',
                         month: '2-digit',

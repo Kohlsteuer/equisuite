@@ -223,8 +223,7 @@ export const NotificationCenter: React.FC = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center">
-          <Bell className="h-6 w-6 mr-2" />
-          Benachrichtigungen
+          Meldungen
           {unreadCount > 0 && (
             <span className="ml-2 px-2.5 py-0.5 text-sm bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200 rounded-full">
               {unreadCount} neu
@@ -234,7 +233,7 @@ export const NotificationCenter: React.FC = () => {
         {notifications.length > 0 && (
           <button
             onClick={deleteAllNotifications}
-            className="px-3 py-1.5 text-sm text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 flex items-center"
+            className="min-h-[44px] shrink-0 rounded-md px-3 text-sm font-semibold transition text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 flex items-center"
             title="Alle Benachrichtigungen löschen"
           >
             <Trash2 className="h-4 w-4 mr-1" />
@@ -258,7 +257,7 @@ export const NotificationCenter: React.FC = () => {
           <p>Keine Benachrichtigungen vorhanden</p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {notifications.map((notification) => (
             <NotificationItem
               key={notification.id}

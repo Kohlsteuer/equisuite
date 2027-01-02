@@ -132,7 +132,7 @@ export const FacilitiesList = () => {
   const getStatusColor = (status: Facility['status']) => {
     switch (status) {
       case 'available':
-        return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
+        return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200';
       case 'maintenance':
         return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
       default:
@@ -168,13 +168,13 @@ export const FacilitiesList = () => {
         {facilities.map((facility) => (
           <div
             key={facility.id}
-            className="bg-white dark:bg-gray-800 rounded-lg shadow-sm hover:shadow-md transition-shadow duration-200"
+            className="bg-white dark:bg-gray-800 rounded-lg hover:shadow-md transition-shadow duration-200"
           >
             <div className="p-4 sm:p-6">
               <div className="flex flex-col space-y-4">
                 <div className="flex items-start justify-between">
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-lg font-medium text-gray-900 dark:text-white truncate">
+                    <h3 className="text-lg font-bold text-gray-900 dark:text-white truncate">
                       {facility.name}
                     </h3>
                     <p className="mt-1 text-sm text-gray-500 dark:text-gray-400 line-clamp-2">
@@ -183,20 +183,20 @@ export const FacilitiesList = () => {
                   </div>
 
                   {isManager && isApproved && (
-                    <div className="flex space-x-2 ml-4">
+                    <div className="-mr-2 -mt-2 ml-2 flex shrink-0">
                       <button
                         onClick={() => {
                           setEditingFacility(facility);
                           setIsModalOpen(true);
                         }}
-                        className="p-2 rounded-lg text-indigo-600 hover:text-indigo-900 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-300 dark:hover:bg-indigo-900/50"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-md transition text-indigo-600 hover:text-indigo-900 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-300 dark:hover:bg-indigo-900/50"
                         title="Anlage bearbeiten"
                       >
                         <Edit2 className="h-5 w-5" />
                       </button>
                       <button
                         onClick={() => setFacilityToDelete(facility)}
-                        className="p-2 rounded-lg text-red-600 hover:text-red-900 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/50"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-md transition text-red-600 hover:text-red-900 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/50"
                         title="Anlage löschen"
                       >
                         <Trash2 className="h-5 w-5" />

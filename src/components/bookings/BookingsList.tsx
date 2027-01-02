@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { FacilitiesGrid } from './FacilitiesGrid';
 import { BookingCalendarView } from './BookingCalendarView';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { AlertTriangle } from 'lucide-react';
 
 export const BookingsList = () => {
-  const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(null);
+  // Von der Startseite aus geht es direkt zur Anlage und zum Tag
+  const target = useLocation().state as { facilityId?: string; date?: number } | null;
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(target?.facilityId ?? null);
   const { features, isLoading } = useFeatureFlags();
 
   if (isLoading) {
@@ -47,6 +50,7 @@ export const BookingsList = () => {
       ) : (
         <BookingCalendarView
           facilityId={selectedFacilityId}
+          initialDate={selectedFacilityId === target?.facilityId ? target?.date : undefined}
           onBack={() => setSelectedFacilityId(null)}
         />
       )}
